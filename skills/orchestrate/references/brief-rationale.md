@@ -64,8 +64,9 @@ rules for the flow:
   dispatched.
 - Each unit gets its own test database, or its test runs queue behind the
   other units' runs.
-- A sub-agent never commits. So the orchestrator commits each unit on its own
-  unit branch, after Holmes's review, only to carry it to the landing. No
+- A sub-agent leaves its unit uncommitted for review. So the orchestrator
+  commits each unit on its own unit branch, after Holmes's review, only to
+  carry it to the landing. No
   other agent writes in that tree, so the commit holds that unit's work and
   nothing else.
 - A unit lands with no question. On 2026-11-16 a landing asked Mike, after
@@ -74,7 +75,9 @@ rules for the flow:
   parallel development, never ask me to merge them or not. it makes me think
   you are working on the main branch." The same day workbench-core stopped
   asking before a commit, so a main-session commit and a landing onto a
-  feature branch run free.
+  feature branch run free. On 2026-11-30 Mike removed the commit and push
+  questions in every lane, because asking before each one had proved tedious
+  and useless.
 - The task gets one commit. Mike chose this on 2026-11-27: each unit lands in
   the feature branch's working tree with `git merge --squash`, which makes no
   commit, a fix after a red final run goes in the same tree, and the main
@@ -147,9 +150,7 @@ Direct-mode work reaches no CI before a commit, so that left nobody running the
 full suite on it. A full run inside Holmes's review would come back on every
 review round. So the full suite runs once, after every review concern is
 addressed, and before the commit and the push. The gate records a green
-Holmes run on the exact tree, and a push of the default branch runs with no
-question only when every commit it sends came from such a run. So the run must
-be one the gate can record.
+Holmes run on the exact tree, so the run must be one the gate can record.
 
 No sub-agent picks that run on its own. On 2026-11-18 a Watson run on
 workbench-core ran all 4,668 tests, though the timeline already said Watson

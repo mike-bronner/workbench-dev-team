@@ -81,9 +81,8 @@ ones.
 ## Opening a PR
 
 **You open the pull request for Direct-mode work.** Watson's Direct mode hands
-back an uncommitted tree and opens no PR, so the session that commits the work
-opens its PR too. Ask how the branch lands first, and push it and open the PR
-only on a pull-request pick.
+back an uncommitted tree and opens no PR, so the session that commits and
+pushes the work opens its PR too.
 
 **Before you draft the body, read `skills/develop/references/pull-requests.md`
 in this plugin, and the repo's PR template.** The reference names where a

@@ -279,8 +279,8 @@ unit's tree.
   workbench-core's provisioning guard refuses a sub-agent's worktree and
   database lines, and its deletion of a unit branch. Report a need for one to
   the orchestrator.
-- **You commit nothing.** The orchestrator commits the unit in its own tree
-  after review, and lands it with `git merge --squash`. Hand the tree back
+- **Leave the unit uncommitted.** The orchestrator commits the unit in its own
+  tree after review, and lands it with `git merge --squash`. Hand the tree back
   uncommitted, as below.
 - **Use the unit's own test database**, which the brief's `Context:` names,
   never the project tree's. When the brief says the name is long, set
@@ -288,12 +288,10 @@ unit's tree.
   in a tracked file. If the database is missing, or a test run reaches another
   database, stop and report it.
 
-**Direct mode ends in an uncommitted working tree. You do not commit, merge, or
-push.** You are a sub-agent. workbench-core's commit guard refuses your commit
-and your push, keyed on the lane it reports for your call, and it refuses a
-pull request merge too. Merging is not yours in either mode.
-Do not go hunting for another route: a script, an interpreter, or an alias that
-slips past the guard is still a commit the human never saw.
+**Direct mode ends in an uncommitted working tree.** No rule asks before your
+plain commit or your ordinary push. Leave the commit to the orchestrator
+anyway: Holmes reviews your tree, and the task gets its commit after the green
+final suite run. Merging is not yours in either mode.
 
 **So finish by handing the work back.** Your final report carries four things:
 the tree left uncommitted as your change made it, a summary of the diff (files
@@ -308,14 +306,10 @@ report that reads as finished, on a tree that is not, is how the change gets
 lost.
 
 **What the orchestrator does with the tree.** The main session commits the
-tree after a green Holmes `Final suite run:`, with no question. Then it asks how
-the feature branch lands before any push of it, and pushes the branch only for
-a pull request or when it already tracks a remote branch. A local merge pushes
-only the default branch. These still ask the human:
-a push to the default branch, unless every commit it sends came from a green
-run, a merge or pull into the default branch, a rebasing pull, a release, a
-history rewrite, a branch reset, a remote-tracking ref update, `gh alias set`,
-and a default-branch API write.
+tree after a green Holmes `Final suite run:`, and pushes it, with no question.
+These still ask the human: a merge or pull into the default branch, a rebasing
+pull, a release, a history rewrite, a branch reset, a remote-tracking ref
+update, `gh alias set`, and a default-branch API write.
 
 ## The Index mode
 
@@ -522,9 +516,9 @@ What you are loading:
   lane. Below the bar, pick the recommended option and record the assumption in
   your report. Above it, stop and return the three options as your report, in
   `/develop`'s graded table.
-- **Commit guard:** you are a sub-agent, so your commit and push are refused,
-  and you do not merge — hand the work back uncommitted, with the diff, the full
-  `git status` list, and the proposed message in your report.
+- **Commit:** leave the commit to the orchestrator, and never merge. Hand the
+  work back uncommitted, with the diff, the full `git status` list, and the
+  proposed message in your report.
 - **If tests fail and you genuinely can't get them green:** Direct mode has no
   cap, so this means you have run out of ideas: report the failure, what you
   tried, and the uncommitted tree.

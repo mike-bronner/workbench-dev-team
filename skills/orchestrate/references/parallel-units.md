@@ -69,8 +69,9 @@ unit.
   human nothing for any of them. The guard holds the ownership rule: it
   accepts a database create, a worktree remove and a database drop with no
   question only for a unit that this session recorded in the ledger.
-- **A sub-agent provisions nothing and commits nothing.** Watson works in the
-  unit worktree his brief names, and reports a need for anything else.
+- **A sub-agent provisions nothing and leaves its unit uncommitted.** Watson
+  works in the unit worktree his brief names, and reports a need for anything
+  else. The main session commits the unit after Holmes's review.
 - **Holmes reviews each unit in its own tree**, on a Local-mode brief whose
   `Workdir:` is the unit worktree.
 
@@ -79,9 +80,10 @@ unit.
 Mike's rules, from 2026-11-27: never ask him whether to land a unit branch, and
 anything a session creates without asking, it also tears down without asking.
 
-- **Land, tear down and commit with no question.** A main-session commit runs
-  free on any branch. So does a local merge, or a pull that does not rebase,
-  onto a branch other than the default branch, a unit landing included.
+- **Land, tear down, commit and push with no question.** A main-session commit
+  and an ordinary push run free on any branch. So does a local merge, or a
+  pull that does not rebase, onto a branch other than the default branch, a
+  unit landing included.
 - **A catch-up merge runs with no question.** A merge that brings the base
   branch into a feature branch, such as `git merge origin/main`, lands no unit.
   Mike updates branches with `git merge`.
@@ -93,14 +95,7 @@ anything a session creates without asking, it also tears down without asking.
   commit, never while units are out.** A catch-up after the worktrees are cut
   moves HEAD off the units' base, so each squash becomes a true merge, and a
   merge or pull refuses to run on an index that holds staged squashes.
-- **Ask how the feature branch lands before any push of it.** Recommend a pull
-  request. Push the feature branch only for a pull request, or when it already
-  tracks a remote branch. A local merge pushes only the default branch. One
-  local-merge pick runs that merge with no second question. A pull-request
-  pick approves no merge.
 - **These still ask the human:**
-  - a push to the default branch, except a plain push whose every commit came
-    from a green final suite run
   - a merge or pull into the default branch
   - a pull that rebases, which asks as a history rewrite
   - a release, a history rewrite and a branch reset
@@ -208,9 +203,8 @@ goes to the guard's ordinary rules, which refuse it.
    committed tree matches the unit's files, so it waits for the task commit
    too.
 
-After the task commit, ask how the feature branch lands, as for any other
-work. Push it only for a pull request, or when it already tracks a remote
-branch. Anything on the list in "What asks the human" still asks.
+After the task commit, push the feature branch with no question, as for any
+other work. Anything on the list in "What asks the human" still asks.
 
 ## Refusals and leftovers
 

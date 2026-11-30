@@ -110,14 +110,14 @@ describe('AC2: the dev-team section is byte-identical across a reload, a notices
   test('the rules are the moved session-warmup.md text, its three sections in order', () => {
     const headings = RULES.split('\n').filter(line => line.startsWith('## '))
     expect(headings).toEqual(['## Development workflow', '## Git commits', '## Dev-team delegation'])
-    expect(RULES).toContain('A sub-agent does not commit, merge, or push, and never asks to.')
+    expect(RULES).toContain('No lane asks before a plain commit or an ordinary push.')
     expect(RULES).toContain('use the `/workbench-dev-team:develop` skill.')
     expect(RULES).toBe(RULES.trim())
   })
 
   test('the rules keep their pinned bytes, and leave commit approval to workbench-core as of 2026-10-22', () => {
-    expect(RULES.length).toBe(1141)
-    expect(fingerprint(RULES)).toBe('ae1f185c')
+    expect(RULES.length).toBe(1239)
+    expect(fingerprint(RULES)).toBe('6181a899')
     expect(RULES).toContain('The orchestrator takes the uncommitted tree from there.')
     expect(RULES).not.toMatch(/Commit it|approv|\bpicks?\b|typed|AskUserQuestion|release|whole tree|one commit/i)
   })

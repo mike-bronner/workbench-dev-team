@@ -12,9 +12,10 @@ Know which one you are in before you start.
 
 - **Foreground session** — a human is in the conversation. You can ask and wait.
 - **Sub-agent** — dispatched through the Agent tool, Watson's Direct mode
-  included. No human is reachable, workbench-core's commit guard refuses every
-  commit and push, and you do not merge. You finish with an **uncommitted working tree and a report**:
-  the diff summary and a proposed commit message. There is no PR to open.
+  included. No human is reachable, and you do not merge. In Direct mode you
+  finish with an **uncommitted working tree and a report**: the diff summary
+  and a proposed commit message, because Holmes reviews that tree. There is no
+  PR to open.
 - **Scheduled Index pipeline** — `bin/dispatch-agent.sh` spawned you with
   `WORKBENCH_DEV_TEAM_PIPELINE=1`. You commit, push, and open the PR unattended,
   and never ask about committing or pushing. Board dispatch is the approval,
@@ -240,16 +241,13 @@ Each rule in full: `references/testing.md`.
 
 ## 5. Commit
 
-**Which lane you are in decides what you may do at all.** Claude Code
-`permissions.ask` rules, installed by `/workbench-core:setup`, back each
-commit, push, and merge. workbench-core's commit guard refuses what those rules
-cannot cover. It is a mistake-catcher, not a
-security boundary.
+**No lane asks before a plain commit or an ordinary push.** What stays gated,
+such as a force push or a merge into the default branch, still asks or is
+refused. The gate is a mistake-catcher, not a security boundary.
 
-**Sub-agent → you do not commit, merge, or push.** The guard refuses your
-commit, your push, and your pull request merge, keyed on your lane. Do not look for another route, and never reword, split, encode, or
-rebuild a command to get past a refusal. **Hand the work back instead**, in
-your final report:
+**Sub-agent → you never merge, and in Direct mode the orchestrator commits.**
+Holmes reviews your tree first. Never reword, split, encode, or rebuild a
+command to get past a refusal. **Hand the work back instead**, in your final report:
 
 1. Leave the working tree **uncommitted**, exactly as your change left it.
 2. Summarize the diff — files touched and what changed in each.

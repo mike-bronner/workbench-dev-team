@@ -77,10 +77,11 @@ The run exits 0 even when calls were refused, so check the log for
 
 ## What the dispatcher does
 
-A Watson Index-mode run ends in commits and pushes. workbench-core's commit
-guard refuses both to any sub-agent, and only the top-level loop of a `claude -p --agent` run
-commits, with `WORKBENCH_DEV_TEAM_PIPELINE=1` to answer its prompts. The Agent
-tool can start neither, so the dev-team mod runs `bin/dispatch-agent.sh` in
+A Watson Index-mode run ends in commits and pushes, with nobody to answer a
+prompt. Only the top-level loop of a `claude -p --agent` run carries
+`WORKBENCH_DEV_TEAM_PIPELINE=1`, which answers its prompts inside the
+pipeline's roots. The Agent tool can start no such run, so the dev-team mod
+runs `bin/dispatch-agent.sh` in
 place of a main-session Watson `Item ID: <n>` call. The script starts the run
 and exports the flag.
 

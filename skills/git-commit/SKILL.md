@@ -53,47 +53,34 @@ Fixes: #790
 
 ## Committing and pushing
 
-**A sub-agent does not commit or push, and never asks to.** It leaves the tree
+**No lane asks before a plain commit or an ordinary push.** A sub-agent may
+commit and push, and never asks to. In Direct mode Watson still leaves the tree
 uncommitted and hands the diff summary, the full `git status` list, and this
-message back in its report. The report does not invite a commit. The
-orchestrator takes the uncommitted tree from there. workbench-core's commit
-guard refuses the sub-agent's commit or push, by design. The scheduled Index
-pipeline (`WORKBENCH_DEV_TEAM_PIPELINE=1`, set by `bin/dispatch-agent.sh`) commits and
-pushes unattended from the dispatcher's top-level run, and never asks about
-committing or pushing. How Watson splits that work into commits is his own
-judgment.
+message back in its report, because Holmes reviews that tree and the task gets
+its commit after the green final suite run. The report does not invite a
+commit. The orchestrator takes the uncommitted tree from there. The scheduled
+Index pipeline (`WORKBENCH_DEV_TEAM_PIPELINE=1`, set by `bin/dispatch-agent.sh`)
+commits and pushes unattended from the dispatcher's top-level run, and never
+asks about committing or pushing. How Watson splits that work into commits is
+his own judgment.
 
-**The main session commits with no question.** Every main-session commit runs
-with no question, on any branch, the default branch included. So does a local
-merge, or a pull that does not rebase, onto a branch other than the default
-branch, a parallel unit's landing included. Commit only after the green final
-suite run, make no edit after the run, and commit as one plain line.
-
-**Ask how a finished feature branch lands before any push of it.** Ask it in a
-question of its own, and recommend a pull request. Push the feature branch only
-when it lands as a pull request, or when it already tracks a remote branch. A
-local merge pushes only the default branch. A pushed branch that then merges
-locally leaves a remote branch no pull request needs, and the guard refuses
-`--delete`, so the human has to delete it by hand. One local-merge pick, such
-as "Merge locally" or "I merge locally into main", runs that one merge with no
-second merge question. "Skip the merge", "Merge locally?" and every
-pull-request label approve no merge. The plain push itself runs with no
-question.
+**The main session commits and pushes with no question.** Every main-session
+commit and every ordinary push runs with no question, on any branch, the
+default branch included. So does a local merge, or a pull that does not
+rebase, onto a branch other than the default branch, a parallel unit's landing
+included. Commit only after the green final suite run, make no edit after the
+run, and commit as one plain line. Then push the branch.
 
 These still ask the human:
 
-- a push to the default branch, except a plain push whose every commit came
-  from a green final suite run
 - a merge or pull into the default branch
 - a pull that rebases, which asks as a history rewrite
 - a release, a history rewrite and a branch reset
 - a remote-tracking ref update, `gh alias set`, and a write to the default
   branch through the GitHub API
 
-This holds from the first workbench-core release after 0.66.1, which carries
-commit 6e6b534. With an older core, its commit gate still raises a question.
-The landing question reads a local-merge pick as above from the same release,
-which carries commit 464902b.
+This holds from the first workbench-core release that drops its commit and
+push questions. With an older core, its commit gate still raises a question.
 
 **The ask rules.** `/workbench-core:setup` installs the `permissions.ask` rules.
 Eleven of them cover commits, pushes and merges. Six are for commits and
@@ -102,8 +89,8 @@ pushes: `git commit *`, `git push *`, `git * commit *`, `git * push *`,
 `gh * pr merge *`, `gh * pr merge`, and `gh api *pulls/*/merge*` for pull
 requests, and `gh api *repos/*/merges*` for a branch merge through the REST
 API. They stay as the mechanical backstop. In the main session, workbench-core's
-hook answers the prompt for every plain commit line, and for a push or a merge
-only as the list above allows.
+hook answers the prompt for every plain commit line and every ordinary push,
+and for a merge only as the list above allows.
 
 **Run it as a plain git line, so the rules see it.** The rules match a command
 that starts with `git`, `git -C <path>` included, anywhere in a compound line.

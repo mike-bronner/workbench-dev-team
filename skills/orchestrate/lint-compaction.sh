@@ -187,11 +187,8 @@ phrase|orchestrate|Units that share files run one at a time, the short unit firs
 phrase|orchestrate|unasked, land each after review with `git merge --squash` into the feature tree, never `--no-ff`, cherry-pick, rebase or reset. One commit follows the green final run. Only then remove each worktree, branch and database.
 phrase|orchestrate|Catch up or sync unasked, never while units are out.
 phrase|orchestrate|To sync a branch with its own remote, run `git fetch --all`, then `git pull`, then `git push`, never a rebase or a hand-run merge.
-phrase|orchestrate|A main-session commit runs unasked.
-phrase|orchestrate|Push a feature branch only for a pull request, or when it tracks a remote branch.
-phrase|orchestrate|A local merge pushes only the default branch.
-phrase|orchestrate|One local-merge pick runs that merge with no second question. A pull-request pick approves no merge.
-phrase|orchestrate|These always ask: a push to the default branch, unless all its commits came from a green run, a merge or pull into it, a rebasing pull, a release, a history rewrite, a branch reset, a remote-tracking ref update, `gh alias set`, and a default-branch API write.
+phrase|orchestrate|A plain commit and an ordinary push run with no question, on any branch.
+phrase|orchestrate|These always ask: a merge or pull into the default branch, a rebasing pull, a release, a history rewrite, a branch reset, a remote-tracking ref update, `gh alias set`, and a default-branch API write.
 phrase|orchestrate|**Post no table or status line of agents in a reply.**
 phrase|orchestrate|Name a dispatched or finished agent in prose only when it changes what the human does.
 phrase|orchestrate|Never merge two units into one brief

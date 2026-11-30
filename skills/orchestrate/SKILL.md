@@ -135,8 +135,8 @@ Why: `references/brief-rationale.md`.
 `git status` list, and a proposed message.** You take the uncommitted tree from
 there. The status list can hold files Watson did not make, such as the human's
 own edits, so read the tree itself, never only the report's file list. Never
-send the agent back to commit: workbench-core's commit guard refuses a
-sub-agent's commit and push.
+send the agent back to commit: Holmes reviews the tree, and the task gets one
+commit, of the tree the green final run saw.
 
 **The full suite runs once, last.** This is the one test timeline:
 
@@ -148,14 +148,10 @@ sub-agent's commit and push.
   Holmes pick, dispatch Holmes on a brief whose `Goal:` begins
   `Final suite run:`. A red run goes to Watson as a bounded fix, and the
   question repeats.
-- **Commit only after a green run, then ask how the branch lands.** A
-  main-session commit runs unasked. Recommend a pull request. Push a feature
-  branch only for a pull request, or when it tracks a remote branch. A local
-  merge pushes only the default branch. One local-merge pick runs that merge
-  with no second question. A pull-request pick approves no merge. These always
-  ask: a push to the default branch, unless all its commits came from a green
-  run, a merge or pull into it, a rebasing pull, a release, a history rewrite, a
-  branch reset, a remote-tracking ref update, `gh alias set`, and a
+- **Commit and push after a green run, unasked.** A plain commit and an
+  ordinary push run with no question, on any branch. These always ask: a
+  merge or pull into the default branch, a rebasing pull, a release, a history
+  rewrite, a branch reset, a remote-tracking ref update, `gh alias set`, and a
   default-branch API write.
 - On an Index-mode PR, CI is that final run, and Holmes adds none. In a
   plugin repo, Watson also runs `claude plugin test .`.
