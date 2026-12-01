@@ -597,7 +597,7 @@ Otherwise (a real diff, no tactical marker) it's a normal review — continue be
 
 ### 3. Compute the strike count — informs §5, never skips the review
 
-Count how many times changes have been requested on this PR **since Mike last weighed in**, counting only the reviews the review App submitted for you. Judge a review's author from every page of the REST reviews: its login is exactly `HOLMES_LOGIN` from §1, and its author is a `Bot` or its body's last non-empty line is `<!-- workbench-board:role=holmes -->`. On a user-owned board `HOLMES_LOGIN` is a user login that can be Mike's, and the marker keeps his own change-requests out of the count. For the same reason, Mike's activity that carries the holmes marker as its last line is yours, and never resets the window. `gh pr view` drops an App's `[bot]` suffix, so its bare login can be a user account's, and a change-request from anyone else, a review bot included, would push the PR toward the one-skeptic track and an early escalation. The window starts at the later of PR creation or Mike's most recent activity on the PR — a conversation comment, a submitted review, or an inline review comment. So when an escalated PR comes back with Mike's decision on it, the count starts fresh and you review it again instead of re-escalating on sight:
+Count how many times changes have been requested on this PR **since Mike last weighed in**, counting only the reviews the review App submitted for you. Judge a review's author from every page of the REST reviews: its login is exactly `HOLMES_LOGIN` from §1, and its author is a `Bot` or its body's last non-empty line is `<!-- workbench-board:role=holmes -->`. On a user-owned board `HOLMES_LOGIN` is a user login that can be Mike's, and the marker keeps his own change-requests out of the count. For the same reason, Mike's activity whose last non-empty line is any `<!-- workbench-board:role=<role> -->` marker is an agent's, and never resets the window: Watson and Lestrade can act as his login too. `gh pr view` drops an App's `[bot]` suffix, so its bare login can be a user account's, and a change-request from anyone else, a review bot included, would push the PR toward the one-skeptic track and an early escalation. The window starts at the later of PR creation or Mike's most recent activity on the PR — a conversation comment, a submitted review, or an inline review comment. So when an escalated PR comes back with Mike's decision on it, the count starts fresh and you review it again instead of re-escalating on sight:
 
 ```bash
 # Mike's latest input on the PR resets the window. Conversation comments and
@@ -616,10 +616,10 @@ HOLMES_REVIEWS=$(jq -s --arg holmes "$HOLMES_LOGIN" 'def holmes_marked: ([(.body
 # Latest moment Mike weighed in. ISO-8601 timestamps sort lexically, so string
 # `max`/`>` are correct. Empty means he never did — then the window is the whole
 # PR (from creation) and every change-request counts.
-SINCE=$(jq -rn --argjson a "$ACTIVITY" --argjson i "$INLINE" --arg mike mikebronner 'def holmes_marked: ([(.body // "") | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(. != "")] | last) == "<!-- workbench-board:role=holmes -->";
-  [ ($a.comments[] | select(.author.login == $mike and (holmes_marked | not)) | .createdAt),
-    ($a.reviews[]  | select(.author.login == $mike and (holmes_marked | not)) | .submittedAt),
-    ($i[]          | select(.user.login   == $mike and (holmes_marked | not)) | .created_at) ]
+SINCE=$(jq -rn --argjson a "$ACTIVITY" --argjson i "$INLINE" --arg mike mikebronner 'def role_marked: ([(.body // "") | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(. != "")] | last // "") | test("^<!-- workbench-board:role=[a-z]+ -->$");
+  [ ($a.comments[] | select(.author.login == $mike and (role_marked | not)) | .createdAt),
+    ($a.reviews[]  | select(.author.login == $mike and (role_marked | not)) | .submittedAt),
+    ($i[]          | select(.user.login   == $mike and (role_marked | not)) | .created_at) ]
   | max // ""') || exit 2
 
 # Count only change-requests submitted after that point (or all of them, if none).

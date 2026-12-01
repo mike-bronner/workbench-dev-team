@@ -14,8 +14,6 @@ export function boardDispatchOf(subagentType: unknown, prompt: unknown): string 
   return itemIdOf(prompt)
 }
 
-export const indexDispatchOf = boardDispatchOf
-
 // The command the hook runs: bash and the installed script, no shell between.
 export const dispatcherArgv = (home: string, itemKey: string): string[] => ['bash', `${home}/${DISPATCHER}`, 'watson', itemKey]
 

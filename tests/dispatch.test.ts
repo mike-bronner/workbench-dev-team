@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { DIGEST_LABEL, DISPATCH_CONTEXT, digestArgv, digestNoticeOf, dispatchOutcome, boardDispatchOf, indexDispatchOf, isForcedBackground } from '../hooks/mods/dispatch'
+import { DIGEST_LABEL, DISPATCH_CONTEXT, digestArgv, digestNoticeOf, dispatchOutcome, boardDispatchOf, isForcedBackground } from '../hooks/mods/dispatch'
 import { BRIEF, HOME, spawnInput, world } from './world'
 import type { World } from './world'
 
@@ -243,7 +243,6 @@ describe('dispatch — the pure rules', () => {
     expect(boardDispatchOf(T('holmes'), 'Item ID: o/r#42')).toBeUndefined()
     expect(boardDispatchOf('watson', 'Item ID: o/r#42')).toBeUndefined()
     expect(boardDispatchOf(undefined, 'Item ID: o/r#42')).toBeUndefined()
-    expect(indexDispatchOf).toBe(boardDispatchOf)
   })
 
   for (const prompt of [

@@ -8,6 +8,7 @@ FAIL=0
 ok()  { PASS=$((PASS + 1)); echo "  ✅ $1"; }
 bad() { FAIL=$((FAIL + 1)); echo "  ❌ $1"; }
 MARKED='def holmes_marked: ([(.body // "") | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(. != "")] | last) == "<!-- workbench-board:role=holmes -->";'
+ROLE_MARKED='def role_marked: ([(.body // "") | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(. != "")] | last // "") | test("^<!-- workbench-board:role=[a-z]+ -->$");'
 
 for rel in agents/holmes.md agents/holmes-board.md; do
   file="$ROOT/$rel"
@@ -49,11 +50,15 @@ for rel in agents/holmes.md agents/holmes-board.md; do
   while IFS= read -r line; do
     [[ $line == *"$MARKED"* ]] && ok "$rel defines holmes_marked on the body's last non-empty line" \
       || bad "$rel — a keyed read does not define holmes_marked as the last non-empty line: $line"
-  done < <(grep -F -e '--arg holmes "$HOLMES_LOGIN"' -e 'SINCE=$(jq' "$file")
+  done < <(grep -F -e '--arg holmes "$HOLMES_LOGIN"' "$file")
+  since=$(grep -cF 'SINCE=$(jq' "$file")
+  [ "$(grep -F 'SINCE=$(jq' "$file" | grep -cF "$ROLE_MARKED")" -eq "$since" ] \
+    && ok "$rel defines role_marked on the body's last non-empty line in each of its $since window starts" \
+    || bad "$rel — the window start does not define role_marked as any role marker on the last non-empty line"
   mike=$(grep -cE '(author|user)\.login +== \$mike' "$file")
-  [ "$(grep -cE '(author|user)\.login +== \$mike and \(holmes_marked \| not\)' "$file")" -eq "$mike" ] \
-    && ok "$rel leaves holmes-marked entries out of each of its $mike reads of Mike's activity" \
-    || bad "$rel — a read of Mike's activity counts a holmes-marked entry, so each change-request resets the window"
+  [ "$(grep -cE '(author|user)\.login +== \$mike and \(role_marked \| not\)' "$file")" -eq "$mike" ] \
+    && ok "$rel leaves role-marked entries out of each of its $mike reads of Mike's activity" \
+    || bad "$rel — a read of Mike's activity counts a role-marked entry, so an agent acting as Mike resets the window"
   grep -nF '$ROLE_LOGINS' "$file" | head -1 | grep -q . \
     && bad "$rel — passes \$ROLE_LOGINS unquoted, which zsh neither splits nor leaves unglobbed" \
     || ok "$rel writes each role pair as its own quoted word"

@@ -14,9 +14,10 @@ reviews=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews?per_page=100") || exi
 
 jq -rs --argjson a "$activity" --argjson i "$inline" --arg mike "$MIKE" --arg holmes "$HOLMES" '
   def by_holmes: ([(.body // "") | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(. != "")] | last) == "<!-- workbench-board:role=holmes -->";
-  ([ ($a.comments[] | select(.author.login == $mike and (by_holmes | not)) | .createdAt),
-     ($a.reviews[]  | select(.author.login == $mike and (by_holmes | not)) | .submittedAt),
-     ($i[]          | select(.user.login   == $mike and (by_holmes | not)) | .created_at) ] | max // "") as $since
+  def role_marked: ([(.body // "") | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(. != "")] | last // "") | test("^<!-- workbench-board:role=[a-z]+ -->$");
+  ([ ($a.comments[] | select(.author.login == $mike and (role_marked | not)) | .createdAt),
+     ($a.reviews[]  | select(.author.login == $mike and (role_marked | not)) | .submittedAt),
+     ($i[]          | select(.user.login   == $mike and (role_marked | not)) | .created_at) ] | max // "") as $since
   | [ .[] | if type == "array" then .[] else error("not a review list") end
       | select(.user.login? == $holmes and (.user.type? == "Bot" or by_holmes))
       | select(.state == "CHANGES_REQUESTED") | select($since == "" or .submitted_at > $since) ]

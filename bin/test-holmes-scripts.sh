@@ -139,6 +139,24 @@ fake api '[]'
 fake_api repos/o/r/pulls/3/reviews "$(jq -cn --arg b "$marked" '[range(1; 4) | {user: {login: "mikebronner", type: "User"}, state: "CHANGES_REQUESTED", submitted_at: "2026-01-0\(. + 1)T00:00:00Z", body: $b}]')"
 expect "when Holmes acts as Mike's token login, Holmes's own marked change-requests do not move the window, and all three after Mike's unmarked comment count" \
   "$(bash "$HERE/holmes-strike-count.sh" o/r 3 mikebronner)" 3
+reset
+fake pr-view "$(jq -cn --arg w "$(printf "$(signed 'Pushed a fix' watson)")" '{comments: [{author: {login: "mikebronner"}, createdAt: "2026-01-01T00:00:00Z", body: "unmarked"},
+  {author: {login: "mikebronner"}, createdAt: "2026-01-02T12:00:00Z", body: $w}], reviews: []}')"
+fake api '[]'
+fake_api repos/o/r/pulls/3/reviews "$(jq -cn --arg b "$marked" '[range(1; 4) | {user: {login: "mikebronner", type: "User"}, state: "CHANGES_REQUESTED", submitted_at: "2026-01-0\(. + 1)T00:00:00Z", body: $b}]')"
+expect "a watson-marked comment under Mike's login between Holmes's change-requests does not move the window, so all three count" \
+  "$(bash "$HERE/holmes-strike-count.sh" o/r 3 mikebronner)" 3
+fake pr-view "$(jq -cn --arg m "$(printf 'text\n<!-- workbench-board:role=watson -->\nmore')" '{comments: [{author: {login: "mikebronner"}, createdAt: "2026-01-01T00:00:00Z", body: "unmarked"},
+  {author: {login: "mikebronner"}, createdAt: "2026-01-02T12:00:00Z", body: $m}], reviews: []}')"
+expect "a Mike comment with a role marker mid-body, not on its last line, moves the window" \
+  "$(bash "$HERE/holmes-strike-count.sh" o/r 3 mikebronner)" 2
+fake pr-view '{"comments":[{"author":{"login":"mikebronner"},"createdAt":"2026-01-01T00:00:00Z","body":"unmarked"}],"reviews":[]}'
+fake api "$(jq -cn --arg w "$(printf "$(signed 'Fixed inline' watson)")" '[{user: {login: "mikebronner"}, created_at: "2026-01-02T12:00:00Z", body: $w}]')"
+expect "a watson-marked inline comment under Mike's login does not move the window" \
+  "$(bash "$HERE/holmes-strike-count.sh" o/r 3 mikebronner)" 3
+fake api "$(jq -cn --arg w "$(printf "$(signed 'Fixed inline' watson)\nmore")" '[{user: {login: "mikebronner"}, created_at: "2026-01-02T12:00:00Z", body: $w}]')"
+expect "an inline comment under Mike's login whose role marker is not its last line moves the window" \
+  "$(bash "$HERE/holmes-strike-count.sh" o/r 3 mikebronner)" 2
 for args in "o/r 3" "o/r 3 review-app[bot]x" "o/r 3 $REVIEW extra" "o/r 3 holmes=$REVIEW"; do
   bash "$HERE/holmes-strike-count.sh" $args >/dev/null 2>&1
   expect "strike-count with the arguments '$args' exits 2" "$?" 2
