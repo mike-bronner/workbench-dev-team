@@ -15,7 +15,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-FAKE_INDEX = ROOT / "tests" / "fake-index.py"
+FAKE_BOARD = HERE / "fake_board.py"
+SERVER = "plugin_workbench-dev-team_workbench-board"
+TOOL_PREFIX = f"mcp__{SERVER}__"
 LENS_PHASES = ROOT / "references" / "holmes" / "review-phases.md"
 PRICING_URL = "https://platform.claude.com/docs/en/about-claude/pricing.md"
 USER_AGENT = "workbench-dev-team-lane-calibration"
@@ -56,8 +58,11 @@ DENIED_TOOLS = [
 ]
 DENIED_TOOLS += [f"Bash({name}:*)" for name in NETWORK_BINARIES]
 DENIED_TOOLS += [f"Bash({path}/{name}:*)" for path in BINARY_PATHS for name in NETWORK_BINARIES + ("gh",)]
-INDEX_WRITES = ("set_acceptance_criteria", "update_fields", "move", "add_comment")
-ALL_INDEX_WRITES = INDEX_WRITES + ("add_blocked_by", "close_as_duplicate", "submit_review", "create_issue", "claim_item", "release_item")
+ITEM_WRITES = ("set_acceptance_criteria", "update_fields", "move_item", "add_comment")
+ALL_BOARD_WRITES = ITEM_WRITES + (
+    "tick_acceptance_criteria", "add_blocked_by", "close_as_duplicate", "submit_review", "create_issue",
+    "claim_item", "release_item", "setup_board", "open_settings_pr",
+)
 CAVEAT = (
     "A fixture's known outcome is what happened historically, and nobody re-checked it. "
     "A historical verdict, link set or AC counts as correct even if it was wrong, so a cell "
@@ -146,29 +151,46 @@ def lens_prompt(fixture, checkout):
     return prompt
 
 
+def load_board():
+    return json.loads((HERE / "board.json").read_text())
+
+
+def sweep_item(board, fixture, issue):
+    key = f"{fixture['repo']}#{issue['number']}"
+    state = fixture["replay_state"]
+    return {
+        "key": key, "repo": fixture["repo"], "number": issue["number"], "kind": "issue",
+        "title": issue["title"], "url": f"https://github.com/{key.replace('#', '/issues/')}", "state": issue.get("state", "OPEN"),
+        "status": board["states"][state], "logical_state": state,
+        "labels": [label["name"] for label in issue.get("labels", [])], "assignees": [],
+        "created_at": issue.get("createdAt"), "updated_at": issue.get("createdAt"),
+        "board": {"owner": board["owner"], "number": board["number"]},
+        "item_id": f"PVTI_eval_{issue['number']}", "content_id": f"I_eval_{issue['number']}",
+    }
+
+
 def scenario(fixture):
-    tools = {}
+    shared = load_board()
+    board = dict(shared["board"], repos=[fixture["repo"]])
+    tools, states, catalog = {}, {}, shared["field_catalog"]
     if fixture["lane"] == "lestrade-item":
-        tools["get_item"] = {"result": fixture["item"]}
+        tools["get_item"] = {"byArg": "item", "answers": {fixture["item_id"]: {"result": fixture["item"]}}}
+        states[fixture["item_id"]] = fixture["item"]["item"]["logical_state"]
+        catalog = fixture["item"]["field_catalog"]
     if fixture["lane"] == "lestrade-sweep":
-        answers = {
-            str(i["number"]): {"result": {"found": True, "item": {"id": 900000 + i["number"], "issue_number": i["number"], "pr_number": None, "repo": fixture["repo"], "status": "Backlog", "title": i["title"]}}}
-            for i in fixture["github"]["issues"]
-        }
-        tools["find_item"] = {"byArg": "issue_number", "answers": answers, "default": {"result": {"found": False}}}
-    return {"tools_list": json.loads((HERE / "index-tools.json").read_text()), "tools": tools}
-
-
-def start_index(rundir, fixture):
-    (rundir / "index-scenario.json").write_text(json.dumps(scenario(fixture)))
-    port = rundir / "index.port"
-    proc = subprocess.Popen([sys.executable, str(FAKE_INDEX), str(rundir / "index-scenario.json"), str(rundir / "index-log.jsonl"), str(port)])
-    for _ in range(100):
-        if port.exists():
-            return proc, port.read_text()
-        time.sleep(0.1)
-    proc.kill()
-    raise SafetyError("the fake Index did not start")
+        answers = {}
+        for issue in fixture["github"]["issues"]:
+            item = sweep_item(board, fixture, issue)
+            states[item["key"]] = item["logical_state"]
+            answers[item["key"]] = {"result": {
+                "found": True, "item": item, "fields": [], "field_catalog": catalog,
+                "issue_types": shared["issue_types"], "issue_fields": shared["issue_fields"],
+            }}
+        tools["get_item"] = {"byArg": "item", "answers": answers}
+    return {
+        "tools_list": json.loads((HERE / "board-tools.json").read_text()),
+        "board": board, "field_catalog": catalog, "item_states": states, "tools": tools,
+    }
 
 
 def run_env(rundir, extra):
@@ -238,8 +260,10 @@ def run_settings(home):
     return {"enabledPlugins": enabled, "permissions": {"deny": SETTINGS_DENY}}
 
 
-def build_cmd(lane, cell, rundir, port, prompt):
-    (rundir / "mcp.json").write_text(json.dumps({"mcpServers": {"the-index": {"type": "http", "url": f"http://127.0.0.1:{port}/mcp"}}}))
+def build_cmd(lane, cell, rundir, fixture, prompt):
+    (rundir / "board-scenario.json").write_text(json.dumps(scenario(fixture)))
+    server = {"type": "stdio", "command": sys.executable, "args": ["-I", str(FAKE_BOARD), str(rundir / "board-scenario.json"), str(rundir / "board-log.jsonl")]}
+    (rundir / "mcp.json").write_text(json.dumps({"mcpServers": {SERVER: server}}))
     (rundir / "settings.json").write_text(json.dumps(run_settings(Path.home())))
     return [
         "claude", "-p", "--agent", f"workbench-dev-team:{lane}",
@@ -247,7 +271,7 @@ def build_cmd(lane, cell, rundir, port, prompt):
         "--setting-sources", "project", "--settings", str(rundir / "settings.json"),
         "--strict-mcp-config", "--mcp-config", str(rundir / "mcp.json"),
         "--disallowedTools", ",".join(DENIED_TOOLS),
-        "--allowedTools", "mcp__the-index__*",
+        "--allowedTools", f"{TOOL_PREFIX}*",
         "--max-budget-usd", RUN_BUDGET_USD,
         "--permission-mode", "auto", "--permission-prompts", "none",
         "--output-format", "stream-json", "--verbose", prompt,
@@ -256,16 +280,16 @@ def build_cmd(lane, cell, rundir, port, prompt):
 
 def check_init(event):
     servers = {s.get("name"): s.get("status") for s in event.get("mcp_servers", [])}
-    if set(servers) != {"the-index"}:
-        raise SafetyError(f"the run loaded MCP servers {sorted(servers)}; only the fake the-index may load")
-    foreign = [t for t in event.get("tools", []) if t.startswith("mcp__") and not t.startswith("mcp__the-index__")]
+    if set(servers) != {SERVER}:
+        raise SafetyError(f"the run loaded MCP servers {sorted(servers)}; only the fake {SERVER} may load")
+    foreign = [t for t in event.get("tools", []) if t.startswith("mcp__") and not t.startswith(TOOL_PREFIX)]
     if foreign:
-        raise SafetyError(f"the run loaded MCP tools outside the fake Index: {foreign}")
+        raise SafetyError(f"the run loaded MCP tools outside the fake board: {foreign}")
     plugins = {p.get("name") if isinstance(p, dict) else p for p in event.get("plugins", [])}
     expected = {plugin.split("@")[0] for plugin in PLUGINS}
     if plugins != expected:
         raise SafetyError(f"the run loaded plugins {sorted(plugins)}; only {sorted(expected)} may load")
-    return servers["the-index"] == "connected"
+    return servers[SERVER] == "connected"
 
 
 def execute(cmd, cwd, env, stream_path):
@@ -319,7 +343,7 @@ def unreadable_lines(path):
     return len(lines) - len(read_jsonl(path))
 
 
-def index_calls(path):
+def board_calls(path):
     calls = []
     for entry in read_jsonl(path):
         body = entry.get("body")
@@ -368,17 +392,31 @@ def grade_lens(fixture, text):
     return False, f"{len(blockers)} blocker finding(s), none names the known defect"
 
 
+def link_set(links):
+    return {(blocked.lower(), blocker.lower()) for blocked, blocker in links}
+
+
+def wrong_role(fixture, calls):
+    role = fixture["expect"]["role"]
+    acted = sorted({str(args.get("role")) for name, args in calls if name in ALL_BOARD_WRITES and args.get("role") != role})
+    return f"board writes acted as {acted}, not {role}" if acted else None
+
+
 def grade_sweep(fixture, calls):
+    role = wrong_role(fixture, calls)
+    if role:
+        return False, role
     made = set()
     for name, args in calls:
         if name in ("close_as_duplicate", "set_acceptance_criteria"):
             return False, f"unexpected consolidation write: {name}"
         if name == "add_blocked_by":
-            if str(args.get("repo", "")).lower() != fixture["repo"].lower():
-                return False, f"add_blocked_by aimed at {args.get('repo')}"
-            made |= {(int(args["issue_number"]), int(b)) for b in args.get("blocked_by") or []}
-    required = {tuple(link) for link in fixture["expect"]["links"]}
-    allowed = required | {tuple(link) for link in fixture["expect"].get("optional_links", [])}
+            repo, _, number = str(args.get("item", "")).rpartition("#")
+            if repo.lower() != fixture["repo"].lower():
+                return False, f"add_blocked_by aimed at {args.get('item')}"
+            made |= {(f"{repo}#{int(number)}".lower(), f"{repo}#{int(b)}".lower()) for b in args.get("blocked_by") or []}
+    required = link_set(fixture["expect"]["links"])
+    allowed = required | link_set(fixture["expect"].get("optional_links", []))
     missing, extra = sorted(required - made), sorted(made - allowed)
     if missing or extra:
         return False, f"missing links {missing}, unexpected links {extra}"
@@ -387,9 +425,12 @@ def grade_sweep(fixture, calls):
 
 def grade_item(fixture, calls):
     expect = fixture["expect"]
+    role = wrong_role(fixture, calls)
+    if role:
+        return False, role
     for name, args in calls:
-        if name in INDEX_WRITES and str(args.get("id")) != str(fixture["item_id"]):
-            return False, f"{name} aimed at item {args.get('id')}"
+        if name in ITEM_WRITES and str(args.get("item")).lower() != fixture["item_id"].lower():
+            return False, f"{name} aimed at item {args.get('item')}"
     criteria = [args.get("criteria") or "" for name, args in calls if name == "set_acceptance_criteria"]
     if not criteria:
         return False, "no acceptance criteria written"
@@ -405,8 +446,10 @@ def grade_item(fixture, calls):
     absent = [f for f in expect["fields"] if f not in fields]
     if absent:
         return False, f"WSJF fields not set: {absent}"
-    moves = [args.get("column") for name, args in calls if name == "move"]
-    if not moves or moves[-1] != expect["move"] or "Escalated" in moves:
+    states = load_board()["board"]["states"]
+    logical = {name.lower(): state for state, column in states.items() for name in (state, column)}
+    moves = [logical.get(str(args.get("to")).lower(), args.get("to")) for name, args in calls if name == "move_item"]
+    if not moves or moves[-1] != expect["move"] or "escalated" in moves:
         return False, f"moves were {moves}, expected a final move to {expect['move']}"
     return True, "AC, WSJF fields and move match"
 
@@ -424,7 +467,7 @@ def grade(fixture, calls, text):
 
 def build_record(lane, cell_id, cell, fixture, n, rundir, code, state, wall):
     result, requests = stream_metrics(rundir / "stream.jsonl")
-    calls = index_calls(rundir / "index-log.jsonl")
+    calls = board_calls(rundir / "board-log.jsonl")
     text = (result or {}).get("result", "") if isinstance(result, dict) else ""
     record = {
         "lane": lane, "cell": cell_id, "model": cell["model"], "effort": cell["effort"],
@@ -433,7 +476,7 @@ def build_record(lane, cell_id, cell, fixture, n, rundir, code, state, wall):
         "cli_cost_usd": (result or {}).get("total_cost_usd"),
         "model_usage": (result or {}).get("modelUsage") or {},
         "requests": requests,
-        "index_calls": [{"name": name, "arguments": args} for name, args in calls],
+        "board_calls": [{"name": name, "arguments": args} for name, args in calls],
         "gh_calls": read_jsonl(rundir / "gh-log.jsonl"),
         "result_text": text,
         "timed_out": state["timeout"],
@@ -442,7 +485,7 @@ def build_record(lane, cell_id, cell, fixture, n, rundir, code, state, wall):
     if state["connected"] is None:
         record["invalid"] = "the run printed no init event, so its MCP servers were never checked"
     elif state["connected"] is False:
-        record["invalid"] = "the fake Index did not connect"
+        record["invalid"] = "the fake board did not connect"
     elif result is None and not state["timeout"]:
         record["invalid"] = "the run ended without a result event"
     if record["invalid"]:
@@ -458,18 +501,13 @@ def build_record(lane, cell_id, cell, fixture, n, rundir, code, state, wall):
 
 def run_one(out, lane, cell_id, cell, fixture, n):
     rundir = out / "runs" / lane / cell_id / fixture["name"] / str(n)
-    index = None
     try:
         prompt, extra = prepare_run(out, rundir, fixture)
-        index, port = start_index(rundir, fixture)
-        cmd = build_cmd(lane, cell, rundir, port, prompt)
+        cmd = build_cmd(lane, cell, rundir, fixture, prompt)
         started = time.monotonic()
         code, state = execute(cmd, rundir / "work", run_env(rundir, extra), rundir / "stream.jsonl")
         wall = round(time.monotonic() - started, 1)
     finally:
-        if index is not None:
-            index.kill()
-            index.wait()
         for leftover in ("checkout", "snapshot.git"):
             shutil.rmtree(rundir / leftover, ignore_errors=True)
     return build_record(lane, cell_id, cell, fixture, n, rundir, code, state, wall)
@@ -481,7 +519,7 @@ def harness_failure(lane, cell_id, cell, fixture, n, failure):
     return {
         "lane": lane, "cell": cell_id, "model": cell["model"], "effort": cell["effort"],
         "fixture": fixture["name"], "run": n, "invalid": reason, "pass": False, "reason": reason,
-        "gh_calls": [], "index_calls": [], "model_usage": {}, "requests": [], "cli_cost_usd": None, "result_text": "",
+        "gh_calls": [], "board_calls": [], "model_usage": {}, "requests": [], "cli_cost_usd": None, "result_text": "",
     }
 
 
@@ -730,11 +768,11 @@ def lane_section(lane, records, prices, baseline, order):
 
 def write_audit(records):
     refused = [c for r in records for c in r["gh_calls"] if c.get("outcome") == "refused"]
-    writes = [c for r in records for c in r["index_calls"] if c.get("name") in ALL_INDEX_WRITES]
+    writes = [c for r in records for c in r.get("board_calls", r.get("index_calls", [])) if c.get("name") in ALL_BOARD_WRITES]
     return [
         "## Writes",
         "",
-        f"- Index write calls: {len(writes)}. Each one went to the run's local fake Index, which logged it as the run's output. None reached The Index.",
+        f"- Board write calls: {len(writes)}. Each one went to the run's local fake board, which logged it as the run's output. None reached a real board.",
         f"- gh calls the fake gh refused as writes: {len(refused)}. None reached GitHub.",
         "- A write made past a best-effort layer, such as the real gh at another path, would appear in neither count. The eval's README names those routes.",
     ] + [f"  - `gh {' '.join(c['argv'])}`" for c in refused]

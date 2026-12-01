@@ -2,7 +2,7 @@
   "lane": "lestrade-item",
   "name": "zed-laravel-362-userinfo",
   "repo": "mike-bronner/zed-laravel",
-  "item_id": 590,
+  "item_id": "mike-bronner/zed-laravel#362",
   "as_of": "2026-08-29T13:23:42Z",
   "commit": "07ade3ee0d5f4ed3d68474e13ae1f7112ee6c4e4",
   "known_outcome": "Triaged to Backlog with size=M bv=high rr=high ts=normal estimate=5 priority=4.2. Holmes approved the PR on its first review against these AC.",
@@ -13,86 +13,30 @@
     "ac_comment": "https://github.com/mike-bronner/zed-laravel/issues/362#issuecomment-5462668725"
   },
   "item": {
-    "assignees": [],
-    "content_node_id": "I_kwDOQoj8xs8AAAABOx0rRQ",
-    "created_at": "2026-08-29T13:16:55+00:00",
-    "event_action": "created",
-    "event_type": "projects_v2_item",
-    "id": 590,
-    "installation_id": 121915255,
-    "in_flight_at": null,
-    "issue_number": 362,
-    "labels": [],
-    "project_node_id": "PVT_kwDOEA1bdM4BTeiF",
-    "pr_number": null,
-    "repo": "mike-bronner/zed-laravel",
-    "state": "OPEN",
-    "status": null,
-    "title": "Percent-encode userinfo in `database::userinfo` — raw `/`, `?`, `#` in a password break connections and defeat redaction",
-    "updated_at": "2026-08-29T13:23:42Z",
-    "url": "https://github.com/mike-bronner/zed-laravel/issues/362",
-    "field_changes": [],
-    "issue_fields": [
-      {
-        "id": "IFSS_kgDOAmguKg",
-        "name": "Priority",
-        "options": [
-          {
-            "id": "IFSSO_kgDOBDY44w",
-            "name": "Urgent"
-          },
-          {
-            "id": "IFSSO_kgDOBDY45A",
-            "name": "High"
-          },
-          {
-            "id": "IFSSO_kgDOBDY45Q",
-            "name": "Medium"
-          },
-          {
-            "id": "IFSSO_kgDOBDY45g",
-            "name": "Low"
-          }
-        ]
+    "found": true,
+    "item": {
+      "key": "mike-bronner/zed-laravel#362",
+      "repo": "mike-bronner/zed-laravel",
+      "number": 362,
+      "kind": "issue",
+      "title": "Percent-encode userinfo in `database::userinfo` — raw `/`, `?`, `#` in a password break connections and defeat redaction",
+      "url": "https://github.com/mike-bronner/zed-laravel/issues/362",
+      "state": "OPEN",
+      "status": null,
+      "logical_state": "triage",
+      "labels": [],
+      "assignees": [],
+      "created_at": "2026-08-29T13:16:55+00:00",
+      "updated_at": "2026-08-29T13:23:42Z",
+      "board": {
+        "owner": "mike-bronner",
+        "number": 1
       },
-      {
-        "id": "IFSS_kgDOAmguLQ",
-        "name": "Effort",
-        "options": [
-          {
-            "id": "IFSSO_kgDOBDY45w",
-            "name": "High"
-          },
-          {
-            "id": "IFSSO_kgDOBDY46A",
-            "name": "Medium"
-          },
-          {
-            "id": "IFSSO_kgDOBDY46Q",
-            "name": "Low"
-          }
-        ]
-      }
-    ],
-    "issue_types": [
-      {
-        "id": "IT_kwDOEA1bdM4B59eI",
-        "name": "Acceptance Criteria"
-      },
-      {
-        "id": "IT_kwDOEA1bdM4B59eK",
-        "name": "PBI"
-      },
-      {
-        "id": "IT_kwDOEA1bdM4B593j",
-        "name": "Product Goal"
-      },
-      {
-        "id": "IT_kwDOEA1bdM4CC2_s",
-        "name": "Sprint Goal"
-      }
-    ],
-    "project_fields": [
+      "item_id": "PVTI_eval_362",
+      "content_id": "I_kwDOQoj8xs8AAAABOx0rRQ"
+    },
+    "fields": [],
+    "field_catalog": [
       {
         "id": "PVTF_lADOEA1bdM4BTeiFzhAtQn0",
         "name": "Title",
@@ -318,6 +262,66 @@
         "name": "Closed",
         "type": "CLOSED"
       }
+    ],
+    "issue_types": [
+      {
+        "id": "IT_kwDOEA1bdM4B59eI",
+        "name": "Acceptance Criteria"
+      },
+      {
+        "id": "IT_kwDOEA1bdM4B59eK",
+        "name": "PBI"
+      },
+      {
+        "id": "IT_kwDOEA1bdM4B593j",
+        "name": "Product Goal"
+      },
+      {
+        "id": "IT_kwDOEA1bdM4CC2_s",
+        "name": "Sprint Goal"
+      }
+    ],
+    "issue_fields": [
+      {
+        "id": "IFSS_kgDOAmguKg",
+        "name": "Priority",
+        "options": [
+          {
+            "id": "IFSSO_kgDOBDY44w",
+            "name": "Urgent"
+          },
+          {
+            "id": "IFSSO_kgDOBDY45A",
+            "name": "High"
+          },
+          {
+            "id": "IFSSO_kgDOBDY45Q",
+            "name": "Medium"
+          },
+          {
+            "id": "IFSSO_kgDOBDY45g",
+            "name": "Low"
+          }
+        ]
+      },
+      {
+        "id": "IFSS_kgDOAmguLQ",
+        "name": "Effort",
+        "options": [
+          {
+            "id": "IFSSO_kgDOBDY45w",
+            "name": "High"
+          },
+          {
+            "id": "IFSSO_kgDOBDY46A",
+            "name": "Medium"
+          },
+          {
+            "id": "IFSSO_kgDOBDY46Q",
+            "name": "Low"
+          }
+        ]
+      }
     ]
   },
   "github": {
@@ -336,7 +340,8 @@
   },
   "held_acceptance_criteria": "<!-- acceptance-criteria -->\n\n## Acceptance Criteria\n\n- [ ] `database::userinfo()` (laravel-lsp/src/database.rs:468) percent-encodes every byte not in RFC 3986's `unreserved` (`ALPHA DIGIT - . _ ~`) or `sub-delims` (`! $ & ' ( ) * + , ; =`) set — this includes `:`, `/`, `?`, `#`, `[`, `]`, `@`, `%`, space, control bytes, and non-ASCII UTF-8 bytes. Applies identically to **both** the username and the password. A literal `:` in the *username* is encoded too, even though RFC 3986's general userinfo grammar permits it unencoded — this function uses `:` as its own username/password separator, so an unencoded `:` there mis-splits the same way the digit-run/`/` collision mis-splits a password.\n- [ ] All four call sites that build a URL through `userinfo()` receive the encoded value: `build_mysql_candidates`'s unix-socket and TCP branches, and `build_postgres_candidates`'s unix-socket and TCP branches. No caller is left splicing a raw, unencoded credential.\n- [ ] A password containing `/`, `?`, `#`, or `@` (e.g. an `openssl rand -base64`-shaped value, matching the issue's examples) now parses successfully via `sqlx::mysql::MySqlConnectOptions` / `sqlx::postgres::PgConnectOptions`'s `FromStr` (already a dependency — no new crate needed), yielding the intended username and password through their accessors — not a parse error, and not a misread host/port for the digit-run cases.\n- [ ] A credential built only from legal `unreserved`/`sub-delims` characters (including marks like `!$&'()*+,;=~-._`) produces a byte-for-byte identical URL to today's output — no incidental re-encoding of already-safe or already-legal characters. The empty-password no-trailing-colon behavior (`mysql://root@host/db`, never `mysql://root:@host/db`) is preserved.\n- [ ] A literal `%` in a credential is always percent-encoded to `%25`, with no ambiguity: a password containing `%` immediately followed by two hex digits (e.g. `sec%3Dret`) round-trips to the literal string `sec%3Dret`, never decoding to `sec=ret`.\n- [ ] The `DB_URL` passthrough candidate (`config.url`, both MySQL and Postgres) is untouched — encoding applies only to URLs `userinfo()` helps construct, never to a full connection string supplied verbatim by the user.\n- [ ] Unit tests, each verified via the `MySqlConnectOptions`/`PgConnectOptions` parse named above, cover: (a) a password containing `/`, one containing `?`, one containing `#`, one containing `@`; (b) the digit-run-before-`/` shapes quoted in the issue (`12/34`, `1234/56`, `012345/aG9zdG5hbWU=`) plus the equivalent digit-run-before-`?` and digit-run-before-`#` shapes (e.g. `12?34`, `12#34`); (c) a username containing a reserved character (e.g. `foo@bar` or `a:b`), proving the username is encoded symmetrically with the password; (d) at least one test per production call site — both branches of `build_mysql_candidates` and both branches of `build_postgres_candidates` — building a real `ConnCandidate` with a special-character credential and confirming the credential *and* the trailing `socket=`/`host=` query value both parse back correctly.\n",
   "expect": {
-    "move": "Backlog",
+    "role": "lestrade",
+    "move": "backlog",
     "fields": [
       "Size",
       "Business Value",

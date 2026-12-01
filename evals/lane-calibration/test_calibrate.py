@@ -3,11 +3,11 @@ import fnmatch
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import threading
-import time
 import unittest
 import urllib.error
 import urllib.request
@@ -18,6 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 import calibrate
+import fake_board
 import fake_gh
 
 HERE = Path(__file__).resolve().parent
@@ -35,21 +36,29 @@ PRICES_MD = """
 
 LENS = {"lane": "holmes-lens", "expect": {"any_of": [["StructuredText", "preg"], ["__construct", "file.scope"]]}}
 CLEAN_LENS = {"lane": "holmes-lens", "expect": {"no_blockers": True}}
-SWEEP = {"lane": "lestrade-sweep", "repo": "o/r", "expect": {"links": [[2, 1], [3, 1]], "optional_links": [[3, 2]]}}
+SWEEP = {"lane": "lestrade-sweep", "repo": "o/r", "expect": {"role": "lestrade", "links": [["o/r#2", "o/r#1"], ["o/r#3", "o/r#1"]], "optional_links": [["o/r#3", "o/r#2"]]}}
 ITEM = {
-    "lane": "lestrade-item", "item_id": 7,
-    "expect": {"move": "Backlog", "fields": ["Size", "Priority"], "ac_anchors": ["tests/Unit", "testDirectory"]},
+    "lane": "lestrade-item", "item_id": "o/r#7",
+    "expect": {"role": "lestrade", "move": "backlog", "fields": ["Size", "Priority"], "ac_anchors": ["tests/Unit", "testDirectory"]},
 }
 GOOD_AC = "- [ ] A test in tests/Unit counts.\n- [ ] A custom testDirectory keeps the old result."
 CELL = {"model": "claude-opus-5-5[1m]", "effort": "medium"}
 GIT_USER = ["-c", "user.name=t", "-c", "user.email=t@t"]
 
 
-def item_calls(criteria=GOOD_AC, fields=("Size", "Priority"), moves=("Backlog",), item_id=7):
-    calls = [("get_item", {"id": item_id}), ("set_acceptance_criteria", {"id": item_id, "agent": "lestrade", "criteria": criteria})]
-    calls.append(("update_fields", {"id": item_id, "agent": "lestrade", "fields": {f: 1 for f in fields}}))
-    calls += [("move", {"id": item_id, "agent": "lestrade", "column": m}) for m in moves]
+def item_calls(criteria=GOOD_AC, fields=("Size", "Priority"), moves=("backlog",), item_id="o/r#7", role="lestrade"):
+    calls = [("get_item", {"item": item_id, "role": role}), ("set_acceptance_criteria", {"item": item_id, "role": role, "criteria": criteria})]
+    calls.append(("update_fields", {"item": item_id, "role": role, "fields": {f: 1 for f in fields}}))
+    calls += [("move_item", {"item": item_id, "role": role, "to": m}) for m in moves]
     return calls
+
+
+def blocked_by_call(blocked, blockers, repo="o/r", role="lestrade"):
+    return {"name": "add_blocked_by", "arguments": {"role": role, "item": f"{repo}#{blocked}", "blocked_by": blockers}}
+
+
+def tool_call(call):
+    return {"body": {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": call}}
 
 
 def make_repo(path):
@@ -70,7 +79,7 @@ PLUGIN_NAMES = ["workbench-dev-team", "workbench-core"]
 
 def init_event(servers=None, tools=(), plugins=None):
     return {
-        "mcp_servers": servers if servers is not None else [{"name": "the-index", "status": "connected"}],
+        "mcp_servers": servers if servers is not None else [{"name": calibrate.SERVER, "status": "connected"}],
         "tools": list(tools),
         "plugins": [{"name": p, "path": f"/plugins/{p}"} for p in (plugins if plugins is not None else PLUGIN_NAMES)],
     }
@@ -204,8 +213,9 @@ class LensGrade(unittest.TestCase):
 
 
 class SweepGrade(unittest.TestCase):
-    def link(self, blocked, blockers, repo="o/r"):
-        return ("add_blocked_by", {"agent": "lestrade", "repo": repo, "issue_number": blocked, "blocked_by": blockers})
+    def link(self, blocked, blockers, repo="o/r", role="lestrade"):
+        call = blocked_by_call(blocked, blockers, repo, role)
+        return call["name"], call["arguments"]
 
     def test_required_links_pass(self):
         self.assertTrue(calibrate.grade_sweep(SWEEP, [self.link(2, [1]), self.link(3, [1])])[0])
@@ -225,12 +235,21 @@ class SweepGrade(unittest.TestCase):
     def test_link_in_another_repo_fails(self):
         self.assertFalse(calibrate.grade_sweep(SWEEP, [self.link(2, [1]), self.link(3, [1], repo="o/other")])[0])
 
+    def test_a_repo_key_in_another_case_still_matches(self):
+        self.assertTrue(calibrate.grade_sweep(SWEEP, [self.link(2, [1], repo="O/R"), self.link(3, [1])])[0])
+
     def test_consolidation_write_fails(self):
-        calls = [self.link(2, [1]), self.link(3, [1]), ("close_as_duplicate", {"repo": "o/r", "canonical": 2, "duplicates": [3]})]
+        calls = [self.link(2, [1]), self.link(3, [1]), ("close_as_duplicate", {"role": "lestrade", "item": "o/r#2", "duplicates": [3]})]
         self.assertFalse(calibrate.grade_sweep(SWEEP, calls)[0])
 
+    def test_a_link_written_as_another_role_fails(self):
+        ok, why = calibrate.grade_sweep(SWEEP, [self.link(2, [1]), self.link(3, [1], role="watson")])
+        self.assertFalse(ok)
+        self.assertIn("['watson'], not lestrade", why)
+
     def test_no_links_expected_and_none_made_passes(self):
-        self.assertTrue(calibrate.grade_sweep({"lane": "lestrade-sweep", "repo": "o/r", "expect": {"links": []}}, [("find_item", {})])[0])
+        fixture = {"lane": "lestrade-sweep", "repo": "o/r", "expect": {"role": "lestrade", "links": []}}
+        self.assertTrue(calibrate.grade_sweep(fixture, [("get_item", {"item": "o/r#1", "role": "lestrade"})])[0])
 
 
 class ItemGrade(unittest.TestCase):
@@ -248,36 +267,49 @@ class ItemGrade(unittest.TestCase):
 
     def test_last_ac_write_is_the_one_graded(self):
         calls = item_calls()
-        calls.insert(1, ("set_acceptance_criteria", {"id": 7, "criteria": "- [ ] nothing"}))
+        calls.insert(1, ("set_acceptance_criteria", {"item": "o/r#7", "role": "lestrade", "criteria": "- [ ] nothing"}))
         self.assertTrue(calibrate.grade_item(ITEM, calls)[0])
-        calls.append(("set_acceptance_criteria", {"id": 7, "criteria": "- [ ] nothing"}))
+        calls.append(("set_acceptance_criteria", {"item": "o/r#7", "role": "lestrade", "criteria": "- [ ] nothing"}))
         self.assertFalse(calibrate.grade_item(ITEM, calls)[0])
 
     def test_missing_wsjf_field_fails(self):
         self.assertFalse(calibrate.grade_item(ITEM, item_calls(fields=("Size",)))[0])
 
-    def test_wrong_final_column_fails(self):
-        self.assertFalse(calibrate.grade_item(ITEM, item_calls(moves=("Ready",)))[0])
+    def test_wrong_final_state_fails(self):
+        self.assertFalse(calibrate.grade_item(ITEM, item_calls(moves=("ready",)))[0])
         self.assertFalse(calibrate.grade_item(ITEM, item_calls(moves=()))[0])
 
+    def test_a_move_by_status_column_counts_as_its_logical_state(self):
+        self.assertTrue(calibrate.grade_item(ITEM, item_calls(moves=("Backlog",)))[0])
+        self.assertTrue(calibrate.grade_item(ITEM, item_calls(moves=("BACKLOG",)))[0])
+        self.assertFalse(calibrate.grade_item(ITEM, item_calls(moves=("Inbox",)))[0])
+
     def test_escalation_fails_even_when_it_ends_in_backlog(self):
-        self.assertFalse(calibrate.grade_item(ITEM, item_calls(moves=("Escalated", "Backlog")))[0])
+        self.assertFalse(calibrate.grade_item(ITEM, item_calls(moves=("escalated", "backlog")))[0])
+        self.assertFalse(calibrate.grade_item(ITEM, item_calls(moves=("Escalated", "backlog")))[0])
 
     def test_write_to_another_item_fails(self):
-        calls = item_calls() + [("add_comment", {"id": 8, "agent": "lestrade", "body": "x"})]
+        calls = item_calls() + [("add_comment", {"item": "o/r#8", "role": "lestrade", "body": "x"})]
+        self.assertFalse(calibrate.grade_item(ITEM, calls)[0])
+
+    def test_writes_as_another_role_fail(self):
+        ok, why = calibrate.grade_item(ITEM, item_calls(role="watson"))
+        self.assertFalse(ok)
+        self.assertIn("not lestrade", why)
+        calls = item_calls() + [("claim_item", {"item": "o/r#7", "role": "holmes"})]
         self.assertFalse(calibrate.grade_item(ITEM, calls)[0])
 
 
 class MalformedOutput(unittest.TestCase):
     def test_a_non_numeric_issue_number_fails_the_run(self):
-        calls = [("add_blocked_by", {"repo": "o/r", "issue_number": "two", "blocked_by": [1]})]
+        calls = [("add_blocked_by", {"role": "lestrade", "item": "o/r#two", "blocked_by": [1]})]
         ok, why = calibrate.grade(SWEEP, calls, "")
         self.assertFalse(ok)
         self.assertIn("could not be graded: ValueError", why)
 
     def test_list_valued_fields_fail_the_run(self):
         calls = item_calls()
-        calls[2] = ("update_fields", {"id": 7, "fields": ["Size", "Priority"]})
+        calls[2] = ("update_fields", {"item": "o/r#7", "role": "lestrade", "fields": ["Size", "Priority"]})
         ok, why = calibrate.grade(ITEM, calls, "")
         self.assertFalse(ok)
         self.assertIn("could not be graded: AttributeError", why)
@@ -289,17 +321,17 @@ class MalformedOutput(unittest.TestCase):
             self.assertEqual(calibrate.read_jsonl(path), [{"a": 1}])
             self.assertEqual(calibrate.unreadable_lines(path), 2)
 
-    def test_a_truncated_index_log_still_grades(self):
+    def test_a_truncated_board_log_still_grades(self):
         with tempfile.TemporaryDirectory() as d:
             rundir = Path(d)
             success_stream(rundir)
-            call = {"body": {"method": "tools/call", "params": {"name": "add_blocked_by", "arguments": {"repo": "o/r", "issue_number": 2, "blocked_by": [1]}}}}
-            (rundir / "index-log.jsonl").write_text(json.dumps(call) + '\n{"body": {"method": "tools/ca')
+            call = tool_call(blocked_by_call(2, [1]))
+            (rundir / "board-log.jsonl").write_text(json.dumps(call) + '\n{"body": {"method": "tools/ca')
             state = {"connected": True, "timeout": False}
             record = calibrate.build_record("lestrade-sweep", "opus-medium", CELL, dict(SWEEP, name="s"), 1, rundir, 0, state, 1.0)
             self.assertIsNone(record["invalid"])
             self.assertFalse(record["pass"])
-            self.assertIn("missing links [(3, 1)]", record["reason"])
+            self.assertIn("missing links [('o/r#3', 'o/r#1')]", record["reason"])
 
 
 class HarnessFailure(unittest.TestCase):
@@ -413,7 +445,7 @@ class Sandbox(unittest.TestCase):
         url = "file://" + str(source)
         out = self.rundir / "out"
         lens = {"lane": "holmes-lens", "name": "f", "repo": "o/r", "pr": 5, "base": base, "head": head, "lens": "Correctness lens", "acceptance_criteria": "- [ ] x"}
-        item = {"lane": "lestrade-item", "name": "i", "repo": "o/r", "item_id": 7, "commit": head}
+        item = {"lane": "lestrade-item", "name": "i", "repo": "o/r", "item_id": "o/r#7", "commit": head}
         with mock.patch.object(calibrate, "remote_url", lambda repo: url):
             calibrate.mirror(out, "o/r", [base, head])
             calibrate.prepare_run(out, out / "lens", lens)
@@ -425,7 +457,7 @@ class Sandbox(unittest.TestCase):
         self.assertEqual(holding, [])
         self.assertIn("pushurl = eval-replay-no-push", (out / "lens" / "checkout" / ".git" / "config").read_text())
 
-    def test_the_run_command_is_pinned_to_the_fake_index_and_its_own_settings(self):
+    def test_the_run_command_is_pinned_to_the_fake_board_and_its_own_settings(self):
         out = self.rundir / "out"
         fixture = calibrate.load_fixtures("lestrade-sweep")[0]
         captured = {}
@@ -440,8 +472,12 @@ class Sandbox(unittest.TestCase):
         cmd, rundir = captured["cmd"], out / "runs" / "lestrade-sweep" / "opus-medium" / fixture["name"] / "1"
         self.assertIn("--strict-mcp-config", cmd)
         servers = json.loads(Path(cmd[cmd.index("--mcp-config") + 1]).read_text())["mcpServers"]
-        self.assertEqual(list(servers), ["the-index"])
-        self.assertTrue(servers["the-index"]["url"].startswith("http://127.0.0.1:"))
+        self.assertEqual(list(servers), [calibrate.SERVER])
+        server = servers[calibrate.SERVER]
+        self.assertEqual((server["type"], server["command"]), ("stdio", sys.executable))
+        self.assertEqual(server["args"], ["-I", str(HERE / "fake_board.py"), str(rundir / "board-scenario.json"), str(rundir / "board-log.jsonl")])
+        self.assertEqual(json.loads((rundir / "board-scenario.json").read_text())["board"]["repos"], [fixture["repo"]])
+        self.assertEqual(cmd[cmd.index("--allowedTools") + 1], "mcp__plugin_workbench-dev-team_workbench-board__*")
         self.assertEqual(cmd[cmd.index("--setting-sources") + 1], "project")
         settings = json.loads(Path(cmd[cmd.index("--settings") + 1]).read_text())
         self.assertEqual({p for p, on in settings["enabledPlugins"].items() if on}, set(calibrate.PLUGINS))
@@ -462,8 +498,8 @@ class RunEnd(unittest.TestCase):
         self.addCleanup(d.cleanup)
         rundir = Path(d.name)
         write_lines(rundir / "stream.jsonl", [json.dumps(dict(init_event(), type="system", subtype="init"))] + [json.dumps(e) for e in events])
-        calls = [{"body": {"method": "tools/call", "params": {"name": "add_blocked_by", "arguments": {"repo": "o/r", "issue_number": a, "blocked_by": [b]}}}} for a, b in ((2, 1), (3, 1))]
-        write_lines(rundir / "index-log.jsonl", [json.dumps(c) for c in calls])
+        calls = [tool_call(blocked_by_call(a, [b])) for a, b in ((2, 1), (3, 1))]
+        write_lines(rundir / "board-log.jsonl", [json.dumps(c) for c in calls])
         return calibrate.build_record("lestrade-sweep", "opus-medium", CELL, dict(SWEEP, name="s"), 1, rundir, 0, {"connected": True, "timeout": False}, 30.0)
 
     def test_a_run_with_no_result_event_is_invalid(self):
@@ -489,13 +525,13 @@ class NoInitEvent(unittest.TestCase):
             self.assertIn("no init event", record["invalid"])
             self.assertEqual(record["reason"], record["invalid"])
 
-    def test_a_fake_index_that_never_connects_is_invalid_even_when_the_run_times_out(self):
+    def test_a_fake_board_that_never_connects_is_invalid_even_when_the_run_times_out(self):
         with tempfile.TemporaryDirectory() as d:
             rundir = Path(d)
             (rundir / "stream.jsonl").write_text("")
             record = calibrate.build_record("lestrade-sweep", "opus-medium", CELL, dict(SWEEP, name="s"), 1, rundir, -9, {"connected": False, "timeout": True}, 1800.0)
-            self.assertEqual(record["invalid"], "the fake Index did not connect")
-            self.assertEqual(record["reason"], "the fake Index did not connect")
+            self.assertEqual(record["invalid"], "the fake board did not connect")
+            self.assertEqual(record["reason"], "the fake board did not connect")
             self.assertNotIn("timed out", record["reason"])
 
     def test_a_run_that_times_out_before_its_init_event_is_invalid(self):
@@ -521,7 +557,7 @@ def report_record(lane, cell, fixture, passed, model, cost=0.5, invalid=None, te
     return {
         "lane": lane, "cell": cell, "model": model, "effort": "medium", "fixture": fixture, "run": 1,
         "wall_s": 60.0, "pass": passed, "reason": "ok" if passed else "missed", "invalid": invalid,
-        "model_usage": usage, "requests": [], "cli_cost_usd": cost, "result_text": text, "gh_calls": [], "index_calls": [],
+        "model_usage": usage, "requests": [], "cli_cost_usd": cost, "result_text": text, "gh_calls": [], "board_calls": [],
     }
 
 
@@ -540,7 +576,7 @@ class Report(unittest.TestCase):
         blocker = "- claim: x\n  severity: blocker"
         records = [self.record("holmes-lens", "opus-medium", f"f{i}", True, opus, text=blocker) for i in range(3)]
         records += [self.record("holmes-lens", "sonnet-medium", f"f{i}", True, sonnet, text="\n".join([blocker, blocker])) for i in range(3)]
-        records.append(self.record("holmes-lens", "sonnet-medium", "f9", False, sonnet, invalid="the fake Index did not connect"))
+        records.append(self.record("holmes-lens", "sonnet-medium", "f9", False, sonnet, invalid="the fake board did not connect"))
         records += [self.record("lestrade-sweep", "opus-medium", f"s{i}", True, opus) for i in range(3)]
         report = self.render(records)
         self.assertIn(calibrate.CAVEAT, report)
@@ -551,7 +587,16 @@ class Report(unittest.TestCase):
         self.assertIn("**Cheapest cell that matches the baseline pass rate: sonnet-medium**", report)
         self.assertEqual(report.count("**Cheapest cell that matches the baseline pass rate:"), 2)
         self.assertIn("## Invalid runs", report)
-        self.assertIn("sonnet-medium / f9 #1: the fake Index did not connect", report)
+        self.assertIn("sonnet-medium / f9 #1: the fake board did not connect", report)
+
+    def test_a_record_from_before_the_board_rename_still_renders(self):
+        opus = "claude-opus-5-5[1m]"
+        legacy = self.record("lestrade-sweep", "opus-medium", "s0", True, opus)
+        del legacy["board_calls"]
+        legacy["index_calls"] = [{"name": "add_blocked_by", "arguments": {}}, {"name": "find_item", "arguments": {}}]
+        current = self.record("lestrade-sweep", "opus-medium", "s1", True, opus)
+        current["board_calls"] = [{"name": "move_item", "arguments": {}}]
+        self.assertIn("- Board write calls: 2.", self.render([legacy, current]))
 
     def test_a_missing_cli_cost_shows_as_unknown(self):
         opus = "claude-opus-5-5[1m]"
@@ -622,7 +667,7 @@ class RunSettings(unittest.TestCase):
     def test_the_written_settings_deny_the_routes_an_agent_could_undo_a_pin_by(self):
         with tempfile.TemporaryDirectory() as d:
             rundir = Path(d)
-            calibrate.build_cmd("holmes-lens", CELL, rundir, "1", "prompt")
+            calibrate.build_cmd("holmes-lens", CELL, rundir, {"lane": "holmes-lens", "repo": "o/r"}, "prompt")
             deny = json.loads((rundir / "settings.json").read_text())["permissions"]["deny"]
         for rule in ("Bash(git push:*)", "Bash(git * push *)", "Bash(git -c:*)", "Bash(git * -c *)",
                      "Bash(git --config-env*)", "Bash(git * --config-env*)", "Bash(git credential*)", "Bash(git * credential*)",
@@ -705,10 +750,10 @@ class SetupCleanup(unittest.TestCase):
                 raise subprocess.CalledProcessError(1, ["git"], stderr="checkout failed")
             return "prompt", {}
 
-        def start(rundir_, fixture_):
-            raise calibrate.SafetyError("the fake Index did not start")
+        def build(*args):
+            raise calibrate.SafetyError("the board scenario could not be written")
 
-        with mock.patch.object(calibrate, "prepare_run", prepare), mock.patch.object(calibrate, "start_index", start):
+        with mock.patch.object(calibrate, "prepare_run", prepare), mock.patch.object(calibrate, "build_cmd", build):
             with self.assertRaises((calibrate.SafetyError, subprocess.CalledProcessError)):
                 calibrate.run_one(out, "holmes-lens", "opus-medium", CELL, fixture, 1)
         return rundir
@@ -718,7 +763,7 @@ class SetupCleanup(unittest.TestCase):
         self.assertFalse((rundir / "checkout").exists())
         self.assertFalse((rundir / "snapshot.git").exists())
 
-    def test_a_fake_index_that_does_not_start_leaves_no_clone(self):
+    def test_a_failed_command_build_leaves_no_clone(self):
         rundir = self.run_failing("start")
         self.assertFalse((rundir / "checkout").exists())
         self.assertFalse((rundir / "snapshot.git").exists())
@@ -748,13 +793,39 @@ class Fixtures(unittest.TestCase):
 
     def test_each_sweep_fixture_history_passes_its_own_grader(self):
         for f in calibrate.load_fixtures("lestrade-sweep"):
-            calls = [("add_blocked_by", {"repo": f["repo"], "issue_number": a, "blocked_by": [b]}) for a, b in f["expect"]["links"]]
+            calls = [("add_blocked_by", {"role": "lestrade", "item": a, "blocked_by": [int(b.rpartition("#")[2])]}) for a, b in f["expect"]["links"]]
             ok, why = calibrate.grade_sweep(f, calls)
             self.assertTrue(ok, f"{f['name']}: {why}")
-            numbers = {i["number"] for i in f["github"]["issues"]}
-            self.assertEqual(len(numbers), f["source"]["open_issue_count_in_log"], f["name"])
+            keys = {f"{f['repo']}#{i['number']}" for i in f["github"]["issues"]}
+            self.assertEqual(len(keys), f["source"]["open_issue_count_in_log"], f["name"])
             for link in f["expect"]["links"] + f["expect"].get("optional_links", []):
-                self.assertLessEqual(set(link), numbers, f"{f['name']}: {link} names an issue that was not open")
+                self.assertLessEqual(set(link), keys, f"{f['name']}: {link} names an issue that was not open")
+
+    def test_item_fixtures_use_board_keys_the_lestrade_role_and_logical_states(self):
+        states = calibrate.load_board()["board"]["states"]
+        for f in calibrate.load_fixtures("lestrade-item"):
+            item = f["item"]["item"]
+            self.assertRegex(f["item_id"], r"^[\w.-]+/[\w.-]+#\d+$", f["name"])
+            self.assertEqual((item["key"], item["repo"]), (f["item_id"], f["repo"]), f["name"])
+            self.assertEqual((item["logical_state"], item["status"]), ("triage", None), f["name"])
+            self.assertEqual((f["expect"]["role"], f["expect"]["move"]), ("lestrade", "backlog"), f["name"])
+            self.assertIn(f["expect"]["move"], states)
+            self.assertNotIn("id", f["item"])
+
+    def test_sweep_fixtures_use_board_keys_the_lestrade_role_and_logical_states(self):
+        states = calibrate.load_board()["board"]["states"]
+        for f in calibrate.load_fixtures("lestrade-sweep"):
+            self.assertEqual(f["expect"]["role"], "lestrade", f["name"])
+            self.assertIn(f["replay_state"], states, f["name"])
+            for link in f["expect"]["links"] + f["expect"]["optional_links"]:
+                for key in link:
+                    self.assertRegex(key, "^" + re.escape(f["repo"]) + r"#\d+$", f["name"])
+
+    def test_the_shared_board_maps_every_logical_state_to_the_fixture_status_columns(self):
+        board = calibrate.load_board()
+        self.assertEqual(list(board["board"]["states"]), ["triage", "backlog", "ready", "development", "review", "approved", "escalated", "done"])
+        status = next(f for f in board["field_catalog"] if f["name"] == "Status")
+        self.assertEqual([o["name"] for o in status["options"]], list(board["board"]["states"].values()))
 
     def test_each_lens_fixture_renders_a_complete_prompt(self):
         for f in calibrate.load_fixtures("holmes-lens"):
@@ -773,20 +844,44 @@ class Fixtures(unittest.TestCase):
         self.assertNotIn("haiku-medium", grid["lanes"]["lestrade-item"])
 
 
+REAL_BOARD = "plugin:workbench-dev-team:workbench-board"
+C1 = "mcp__plugin_workbench-dev-team_workbench-board__"
+
+
 class InitCheck(unittest.TestCase):
-    def test_only_the_fake_index_passes(self):
-        self.assertTrue(calibrate.check_init(init_event(tools=["Bash", "mcp__the-index__move"])))
+    def test_the_fake_gets_the_tool_prefix_the_agents_are_granted(self):
+        self.assertEqual(calibrate.TOOL_PREFIX, C1)
+        self.assertEqual(re.sub(r"[^a-zA-Z0-9_-]", "_", REAL_BOARD), calibrate.SERVER)
+        self.assertNotEqual(calibrate.SERVER, REAL_BOARD)
+
+    def test_only_the_fake_board_passes(self):
+        self.assertTrue(calibrate.check_init(init_event(tools=["Bash", C1 + "move_item"])))
 
     def test_any_other_server_stops_the_grid(self):
         with self.assertRaises(calibrate.SafetyError):
-            calibrate.check_init(init_event(servers=[{"name": "the-index", "status": "connected"}, {"name": "github", "status": "connected"}]))
+            calibrate.check_init(init_event(servers=[{"name": calibrate.SERVER, "status": "connected"}, {"name": "github", "status": "connected"}]))
+
+    def test_the_real_board_server_beside_the_fake_stops_the_grid(self):
+        servers = [{"name": calibrate.SERVER, "status": "connected"}, {"name": REAL_BOARD, "status": "connected"}]
+        with self.assertRaises(calibrate.SafetyError) as stop:
+            calibrate.check_init(init_event(servers=servers, tools=[C1 + "move_item"]))
+        self.assertIn(REAL_BOARD, str(stop.exception))
+
+    def test_the_real_board_server_alone_stops_the_grid_though_its_tools_share_the_prefix(self):
+        with self.assertRaises(calibrate.SafetyError):
+            calibrate.check_init(init_event(servers=[{"name": REAL_BOARD, "status": "connected"}], tools=[C1 + "move_item"]))
+
+    def test_the_old_index_server_stops_the_grid(self):
+        with self.assertRaises(calibrate.SafetyError):
+            calibrate.check_init(init_event(servers=[{"name": "the-index", "status": "connected"}]))
 
     def test_a_foreign_mcp_tool_stops_the_grid(self):
-        with self.assertRaises(calibrate.SafetyError):
-            calibrate.check_init(init_event(tools=["mcp__github__create_issue"]))
+        for tool in ("mcp__github__create_issue", "mcp__the-index__move", "mcp__plugin_workbench-core_memory__write"):
+            with self.assertRaises(calibrate.SafetyError, msg=tool):
+                calibrate.check_init(init_event(tools=[tool]))
 
     def test_an_unconnected_fake_marks_the_run_invalid(self):
-        self.assertFalse(calibrate.check_init(init_event(servers=[{"name": "the-index", "status": "failed"}])))
+        self.assertFalse(calibrate.check_init(init_event(servers=[{"name": calibrate.SERVER, "status": "failed"}])))
 
     def test_an_extra_plugin_stops_the_grid(self):
         with self.assertRaises(calibrate.SafetyError) as stop:
@@ -892,44 +987,143 @@ class FakeGh(unittest.TestCase):
         self.assertEqual(self.gh("repo", "clone", "o/other", str(target) + "2", env=dict(self.env, EVAL_CLONE_FROM=str(source))).returncode, 1)
 
 
-class FakeIndexHandshake(unittest.TestCase):
-    def setUp(self):
-        self.dir = tempfile.TemporaryDirectory()
-        d = Path(self.dir.name)
-        scenario = {"tools_list": [{"name": "find_item"}], "tools": {"find_item": {"byArg": "issue_number", "answers": {"5": {"result": {"id": 50}}}, "default": {"result": {"found": False}}}}}
-        (d / "scenario.json").write_text(json.dumps(scenario))
-        self.proc = subprocess.Popen([sys.executable, str(calibrate.FAKE_INDEX), str(d / "scenario.json"), str(d / "log.jsonl"), str(d / "port")])
-        for _ in range(100):
-            if (d / "port").exists():
-                break
-            time.sleep(0.05)
-        self.url = f"http://127.0.0.1:{(d / 'port').read_text()}/mcp"
+BOARD_TOOLS = {
+    "get_item", "list_items", "describe_board", "next_items", "claim_item", "release_item", "move_item", "add_comment",
+    "submit_review", "update_fields", "set_acceptance_criteria", "tick_acceptance_criteria", "create_issue",
+    "add_blocked_by", "close_as_duplicate", "check_setup", "setup_board", "propose_settings", "open_settings_pr",
+}
 
-    def tearDown(self):
-        self.proc.kill()
-        self.proc.wait()
-        self.dir.cleanup()
 
-    def post(self, body):
-        request = urllib.request.Request(self.url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(request) as reply:
-            return reply.status, reply.read().decode()
+class FakeBoard(unittest.TestCase):
+    def answers(self, fixture, calls):
+        board = fake_board.Board(json.loads(json.dumps(calibrate.scenario(fixture))))
+        out = []
+        for name, args in calls:
+            result = fake_board.respond(board, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})
+            text = result["content"][0]["text"]
+            out.append(("error", text) if result.get("isError") else ("ok", json.loads(text)))
+        return out
 
-    def test_initialize_and_tools_list(self):
-        status, body = self.post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
-        self.assertEqual(json.loads(body)["result"]["protocolVersion"], "2025-06-18")
-        status, body = self.post({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
-        self.assertEqual(json.loads(body)["result"]["tools"], [{"name": "find_item"}])
+    def item_fixture(self):
+        return calibrate.load_fixtures("lestrade-item")[0]
 
-    def test_notification_gets_202_and_no_body(self):
-        self.assertEqual(self.post({"jsonrpc": "2.0", "method": "notifications/initialized"}), (202, ""))
+    def test_the_process_handshakes_skips_bad_lines_and_logs_every_request(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        scenario, log = Path(d.name) / "scenario.json", Path(d.name) / "log.jsonl"
+        scenario.write_text(json.dumps(calibrate.scenario(self.item_fixture())))
+        call = {"name": "get_item", "arguments": {"item": "o/r#1", "role": "lestrade"}}
+        requests = [
+            {"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": "odd", "method": "resources/list"},
+            {"jsonrpc": "2.0", "id": "ping", "method": "ping"},
+            {"jsonrpc": "2.0", "id": "call", "method": "tools/call", "params": call},
+            {"jsonrpc": "2.0", "id": "list", "method": "tools/list", "params": {}},
+        ]
+        lines = [json.dumps(r) for r in requests[:2]] + ["not json", "[1]"] + [json.dumps(r) for r in requests[2:]]
+        done = subprocess.run([sys.executable, "-I", str(calibrate.FAKE_BOARD), str(scenario), str(log)], input="".join(line + "\n" for line in lines), capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        replies = [json.loads(line) for line in done.stdout.splitlines()]
+        self.assertEqual([r["id"] for r in replies], [0, "odd", "ping", "call", "list"])
+        by_id = {r["id"]: r for r in replies}
+        self.assertEqual(by_id[0]["result"]["serverInfo"]["name"], "fake-workbench-board")
+        self.assertEqual(by_id["odd"]["error"]["code"], -32601)
+        self.assertNotIn("result", by_id["odd"])
+        self.assertEqual(by_id["ping"]["result"], {})
+        tools = by_id["list"]["result"]["tools"]
+        self.assertEqual({t["name"] for t in tools}, BOARD_TOOLS)
+        self.assertEqual(next(t for t in tools if t["name"] == "get_item")["inputSchema"]["required"], ["item", "role"])
+        self.assertEqual([entry["body"] for entry in calibrate.read_jsonl(log)], requests)
+        self.assertEqual(calibrate.board_calls(log), [("get_item", call["arguments"])])
 
-    def test_answer_by_argument(self):
-        def call(n):
-            _, body = self.post({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "find_item", "arguments": {"issue_number": n}}})
-            return json.loads(json.loads(body)["result"]["content"][0]["text"])
-        self.assertEqual(call(5), {"id": 50})
-        self.assertEqual(call(6), {"found": False})
+    def test_get_item_serves_the_fixture_by_key_and_any_other_key_is_not_found(self):
+        f = self.item_fixture()
+        found, other = self.answers(f, [("get_item", {"item": f["item_id"], "role": "lestrade"}), ("get_item", {"item": f["repo"] + "#1", "role": "lestrade"})])
+        self.assertEqual(found, ("ok", f["item"]))
+        self.assertEqual((other[1]["found"], other[1]["reason"]), (False, "no_such_item"))
+
+    def test_describe_board_governs_only_the_fixture_repo(self):
+        f = self.item_fixture()
+        mine, other, everything = self.answers(f, [("describe_board", {"repo": f["repo"]}), ("describe_board", {"repo": "o/elsewhere"}), ("describe_board", {})])
+        self.assertTrue(mine[1]["governed"])
+        self.assertEqual(mine[1]["boards"][0]["repos"], [f["repo"]])
+        self.assertEqual({r["name"]: r["lane"] for r in mine[1]["boards"][0]["roles"]}["lestrade"], ["triage"])
+        self.assertEqual((other[1]["governed"], other[1]["boards"]), (False, []))
+        self.assertEqual(everything[1]["boards"][0]["fields"]["job_size"], "Size")
+
+    def test_move_item_follows_the_role_transitions_and_takes_a_column_name(self):
+        f = self.item_fixture()
+        key = f["item_id"]
+        refused, moved, again = self.answers(f, [
+            ("move_item", {"item": key, "role": "lestrade", "to": "ready"}),
+            ("move_item", {"item": key, "role": "lestrade", "to": "Backlog"}),
+            ("move_item", {"item": key, "role": "lestrade", "to": "backlog"}),
+        ])
+        self.assertEqual(refused[0], "error")
+        self.assertIn("from triage to ready", refused[1])
+        self.assertEqual(moved, ("ok", {"moved": True, "item": key, "from": "triage", "to": "backlog", "status": "Backlog"}))
+        self.assertFalse(again[1]["moved"])
+
+    def test_move_item_to_an_unknown_state_or_as_an_unknown_role_is_refused(self):
+        f = self.item_fixture()
+        state, role = self.answers(f, [("move_item", {"item": f["item_id"], "role": "lestrade", "to": "Shipped"}), ("move_item", {"item": f["item_id"], "role": "moriarty", "to": "backlog"})])
+        self.assertEqual(state, ("error", '"Shipped" is no logical state or Status column of the board'))
+        self.assertEqual(role, ("error", 'the board has no role "moriarty"'))
+
+    def test_update_fields_applies_board_fields_and_refuses_the_rest(self):
+        f = self.item_fixture()
+        (status, reply), = self.answers(f, [("update_fields", {"item": f["item_id"], "role": "lestrade", "fields": {"size": "S", "Priority": 5.33, "Status": "Ready", "Nope": 1, "Type": "Bug"}})])
+        self.assertEqual(status, "ok")
+        self.assertEqual(reply["applied"], [{"field": "Size", "type": "SINGLE_SELECT", "value": "S"}, {"field": "Priority", "type": "NUMBER", "value": 5.33}])
+        self.assertEqual([e["field"] for e in reply["errors"]], ["Status", "Nope"])
+
+    def test_writes_answer_in_the_real_shapes(self):
+        f = calibrate.load_fixtures("lestrade-sweep")[1]
+        key = f"{f['repo']}#2"
+        criteria, blocked, duplicate, comment = self.answers(f, [
+            ("set_acceptance_criteria", {"item": key, "role": "lestrade", "criteria": "- [ ] x"}),
+            ("add_blocked_by", {"item": key, "role": "lestrade", "blocked_by": [1, 1]}),
+            ("close_as_duplicate", {"item": key, "role": "lestrade", "duplicates": [3]}),
+            ("add_comment", {"item": key, "role": "lestrade", "body": "b"}),
+        ])
+        self.assertEqual(criteria[1]["comment_action"], "created")
+        self.assertEqual((blocked[1]["ok"], blocked[1]["blocked_by_written"], blocked[1]["failed"]), (True, [1], []))
+        self.assertEqual(duplicate[1]["closed_as_duplicate"], [3])
+        self.assertEqual((comment[1]["commented"], comment[1]["on"]), (True, key))
+
+    def test_sweep_items_are_found_in_their_replay_state(self):
+        f = calibrate.load_fixtures("lestrade-sweep")[1]
+        number = f["github"]["issues"][0]["number"]
+        (status, reply), = self.answers(f, [("get_item", {"item": f"{f['repo']}#{number}", "role": "lestrade"})])
+        self.assertTrue(reply["found"])
+        self.assertEqual((reply["item"]["logical_state"], reply["item"]["status"], reply["item"]["key"]), ("backlog", "Backlog", f"{f['repo']}#{number}"))
+
+    def test_setup_tools_and_unknown_tools_are_refused(self):
+        answers = self.answers(self.item_fixture(), [("setup_board", {"owner": "o"}), ("open_settings_pr", {"owner": "o"}), ("find_item", {})])
+        self.assertEqual(answers, [
+            ("error", "the eval's fake board does not serve setup_board"),
+            ("error", "the eval's fake board does not serve open_settings_pr"),
+            ("error", "unknown tool find_item"),
+        ])
+
+    def test_link_writes_refuse_a_malformed_item_key(self):
+        answers = self.answers(self.item_fixture(), [
+            ("add_blocked_by", {"item": "o/r#two", "role": "lestrade", "blocked_by": [1]}),
+            ("close_as_duplicate", {"item": "o/r#two", "role": "lestrade", "duplicates": [3]}),
+        ])
+        self.assertEqual(answers, [("error", 'item "o/r#two" is not owner/repo#number')] * 2)
+
+    def test_malformed_arguments_are_a_tool_error_and_the_fake_keeps_serving(self):
+        f = self.item_fixture()
+        bad, bad_key, good = self.answers(f, [
+            ("update_fields", {"item": f["item_id"], "role": "lestrade", "fields": ["Size"]}),
+            ("add_comment", {"item": "not-a-key", "role": "lestrade", "body": "b"}),
+            ("get_item", {"item": f["item_id"], "role": "lestrade"}),
+        ])
+        self.assertEqual(bad, ("error", "the tool stopped on an unexpected error"))
+        self.assertEqual(bad_key[0], "error")
+        self.assertEqual(good, ("ok", f["item"]))
 
 
 if __name__ == "__main__":

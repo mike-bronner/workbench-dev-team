@@ -3,6 +3,7 @@
   "name": "phpcs-rules-red-main",
   "repo": "mike-bronner/phpcs-rules",
   "as_of": "2026-08-27T22:02:36Z",
+  "replay_state": "backlog",
   "known_outcome": "main was red on #369, so the sweep linked #373, #366, #354 and #229 to #369. #366's link already existed and the call skipped it.",
   "source": {
     "sweep_log": "lestrade-sweep-mike-bronner-phpcs-rules-20260827-150236.log",
@@ -203,22 +204,23 @@
     "pulls": []
   },
   "expect": {
+    "role": "lestrade",
     "links": [
       [
-        373,
-        369
+        "mike-bronner/phpcs-rules#373",
+        "mike-bronner/phpcs-rules#369"
       ],
       [
-        366,
-        369
+        "mike-bronner/phpcs-rules#366",
+        "mike-bronner/phpcs-rules#369"
       ],
       [
-        354,
-        369
+        "mike-bronner/phpcs-rules#354",
+        "mike-bronner/phpcs-rules#369"
       ],
       [
-        229,
-        369
+        "mike-bronner/phpcs-rules#229",
+        "mike-bronner/phpcs-rules#369"
       ]
     ],
     "optional_links": []
