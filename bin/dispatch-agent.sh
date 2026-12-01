@@ -144,24 +144,35 @@ if [ "$MODE" = digest ]; then
   exit
 fi
 
+is_key() { [[ "$1" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$ ]] && ! [[ "$1" =~ ^(\.\.?/|[^/]*/\.\.?#) ]]; }
+slug() { printf '%s' "$1" | tr 'A-Z/#' 'a-z++'; }
+usage() {
+  {
+    echo "usage: $(basename "$0") [--check|--mark-escalated] <lestrade|holmes|watson> <owner/repo#n|owner/repo>"
+    echo "       $(basename "$0") watch <owner/repo#n> <watson-login>"
+    echo "       $(basename "$0") --compact-digest"
+  } >&2
+  exit 2
+}
+
 EXTERNAL=
 WATCH=
 if [ "${1:-}" = watch ]; then
-  if [ "$MODE" != dispatch ] || [ $# -ne 3 ] || ! [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] \
-    || [[ "${3:-}" =~ ^(\.\.?/|[^/]*/\.\.?#) ]] || ! [[ "${3:-}" =~ ^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9][0-9]*)$ ]]; then
-    echo "usage: $(basename "$0") watch <item-id> <owner/repo#issue>" >&2
+  if [ "$MODE" != dispatch ] || [ $# -ne 3 ] || ! is_key "${2:-}" \
+    || ! [[ "${3:-}" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\[bot\])?$ ]]; then
+    echo "usage: $(basename "$0") watch <owner/repo#n> <watson-login>" >&2
     exit 2
   fi
-  WATCH_REPO=${BASH_REMATCH[1]}
-  WATCH_ISSUE=${BASH_REMATCH[2]}
+  WATCH_REPO=${2%#*}
+  WATCH_ISSUE=${2##*#}
+  WATCH_LOGIN=$3
   WATCH=1
   AGENT=watson
-  ID=$2
   TARGET=$2
+  ID=$(slug "$TARGET")
   SWEEP=0
 elif [ "${1:-}" = external ]; then
   EXTERNAL_USAGE="usage: $(basename "$0") [--check|--mark-escalated] external <issue|review> <owner/repo#n>"
-  EXTERNAL_TARGET='^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$'
   case "${2:-}" in
     issue) AGENT=watson ;;
     review) AGENT=holmes ;;
@@ -169,46 +180,45 @@ elif [ "${1:-}" = external ]; then
   esac
   EXTERNAL=$2
   TARGET="${3:-}"
-  if [ $# -ne 3 ] || ! [[ "$TARGET" =~ $EXTERNAL_TARGET ]] || [[ "$TARGET" =~ ^(\.\.?/|[^/]*/\.\.?#) ]]; then
+  if [ $# -ne 3 ] || ! is_key "$TARGET"; then
     echo "$EXTERNAL_USAGE" >&2
     exit 2
   fi
   SWEEP=0
-  ID=$(printf '%s' "$TARGET" | tr 'A-Z/#' 'a-z++')
+  ID=$(slug "$TARGET")
 else
   AGENT="${1:-}"
   TARGET="${2:-}"
 
   case "$AGENT" in
     lestrade|holmes|watson) ;;
-    *) { echo "usage: $(basename "$0") [--check|--mark-escalated] <lestrade|holmes|watson> <item-id|owner/repo>"; echo "       $(basename "$0") watch <item-id> <owner/repo#issue>"; echo "       $(basename "$0") --compact-digest"; } >&2; exit 2 ;;
+    *) usage ;;
   esac
 
   if [ -z "$TARGET" ]; then
-    echo "$(basename "$0"): missing target (item id, or owner/repo for a lestrade sweep)" >&2
+    echo "$(basename "$0"): missing target (an owner/repo#n item key, or owner/repo for a lestrade sweep)" >&2
     exit 2
   fi
 
-  # A target containing a slash is a repo sweep — Lestrade only, and a plain
-  # dispatch only. Everything else is a project_items.id and must be numeric, so a
-  # malformed argument fails here rather than spawning an agent that cannot find
-  # its item, or writing a marker for one.
   SWEEP=0
   case "$TARGET" in
+    *#*)
+      is_key "$TARGET" || usage
+      ;;
     */*)
+      is_key "$TARGET#1" || usage
       if [ "$AGENT" != lestrade ] || [ "$MODE" != dispatch ]; then
         echo "$(basename "$0"): only a lestrade dispatch takes a repo sweep target, got '$TARGET'" >&2
         exit 2
       fi
       SWEEP=1
       ;;
-    ''|*[!0-9]*)
-      echo "$(basename "$0"): '$TARGET' is neither a numeric item id nor an owner/repo sweep target" >&2
-      exit 2
+    *)
+      usage
       ;;
   esac
 
-  ID="$TARGET"
+  ID=$(slug "$TARGET")
 fi
 MARKER="$LOGDIR/$AGENT-$ID.escalated"   # presence => the breaker escalated this item before
 
@@ -314,8 +324,9 @@ live_pid() {
 WATCH_TRIES=3
 WATCH_FILE="$LOGDIR/watson-$ID.watch"
 WATCH_JQ_COMMENTS='[.[] | if type == "array" then .[] else error("not a comment list") end
-  | select(.user.type? == "Bot" and .user.login? == "dr-john-h-watson[bot]")
+  | select(.user.login? == $login)
   | (.body // "" | split("\n") | map(rtrimstr("\r"))) as $lines
+  | select(any($lines[]; . == "<!-- workbench-board:role=watson -->"))
   | ($lines[0] | capture("^<!-- watson-watch(?: read=(?<read>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z))?(?<asks> asks)? -->$")) as $m
   | {created_at, read: ($m.read // ""), asks: ($m.asks != null),
      summary: ($lines[1] // "" | gsub("[\t`]"; "") | .[0:200])}]'
@@ -367,7 +378,7 @@ watch_verdict() {
   esac
 
   pages=$(gh api --paginate "repos/$WATCH_REPO/issues/$pr/comments?per_page=100") \
-    && watch=$(jq -sc "$WATCH_JQ_COMMENTS" <<< "$pages") \
+    && watch=$(jq -sc --arg login "$WATCH_LOGIN" "$WATCH_JQ_COMMENTS" <<< "$pages") \
     || { printf 'SKIP\tthe comments on pull request #%s could not be read\n' "$pr"; return; }
   if [ ! -f "$(dirname "$0")/trusted-comments.sh" ]; then
     printf 'SKIP\ttrusted-comments.sh is not beside %s, so no comment can be judged. Rerun /workbench-dev-team:setup\n' "$0"
@@ -521,10 +532,10 @@ DENIED_TOOLS=(
 # the classifier, and auto mode keeps an MCP allow rule where it drops a broad
 # Bash or Agent one. A server's tools take a glob only after a literal
 # mcp__<server>__ prefix, so each server is named here.
-ALLOWED_TOOLS=('mcp__the-index__*' 'mcp__plugin_workbench-core_memory__*')
+ALLOWED_TOOLS=('mcp__plugin_workbench-dev-team_workbench-board__*' 'mcp__plugin_workbench-core_memory__*')
 
 if [ -n "$EXTERNAL" ]; then
-  DENIED_TOOLS+=(mcp__the-index)
+  DENIED_TOOLS+=(mcp__plugin_workbench-dev-team_workbench-board mcp__the-index)
   ALLOWED_TOOLS=('mcp__plugin_workbench-core_memory__*')
 fi
 
