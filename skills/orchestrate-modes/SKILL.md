@@ -1,7 +1,7 @@
 ---
 name: orchestrate-modes
 description: The dev team's modes, a topic skill of orchestrate. Holds Lestrade's sweep mode, Watson's Direct and Board modes, Holmes's Local mode on a tree or a committed range, the Board-mode dispatcher, and where model and effort come from. Load it with orchestrate when a mode is in question.
-when_to_use: Dispatching Watson or Holmes by `Item ID: <n>`, Lestrade by `Repo sweep: <owner/repo>`, or Holmes on Watson's uncommitted tree or a committed range, or when the user asks which mode, model, or effort an agent runs, how a dispatcher run is tracked, or to "find blockers" or "mark dependencies" in a repo.
+when_to_use: Dispatching Watson or Holmes by `Item ID: <owner/repo#n>`, Lestrade by `Repo sweep: <owner/repo>`, or Holmes on Watson's uncommitted tree or a committed range, or when the user asks which mode, model, or effort an agent runs, how a dispatcher run is tracked, or to "find blockers" or "mark dependencies" in a repo.
 ---
 
 # Orchestrate — the team's modes
@@ -22,8 +22,8 @@ review costs a fan-out, and a one-line change rarely earns one.
 
 ## The team's modes
 
-Lestrade is coupled to The Index board — triage needs a `project_items.id`.
-Lestrade's sweep mode takes a repo slug instead of an item id; dispatch it when
+Lestrade is coupled to the board — triage needs an item key, `owner/repo#n`.
+Lestrade's sweep mode takes a repo slug instead of an item key; dispatch it when
 the user asks to "find blockers" or "mark dependencies" in a repo.
 
 Watson and Holmes each carry an off-board mode that takes a six-slot brief
@@ -33,13 +33,13 @@ Watson and Holmes each carry an off-board mode that takes a six-slot brief
 as an uncommitted tree; **Holmes's Local mode** reviews exactly that — the
 uncommitted working tree in the brief's `Workdir:`, tracked changes and
 untracked files — against the brief's `Acceptance:` list as its rubric, and
-returns the verdict as prose. Holmes's Local mode makes no The Index call and
+returns the verdict as prose. Holmes's Local mode makes no board call and
 no GitHub write at all, so it is safe on any repo, governed or not. Both agents
 run the off-board mode by default and switch to Board mode only on the
-`Item ID: <n>` token, so a brief needs no mode marker.
+`Item ID: <owner/repo#n>` token, so a brief needs no mode marker.
 
-**Holmes's Local mode also reviews a committed range.** A PR on a repo The
-Index does not govern, or a PR with no board item, goes to Holmes Local mode on
+**Holmes's Local mode also reviews a committed range.** A PR on a repo no
+board governs, or a PR with no board item, goes to Holmes Local mode on
 the PR branch's range. First check out the PR at its current head, as
 `gh pr checkout <n>` does, and bring `origin/<base>` up to date, asking the
 user as the gates require. A local copy of the branch can be behind the
@@ -53,7 +53,7 @@ uncommitted tree: name the range.
 
 | The task | Dispatch |
 |---|---|
-| Implement, fix, refactor, add tests, edit docs | **Watson** (Index or Direct mode) |
+| Implement, fix, refactor, add tests, edit docs | **Watson** (Board or Direct mode) |
 | Triage an item, write acceptance criteria | **Lestrade** |
 | Review a PR with a board item | **Holmes** (Board mode) |
 | Review a PR with no board item, or on an ungoverned repo | **Holmes** (Local mode, on the committed range) |
@@ -65,7 +65,7 @@ uncommitted tree: name the range.
 ## Watson's Board-mode dispatch
 
 **A Watson Board-mode run goes through the dispatcher.** Dispatch
-`Item ID: <n>` to Watson as usual. The dev-team mod runs
+`Item ID: <owner/repo#n>` to Watson as usual. The dev-team mod runs
 `~/.claude-workbench/bin/dispatch-agent.sh` in place of the Agent call,
 because only the dispatcher gives the run its pipeline flag, and returns the
 dispatcher's first line. A first line of `SKIP` (a run on that item is still alive) or `ESCALATE`
@@ -82,7 +82,7 @@ prompt. Only the top-level loop of a `claude -p --agent` run carries
 `WORKBENCH_DEV_TEAM_PIPELINE=1`, which answers its prompts inside the
 pipeline's roots. The Agent tool can start no such run, so the dev-team mod
 runs `bin/dispatch-agent.sh` in
-place of a main-session Watson `Item ID: <n>` call. The script starts the run
+place of a main-session Watson `Item ID: <owner/repo#n>` call. The script starts the run
 and exports the flag.
 
 `bin/dispatch-agent.sh` reads the same config — model, effort, fallback,

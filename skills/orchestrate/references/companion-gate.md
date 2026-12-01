@@ -22,9 +22,9 @@ back at the orchestrate skill.
 - **Neither slot order nor length is enforced there.** Order is worth keeping
   for readability, and refusing a well-formed brief over it would cost a real
   dispatch for nothing.
-- **The two machine-built tokens are exempt** — `Item ID: <n>` and
+- **The two machine-built tokens are exempt** — `Item ID: <owner/repo#n>` and
   `Repo sweep: <owner/repo>`, matched whole rather than as a prefix.
-  `bin/dispatch-agent.sh` assembles them from an id or a slug, so there is no
+  `bin/dispatch-agent.sh` assembles them from an item key or a slug, so there is no
   brief to write, and refusing one would kill every scheduled tick at its first
   dispatch.
 - **A refusal is refilable, not a dead end.** Take the prompt you were about to

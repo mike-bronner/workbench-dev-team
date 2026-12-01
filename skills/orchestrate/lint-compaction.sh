@@ -173,7 +173,7 @@ section|orchestrate|## Oversight at all times
 section|orchestrate|## When NOT to orchestrate
 section|orchestrate-github|## Action routing
 section|orchestrate-github|### 1. Whose voice does the action carry?
-section|orchestrate-github|### 2. Is the repo governed by The Index?
+section|orchestrate-github|### 2. Is the repo governed by a board?
 section|orchestrate-github|### Routing table
 section|orchestrate-github|### Passing a gh body
 section|orchestrate-github|## Issue creation, two identities
@@ -269,7 +269,7 @@ while IFS='|' read -r name when; do
     || topics+=("the core's Topic skills entry for $name no longer says when to load it: '$when'")
 done <<'EOF'
 orchestrate-github|any GitHub action: a PR review, a comment, an issue, a merge, triage, a status check, or opening a PR.
-orchestrate-modes|an `Item ID: <n>` or `Repo sweep: <owner/repo>` dispatch, Holmes on Direct-mode work or a committed range, or the dispatcher, a mode, the model or the effort.
+orchestrate-modes|an `Item ID: <owner/repo#n>` or `Repo sweep: <owner/repo>` dispatch, Holmes on Direct-mode work or a committed range, or the dispatcher, a mode, the model or the effort.
 EOF
 for t in "${TOPICS[@]}"; do
   name="$(skill_name "$t")"
@@ -277,8 +277,6 @@ for t in "${TOPICS[@]}"; do
 done
 report "topics — the core names each topic skill and when to load it" ${topics[@]+"${topics[@]}"}
 
-# The parallel-dispatch rule: stated ahead of the dispatch protocol, with no
-# count cap on local work and the Index pipeline still bounded.
 parallel=()
 par_line="$(grep -n '^## Dispatch in parallel' "$SKILL" | cut -d: -f1)"
 dp_line="$(grep -n '^## Dispatch protocol' "$SKILL" | cut -d: -f1)"

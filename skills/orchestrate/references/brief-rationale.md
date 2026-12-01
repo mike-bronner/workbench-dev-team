@@ -122,17 +122,17 @@ reason in its own section below: no existing slot could carry it.
 Mike, 2026-10-05: "i only ever see 1 or 2 subagents running, when i'm pretty
 sure there could be more." Units of work were being run one after the other out
 of habit, when nothing made one wait on another. He then set the limits in both
-directions: "local work should allow any number of sub-agents, while work from
-The Index is limited."
+directions: local work allows any number of sub-agents, and work from the board
+pipeline is limited.
 
 - **Local work has no count cap.** That covers interactive sessions, Watson's
   Direct mode, Holmes's Local mode, and research dispatches, and an agent's own
   fan-out inside Local or Direct mode as well.
-- **The Index pipeline stays bounded on purpose.** Scheduled Dispatch keeps one
+- **The board pipeline stays bounded on purpose.** Scheduled Dispatch keeps one
   new Watson per tick, and the Board-mode caps stay. Mike keeps scheduled
   throughput bounded deliberately.
 - **Same-repo units get worktrees the orchestrator provisions**, for the reason
-  in the workspace section above. That is local work only: the Index pipeline
+  in the workspace section above. That is local work only: the board pipeline
   works in its own scratch clone.
 - **A short unit never waits behind a long one.** On 2026-11-09 two small UI
   edits went by SendMessage to a Watson already running an open-ended
@@ -164,7 +164,7 @@ suite on the pull request, in the repo's own toolchain, and Holmes's step 4c
 reads its result. A Holmes run there would duplicate CI in a scratch clone whose
 toolchain may not match. CI has no Claude Code, so in a Claude Code plugin repo
 the unattended Watson runs `claude plugin test .` before he opens or updates
-the PR. Mike made that the one exception to Watson's full-suite rule, for The
+the PR. Mike made that the one exception to Watson's full-suite rule, for
 Board mode and External mode only.
 
 The agents' own rules limit their runs, but the orchestrator writes the briefs.
@@ -342,7 +342,7 @@ Three consequences follow from where the criteria come from.
   finds a blocking gap sends it back to the orchestrator, as it did before the
   slot existed. Mike's bar is that an agent asks only when it cannot fill a gap
   itself, and is never kept from working when it already has what it needs.
-- **The machine tokens stay exempt.** `Item ID: <n>` and
+- **The machine tokens stay exempt.** `Item ID: <owner/repo#n>` and
   `Repo sweep: <owner/repo>` carry no brief. For a Watson or Holmes Board-mode
   run, the item's acceptance criteria, written by Lestrade at triage, are the
   Acceptance list. Lestrade's own flow does not change: it writes those criteria

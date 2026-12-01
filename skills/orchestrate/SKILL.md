@@ -15,7 +15,7 @@ Load each with this one, before its path:
 
 - `/workbench-dev-team:orchestrate-github` — any GitHub action: a PR review,
   a comment, an issue, a merge, triage, a status check, or opening a PR.
-- `/workbench-dev-team:orchestrate-modes` — an `Item ID: <n>` or
+- `/workbench-dev-team:orchestrate-modes` — an `Item ID: <owner/repo#n>` or
   `Repo sweep: <owner/repo>` dispatch, Holmes on Direct-mode work or a
   committed range, or the dispatcher, a mode, the model or the effort.
 
@@ -23,9 +23,9 @@ Load each with this one, before its path:
 
 | Agent | `subagent_type` | Role | Input contract |
 |---|---|---|---|
-| Inspector Lestrade | `workbench-dev-team:lestrade` | Triage — AC + WSJF; blocker sweeps | `Item ID: <n>` (triage one item) **or** `Repo sweep: <owner/repo>` (a repo's blocker sweep) |
-| Dr. Watson | `workbench-dev-team:watson` | Development | `Item ID: <n>` (board item) **or** the six-slot brief (Direct mode, ad-hoc dev) |
-| Sherlock Holmes | `workbench-dev-team:holmes` | Code review | `Item ID: <n>` (board PR review) **or** the six-slot brief (Local mode, uncommitted tree or committed range) |
+| Inspector Lestrade | `workbench-dev-team:lestrade` | Triage — AC + WSJF; blocker sweeps | `Item ID: <owner/repo#n>` (triage one item) **or** `Repo sweep: <owner/repo>` (a repo's blocker sweep) |
+| Dr. Watson | `workbench-dev-team:watson` | Development | `Item ID: <owner/repo#n>` (board item) **or** the six-slot brief (Direct mode, ad-hoc dev) |
+| Sherlock Holmes | `workbench-dev-team:holmes` | Code review | `Item ID: <owner/repo#n>` (board PR review) **or** the six-slot brief (Local mode, uncommitted tree or committed range) |
 
 ## Agent choice — three specialists, and how to tell them apart
 
@@ -59,7 +59,7 @@ read-only research and reviews of a finished tree. Never serialize out of habit.
 
 **Local work has no count cap.** Local work is this session, Watson's Direct
 mode, Holmes's Local mode, and research. Dispatch as many sub-agents as there
-are independent units. The Index pipeline stays limited: one Watson per
+are independent units. The board pipeline stays limited: one Watson per
 scheduled tick, and every Board-mode cap stays.
 
 **Same-repo work splits into parallel units you provision.** A unit touches only
@@ -121,11 +121,11 @@ Why: `references/brief-rationale.md`.
    else — for Watson's Direct mode, Holmes's Local mode, and the read-only
    `Explore`, `Plan`, and `general-purpose` runs alike (why:
    `references/brief-rationale.md`). Three shapes are exempt: the two
-   machine-built tokens (`Item ID: <n>` and `Repo sweep: <owner/repo>`, between
+   machine-built tokens (`Item ID: <owner/repo#n>` and `Repo sweep: <owner/repo>`, between
    them every Lestrade dispatch and every Holmes Board-mode dispatch), and a
    specialist's own fan-out, inside the orchestrator boundary. Read the fan-out
    exemption as a boundary, never as a list of agents (why:
-   `references/brief-rationale.md`). A Watson or Holmes `Item ID: <n>` run
+   `references/brief-rationale.md`). A Watson or Holmes `Item ID: <owner/repo#n>` run
    needs no `Acceptance:` slot: the item's acceptance criteria, written by
    Lestrade at triage, are its Acceptance list.
 
