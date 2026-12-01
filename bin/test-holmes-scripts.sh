@@ -189,7 +189,7 @@ fake api "$(ask "$build")"
 expect "5 changed lines is a review" "$(decide)" review
 bash "$HERE/holmes-decision-request.sh" o/r 3 >/dev/null 2>&1
 expect "no role login named exits 2" "$?" 2
-bash "$HERE/holmes-decision-request.sh" o/r 3 dr-john-h-watson >/dev/null 2>&1
+bash "$HERE/holmes-decision-request.sh" o/r 3 watson-app >/dev/null 2>&1
 expect "an App slug in place of a <role>=<login> pair exits 2" "$?" 2
 fake pr-view '{"additions":0,"deletions":0}'
 fake api "$(ask "$build" 'no marker')"
@@ -227,7 +227,7 @@ expect "every page of the issue's REST comments is requested" \
 expect "a build login named for Watson alone counts as unshared, yet still drops Lestrade's marked comment" \
   "$(bash "$HERE/app-comments.sh" o/r 5 '<!-- m -->' "watson=$BUILD" | roles)" \
   '[["build-app[bot]","watson","<!-- m --> one"],["build-app[bot]","watson","<!-- m --> shared login, no role marker"],["build-app[bot]","watson","<!-- m --> role marker not last"],["build-app[bot]","watson","<!-- m --> two"]]'
-for args in "" "watson" "dr-john-h-watson" "watson=" "watson=a=b" "Watson=$BUILD" "watson=$BUILD watson=$REVIEW"; do
+for args in "" "watson" "watson-app" "watson=" "watson=a=b" "Watson=$BUILD" "watson=$BUILD watson=$REVIEW"; do
   bash "$HERE/app-comments.sh" o/r 5 '<!-- m -->' $args >/dev/null 2>&1
   expect "app-comments with the role arguments '$args' exits 2" "$?" 2
 done
@@ -247,10 +247,10 @@ authors() { bash "$HERE/trusted-comments.sh" o/r 7 "$@" | jq -c 'map(.body)'; }
 mixed='[{"user":{"login":"mikebronner","type":"User"},"created_at":"2026-01-01T00:00:00Z","body":"mike"},
   {"user":{"login":"MikeBronner","type":"User"},"created_at":"2026-01-01T01:00:00Z","body":"mike in another case"},
   {"user":{"login":"mikebronner","type":"Bot"},"created_at":"2026-01-01T02:00:00Z","body":"mike as a bot"},
-  {"user":{"login":"mr-sherlock-holmes[bot]","type":"Bot"},"created_at":"2026-01-01T03:00:00Z","body":"holmes"},
-  {"user":{"login":"mr-sherlock-holmes[bot]","type":"User"},"created_at":"2026-01-01T04:00:00Z","body":"holmes as a user"},
-  {"user":{"login":"Mr-Sherlock-Holmes[bot]","type":"Bot"},"created_at":"2026-01-01T04:30:00Z","body":"holmes in another case"},
-  {"user":{"login":"dr-john-h-watson[bot]","type":"Bot"},"created_at":"2026-01-01T05:00:00Z","body":"watson"}]
+  {"user":{"login":"holmes-app[bot]","type":"Bot"},"created_at":"2026-01-01T03:00:00Z","body":"holmes"},
+  {"user":{"login":"holmes-app[bot]","type":"User"},"created_at":"2026-01-01T04:00:00Z","body":"holmes as a user"},
+  {"user":{"login":"Holmes-App[bot]","type":"Bot"},"created_at":"2026-01-01T04:30:00Z","body":"holmes in another case"},
+  {"user":{"login":"watson-app[bot]","type":"Bot"},"created_at":"2026-01-01T05:00:00Z","body":"watson"}]
 [{"user":{"login":"alice","type":"User"},"created_at":"2026-01-02T00:00:00Z","body":"alice"},
   {"user":{"login":"Bob-B","type":"User"},"created_at":"2026-01-02T01:00:00Z","body":"bob"},
   {"user":{"login":"dave","type":"User"},"created_at":"2026-01-02T02:00:00Z","body":"dave"},
@@ -264,7 +264,7 @@ opened_by '{"user":{"login":"frank","type":"User"}}'
 no_codeowners
 fake api "$mixed"
 expect "with no CODEOWNERS and no role named, only mikebronner as a User counts" "$(authors)" '["mike"]'
-expect "a role's unshared login counts only as a Bot with its exact login, on every page" "$(authors "holmes=mr-sherlock-holmes[bot]")" '["mike","holmes"]'
+expect "a role's unshared login counts only as a Bot with its exact login, on every page" "$(authors "holmes=holmes-app[bot]")" '["mike","holmes"]'
 expect "the default branch's CODEOWNERS is read at all three places, with no ref, in GitHub's order" \
   "$(grep '^api repos/o/r/contents/' "$FAKE_GH/calls" | sort -u | tr '\n' ' ')" \
   "api repos/o/r/contents/.github/CODEOWNERS api repos/o/r/contents/CODEOWNERS api repos/o/r/contents/docs/CODEOWNERS "
@@ -283,10 +283,10 @@ expect "the issue's author counts as a User with that exact login, and another U
 expect "the issue is read once, from the REST API" "$(grep -c '^api repos/o/r/issues/7$' "$FAKE_GH/calls")" 1
 expect "with --no-issue-author, the issue's author counts for nothing" "$(authors --no-issue-author)" '["mike"]'
 expect "with --no-issue-author, the issue is not read again" "$(grep -c '^api repos/o/r/issues/7$' "$FAKE_GH/calls")" 1
-expect "--no-issue-author leaves the named roles trusted" "$(authors --no-issue-author "holmes=mr-sherlock-holmes[bot]")" '["mike","holmes"]'
+expect "--no-issue-author leaves the named roles trusted" "$(authors --no-issue-author "holmes=holmes-app[bot]")" '["mike","holmes"]'
 bash "$HERE/trusted-comments.sh" o/r 7 --no-issue-autor >/dev/null 2>&1
 expect "a misspelled flag exits 2 rather than read as a role" "$?" 2
-bash "$HERE/trusted-comments.sh" o/r 7 "holmes=mr-sherlock-holmes[bot]" --no-issue-author >/dev/null 2>&1
+bash "$HERE/trusted-comments.sh" o/r 7 "holmes=holmes-app[bot]" --no-issue-author >/dev/null 2>&1
 expect "--no-issue-author after a role pair exits 2" "$?" 2
 opened_by '{"user":{"login":"alice","type":"Bot"}}'
 expect "an issue a Bot opened grants its author nothing" "$(authors)" '["mike"]'
@@ -408,7 +408,7 @@ expect "with a shared build login, the role marker decides the role, a human's f
   '[["build-app[bot]","lestrade","lestrade",null],["build-app[bot]","watson","watson",null],["mikebronner",null,"mike",null],["review-app[bot]","holmes","holmes inline","bin/a.sh"]]'
 expect "the other role's marker on Holmes's login, a marker that is not last, a missing author type and a null user each get no role" \
   "$(bash "$HERE/trusted-comments.sh" o/r 7 --no-issue-author --pr "${ROLES[@]}" | jq -c '[.[] | select(.body | test("^(holmes login|marker not last|no author type|null user)")) | .role]')" '[]'
-for args in "watson" "dr-john-h-watson" "watson=$BUILD watson=$REVIEW" "watson=a b"; do
+for args in "watson" "watson-app" "watson=$BUILD watson=$REVIEW" "watson=a b"; do
   bash "$HERE/trusted-comments.sh" o/r 7 --no-issue-author $args >/dev/null 2>&1
   expect "trusted-comments with the role arguments '$args' exits 2" "$?" 2
 done
@@ -427,7 +427,7 @@ marked='[{"user":{"login":"octo-owner","type":"User"},"created_at":"2026-01-01T0
   {"user":{"login":"mallory","type":"User"},"created_at":"2026-01-02T01:00:00Z","body":"<!-- m --> mallory\n<!-- workbench:watson -->"},
   {"user":{"login":"mikebronner","type":"User"},"created_at":"2026-01-02T02:00:00Z","body":"<!-- m --> hard-coded login\n<!-- workbench:watson -->"},
   {"user":{"login":"octo-owner","type":"User"},"created_at":"2026-01-02T03:00:00Z","body":"no purpose marker\n<!-- workbench:watson -->"},
-  {"user":{"login":"dr-john-h-watson[bot]","type":"Bot"},"created_at":"2026-01-02T04:00:00Z","body":"<!-- m --> watson app"}]'
+  {"user":{"login":"watson-app[bot]","type":"Bot"},"created_at":"2026-01-02T04:00:00Z","body":"<!-- m --> watson app"}]'
 pairs() { jq -c 'map([.author, (.body | split("\n")[0])])'; }
 reset
 opened_by '{"user":{"login":"alice","type":"User"}}'
@@ -435,25 +435,25 @@ no_codeowners
 fake_api user '{"login":"octo-owner"}'
 fake api "$marked"
 expect "trusted-comments counts the gh user's legacy-marked comments as the named roles', under the role's login or workbench:<role>, and the marker from any other login as nothing more than that login" \
-  "$(external "$HERE/trusted-comments.sh" o/r 7 lestrade "watson=dr-john-h-watson[bot]" | pairs)" \
-  '[["workbench:lestrade","<!-- m --> lestrade"],["dr-john-h-watson[bot]","<!-- m --> indented"],["alice","<!-- m --> alice"],["mikebronner","<!-- m --> hard-coded login"],["dr-john-h-watson[bot]","no purpose marker"],["dr-john-h-watson[bot]","<!-- m --> watson app"]]'
+  "$(external "$HERE/trusted-comments.sh" o/r 7 lestrade "watson=watson-app[bot]" | pairs)" \
+  '[["workbench:lestrade","<!-- m --> lestrade"],["watson-app[bot]","<!-- m --> indented"],["alice","<!-- m --> alice"],["mikebronner","<!-- m --> hard-coded login"],["watson-app[bot]","no purpose marker"],["watson-app[bot]","<!-- m --> watson app"]]'
 expect "trusted-comments reads the login from gh api user, once" "$(grep -c '^api user --jq .login$' "$FAKE_GH/calls")" 1
 expect "an agent left unnamed gains nothing from its marker" \
-  "$(external "$HERE/trusted-comments.sh" o/r 7 --no-issue-author "watson=dr-john-h-watson[bot]" | pairs)" \
-  '[["dr-john-h-watson[bot]","<!-- m --> indented"],["mikebronner","<!-- m --> hard-coded login"],["dr-john-h-watson[bot]","no purpose marker"],["dr-john-h-watson[bot]","<!-- m --> watson app"]]'
+  "$(external "$HERE/trusted-comments.sh" o/r 7 --no-issue-author "watson=watson-app[bot]" | pairs)" \
+  '[["watson-app[bot]","<!-- m --> indented"],["mikebronner","<!-- m --> hard-coded login"],["watson-app[bot]","no purpose marker"],["watson-app[bot]","<!-- m --> watson app"]]'
 expect "app-comments counts the gh user's legacy-marked comments that start with the marker as the named roles'" \
-  "$(external "$HERE/app-comments.sh" o/r 7 '<!-- m -->' lestrade "watson=dr-john-h-watson[bot]" holmes | pairs)" \
-  '[["workbench:lestrade","<!-- m --> lestrade"],["dr-john-h-watson[bot]","<!-- m --> indented"],["workbench:holmes","<!-- m --> holmes"],["dr-john-h-watson[bot]","<!-- m --> watson app"]]'
+  "$(external "$HERE/app-comments.sh" o/r 7 '<!-- m -->' lestrade "watson=watson-app[bot]" holmes | pairs)" \
+  '[["workbench:lestrade","<!-- m --> lestrade"],["watson-app[bot]","<!-- m --> indented"],["workbench:holmes","<!-- m --> holmes"],["watson-app[bot]","<!-- m --> watson app"]]'
 expect "app-comments keeps an unnamed agent's marked comment out" \
-  "$(external "$HERE/app-comments.sh" o/r 7 '<!-- m -->' "watson=dr-john-h-watson[bot]" | pairs)" \
-  '[["dr-john-h-watson[bot]","<!-- m --> indented"],["dr-john-h-watson[bot]","<!-- m --> watson app"]]'
+  "$(external "$HERE/app-comments.sh" o/r 7 '<!-- m -->' "watson=watson-app[bot]" | pairs)" \
+  '[["watson-app[bot]","<!-- m --> indented"],["watson-app[bot]","<!-- m --> watson app"]]'
 : > "$FAKE_GH/calls"
 expect "outside external mode, trusted-comments counts no marked comment as an agent's" \
-  "$(bash "$HERE/trusted-comments.sh" o/r 7 "lestrade=inspector-g-lestrade[bot]" "watson=dr-john-h-watson[bot]" | pairs)" \
-  '[["alice","<!-- m --> alice"],["mikebronner","<!-- m --> hard-coded login"],["dr-john-h-watson[bot]","<!-- m --> watson app"]]'
+  "$(bash "$HERE/trusted-comments.sh" o/r 7 "lestrade=lestrade-app[bot]" "watson=watson-app[bot]" | pairs)" \
+  '[["alice","<!-- m --> alice"],["mikebronner","<!-- m --> hard-coded login"],["watson-app[bot]","<!-- m --> watson app"]]'
 expect "outside external mode, app-comments counts no marked comment as an agent's" \
-  "$(bash "$HERE/app-comments.sh" o/r 7 '<!-- m -->' "lestrade=inspector-g-lestrade[bot]" "watson=dr-john-h-watson[bot]" | pairs)" \
-  '[["dr-john-h-watson[bot]","<!-- m --> watson app"]]'
+  "$(bash "$HERE/app-comments.sh" o/r 7 '<!-- m -->' "lestrade=lestrade-app[bot]" "watson=watson-app[bot]" | pairs)" \
+  '[["watson-app[bot]","<!-- m --> watson app"]]'
 expect "outside external mode, neither script reads gh api user" "$(grep -c '^api user' "$FAKE_GH/calls")" 0
 for who in mikebronner:frank alice:alice; do
   login=${who%%:*}; opener=${who#*:}
@@ -468,14 +468,14 @@ for who in mikebronner:frank alice:alice; do
     {\"user\":{\"login\":\"$login\",\"type\":\"User\"},\"created_at\":\"2026-01-01T04:00:00Z\",\"body\":\"<!-- m --> same marker twice\n<!-- workbench:watson -->\n<!-- workbench:watson -->\"},
     {\"user\":{\"login\":\"$login\",\"type\":\"User\"},\"created_at\":\"2026-01-01T05:00:00Z\",\"body\":\"<!-- m --> lestrade\n<!-- workbench:lestrade -->\"}]"
   expect "with $login as the gh user and $opener as the issue's author, trusted-comments keeps only the unmarked comment as $login's, drops every unnamed, unknown or mixed marker, and counts the rest as the roles'" \
-    "$(external "$HERE/trusted-comments.sh" o/r 7 lestrade "watson=dr-john-h-watson[bot]" | pairs)" \
-    "[[\"$login\",\"<!-- m --> unmarked\"],[\"dr-john-h-watson[bot]\",\"<!-- m --> same marker twice\"],[\"workbench:lestrade\",\"<!-- m --> lestrade\"]]"
+    "$(external "$HERE/trusted-comments.sh" o/r 7 lestrade "watson=watson-app[bot]" | pairs)" \
+    "[[\"$login\",\"<!-- m --> unmarked\"],[\"watson-app[bot]\",\"<!-- m --> same marker twice\"],[\"workbench:lestrade\",\"<!-- m --> lestrade\"]]"
   expect "with $login as the gh user, app-comments drops the unmarked comment and every unnamed, unknown or mixed marker" \
-    "$(external "$HERE/app-comments.sh" o/r 7 '<!-- m -->' lestrade "watson=dr-john-h-watson[bot]" | pairs)" \
-    '[["dr-john-h-watson[bot]","<!-- m --> same marker twice"],["workbench:lestrade","<!-- m --> lestrade"]]'
+    "$(external "$HERE/app-comments.sh" o/r 7 '<!-- m -->' lestrade "watson=watson-app[bot]" | pairs)" \
+    '[["watson-app[bot]","<!-- m --> same marker twice"],["workbench:lestrade","<!-- m --> lestrade"]]'
 done
 expect "WORKBENCH_DEV_TEAM_EXTERNAL other than 1 is not external mode" \
-  "$(WORKBENCH_DEV_TEAM_EXTERNAL=yes bash "$HERE/app-comments.sh" o/r 7 '<!-- m -->' "lestrade=inspector-g-lestrade[bot]" | pairs)" '[]'
+  "$(WORKBENCH_DEV_TEAM_EXTERNAL=yes bash "$HERE/app-comments.sh" o/r 7 '<!-- m -->' "lestrade=lestrade-app[bot]" | pairs)" '[]'
 for script in trusted-comments app-comments; do
   args=(o/r 7); [ "$script" = app-comments ] && args+=('<!-- m -->')
   WORKBENCH_DEV_TEAM_EXTERNAL=yes bash "$HERE/$script.sh" "${args[@]}" lestrade >/dev/null 2>&1
@@ -565,7 +565,7 @@ expect "outside external mode, a role comment keeps the legacy marker and footer
 🤖 Generated with Claude Code"
 bash "$HERE/holmes-read-ac.sh" o/r 1 >/dev/null 2>&1
 expect "no role login named exits 2" "$?" 2
-bash "$HERE/holmes-read-ac.sh" o/r 1 inspector-g-lestrade >/dev/null 2>&1
+bash "$HERE/holmes-read-ac.sh" o/r 1 lestrade-app >/dev/null 2>&1
 expect "an App slug in place of a <role>=<login> pair exits 2" "$?" 2
 fake issue-view '{"body":"no criteria"}'
 fake api '[]'

@@ -59,7 +59,7 @@ uncommitted and hands the diff summary, the full `git status` list, and this
 message back in its report, because Holmes reviews that tree and the task gets
 its commit after the green final suite run. The report does not invite a
 commit. The orchestrator takes the uncommitted tree from there. The scheduled
-Index pipeline (`WORKBENCH_DEV_TEAM_PIPELINE=1`, set by `bin/dispatch-agent.sh`)
+Board pipeline (`WORKBENCH_DEV_TEAM_PIPELINE=1`, set by `bin/dispatch-agent.sh`)
 commits and pushes unattended from the dispatcher's top-level run, and never
 asks about committing or pushing. How Watson splits that work into commits is
 his own judgment.

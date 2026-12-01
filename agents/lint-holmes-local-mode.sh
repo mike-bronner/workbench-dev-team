@@ -30,11 +30,7 @@
 #   1. Local mode is the DEFAULT and ambiguous prose resolves to it. The cheap
 #      error is a throwaway report; the expensive one posts an App-signed verdict
 #      onto somebody else's PR. A flip here is silent otherwise.
-#   2. The three limits — no Index call, no GitHub write, no write to the tree.
 #   3. The rubric is the brief's Acceptance list, and is never amended.
-#   4. Every board-coupled Index step has a stated local answer. "Documented end
-#      to end" is the requirement; a reference that quietly drops the CI step
-#      leaves an agent to invent one.
 #   5. No destructive command inside any fenced block in the reference, and the
 #      prohibition reaches every sub-agent Local mode dispatches. What counts
 #      as destructive is not decided here: the fenced blocks are fed to the
@@ -62,6 +58,7 @@ PHASES="$ROOT/references/holmes/review-phases.md"
 ORCH=("$ROOT/skills/orchestrate/SKILL.md" "$ROOT/skills/orchestrate-github/SKILL.md" "$ROOT/skills/orchestrate-modes/SKILL.md")
 GUARD="$ROOT/hooks/mods/review-guard.ts"
 CLASSIFY="$ROOT/tests/review-classify.mjs"
+OLD_BOARD='mcp__the-index__'
 PASS=0
 FAIL=0
 
@@ -89,7 +86,6 @@ done
 # teaches the next author to fight the formatter instead of keeping the rule.
 section() { awk -v h="$1" '$0 ~ h {f=1; next} f && /^## /{exit} f' "$2" | tr '\n' ' '; }
 
-# ── 1. Mode detection: Local by default, Index only on the token ──────────────
 mode="$(section '^## Mode detection' "$HOLMES")"
 detect=()
 [ -n "$mode" ] || detect+=("no '## Mode detection' section in holmes.md")
@@ -109,7 +105,7 @@ limits=()
 [ -n "$localsec" ] || limits+=("no '## Local mode' section in holmes.md")
 printf '%s' "$localsec" | grep -Fq '**No board call of any kind**' \
   || limits+=("the no-board-call limit is gone: a guessed key writes to a live board item")
-for prefix in 'mcp__the-index__' 'mcp__plugin_workbench-dev-team_workbench-board__'; do
+for prefix in "$OLD_BOARD" 'mcp__plugin_workbench-dev-team_workbench-board__'; do
   printf '%s' "$localsec" | grep -Fq "\`$prefix\` tool" \
     || limits+=("the no-board-call limit does not name the $prefix prefix")
 done
@@ -321,9 +317,6 @@ for step in '### 1. Fetch the item' '### 3. Compute the strike count' \
 done
 report "board — the board review path is unchanged and complete" ${board[@]+"${board[@]}"}
 
-# Mike, 2026-10-05: local work has no count cap, and Index work stays limited.
-# Phase C's cap of 10 is the one count cap Local mode inherited, so both halves
-# are pinned: lifted in §L3, still in force for the board review.
 cap=()
 l3="$(awk '/^## §L3/{f=1;next} f && /^## /{exit} f' "$LOCAL" | tr '\n' ' ')"
 printf '%s' "$l3" | grep -Fq 'The 10-verification cap does not apply' \
@@ -347,7 +340,7 @@ if [ -f "$LOCAL_MODE" ] && [ -f "$BOARD_MODE" ]; then
   done
   grep -Fq 'describe('"'"'a reviewer reaches GitHub through gh read verbs only' "$ROOT/tests/guards.test.ts" \
     || modes+=("tests/guards.test.ts no longer proves the review guard refuses a reviewer's gh writes, which holmes-local.md leaves to code")
-  for prefix in 'mcp__the-index__' 'mcp__plugin_workbench-dev-team_workbench-board__'; do
+  for prefix in "$OLD_BOARD" 'mcp__plugin_workbench-dev-team_workbench-board__'; do
     grep -Fq "$prefix" <(sed -n '/^tools:/p' "$LOCAL_MODE") \
       && modes+=("holmes-local.md grants a $prefix tool, which Local mode never calls")
     printf '%s' "$local_mode_sec" | grep -Fq "\`$prefix\`" \

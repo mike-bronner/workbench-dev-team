@@ -50,7 +50,7 @@ EOF
   count="$(printf '%s\n' "$referenced" | grep -c . || true)"
   if [ -z "$missing" ]; then
     PASS=$((PASS + 1))
-    echo "  ✅ $agent — all $count referenced index tools granted"
+    echo "  ✅ $agent — all $count referenced mcp tools granted"
   else
     FAIL=$((FAIL + 1))
     echo "  ❌ $agent — body calls tools absent from frontmatter tools:"
@@ -113,18 +113,50 @@ for agent in watson holmes lestrade; do
   fi
 done
 
+OLD_BOARD='mcp__the-index__'
+NEW_BOARD='mcp__plugin_workbench-dev-team_workbench-board__'
+BOARD_TOOLS='get_item|list_items|describe_board|next_items|claim_item|release_item|move_item|add_comment|submit_review|update_fields|set_acceptance_criteria|tick_acceptance_criteria|create_issue|add_blocked_by|close_as_duplicate|check_setup|setup_board|propose_settings|open_settings_pr'
+
+stale_board() {
+  local tool
+  printf '%s\n' "$1" | grep -E '^mcp__' | while IFS= read -r tool; do
+    case "$tool" in
+      "$OLD_BOARD"*|"${OLD_BOARD%__}") echo "$tool" ;;
+      "$NEW_BOARD"*) ;;
+      *) printf '%s\n' "${tool##*__}" | grep -Eqx "$BOARD_TOOLS" && echo "$tool" ;;
+    esac
+  done
+  return 0
+}
+for probe in "${OLD_BOARD}move|${OLD_BOARD}move" "${OLD_BOARD}*|${OLD_BOARD}*" "${OLD_BOARD%__}|${OLD_BOARD%__}" "mcp__workbench-board__move_item|mcp__workbench-board__move_item" \
+  "${NEW_BOARD}move_item|" "${NEW_BOARD}*|" "mcp__plugin_workbench-core_memory__search|"; do
+  IFS='|' read -r tools want <<< "$probe"
+  got="$(stale_board "$tools")"
+  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ board-prefix probe: $tools flags '${want:-nothing}'"
+  else FAIL=$((FAIL + 1)); echo "  ❌ board-prefix probe: $tools flags '$got', want '$want'"; fi
+done
+for file in "$DIR"/*.md; do
+  agent="$(basename "$file" .md)"
+  tools="$(awk 'NR==1 && $0=="---"{f=1;next} f && $0=="---"{exit} f{print}' "$file" | sed -n 's/^tools://p' | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  cited="$(awk 'b{print} $0=="---"{n++; if(n==2)b=1}' "$file" | grep -oE 'mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_*]+' || true)"
+  stale="$(stale_board "$tools
+$cited" | sort -u | paste -sd' ' -)"
+  if [ -z "$stale" ]; then PASS=$((PASS + 1)); echo "  ✅ $agent — every board tool it grants or cites carries the $NEW_BOARD prefix"
+  else FAIL=$((FAIL + 1)); echo "  ❌ $agent — grants or cites a board tool outside the $NEW_BOARD prefix: $stale"; fi
+done
+
 reviewer_held() {
-  local banned="Write Edit NotebookEdit WebFetch" tool held=""
-  case "$1" in holmes-local|holmes-lens) banned="$banned mcp__the-index__ mcp__plugin_workbench-dev-team_workbench-board__" ;; esac
+  local banned="Write Edit NotebookEdit WebFetch $OLD_BOARD" tool held=""
+  case "$1" in holmes-local|holmes-lens) banned="$banned $NEW_BOARD" ;; esac
   for tool in $banned; do
     case "$tool" in
-      mcp__*) printf '%s\n' "$2" | grep -q "^$tool" && held="$held $tool*" ;;
+      mcp__*) printf '%s\n' "$2" | grep -Eq "^${tool%__}(__|\$)" && held="$held $tool*" ;;
       *) printf '%s\n' "$2" | grep -Fqx "$tool" && held="$held $tool" ;;
     esac
   done
   printf '%s' "$held"
 }
-for probe in "holmes-board|Bash\nWrite|Write" "holmes-lens|Read\nWebFetch|WebFetch" "holmes-local|Read\nmcp__the-index__move|mcp__the-index__*" "holmes-board|Read\nmcp__the-index__move|" "holmes-lens|Read\nmcp__plugin_workbench-dev-team_workbench-board__move_item|mcp__plugin_workbench-dev-team_workbench-board__*" "holmes-local|Read\nmcp__plugin_workbench-dev-team_workbench-board__*|mcp__plugin_workbench-dev-team_workbench-board__*" "holmes-board|Read\nmcp__plugin_workbench-dev-team_workbench-board__move_item|"; do
+for probe in "holmes-board|Bash\nWrite|Write" "holmes-lens|Read\nWebFetch|WebFetch" "holmes-local|Read\n${OLD_BOARD}move|${OLD_BOARD}*" "holmes-board|Read\n${OLD_BOARD}move|${OLD_BOARD}*" "holmes-lens|Read\n${NEW_BOARD}move_item|${NEW_BOARD}*" "holmes-local|Read\n${NEW_BOARD}*|${NEW_BOARD}*" "holmes-board|Read\n${NEW_BOARD}move_item|" "holmes-local|Read\n${NEW_BOARD%__}|${NEW_BOARD}*" "holmes-lens|Read\n${NEW_BOARD%__}|${NEW_BOARD}*" "holmes-board|Read\n${OLD_BOARD%__}|${OLD_BOARD}*"; do
   IFS='|' read -r agent tools want <<< "$probe"
   got="$(reviewer_held "$agent" "$(printf '%b' "$tools")")"
   if [ "${got# }" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ reviewer grant probe: $agent with $(printf '%b' "$tools" | tr '\n' ',') flags '${want:-nothing}'"
@@ -189,7 +221,7 @@ watson|agents/watson.md|## Direct mode|Direct mode
 watson|skills/develop/SKILL.md|## 2. Plan before coding|/develop §2, which Direct mode follows
 watson|references/watson/board-mode-pipeline.md|### 6. Implement|Board mode (step 6)
 holmes|agents/holmes.md|### 2.5. Decision request?|answer mode (§2.5)
-holmes|agents/holmes.md|##### 4a.5. Search `feedback/`|Index review (§4a.5)
+holmes|agents/holmes.md|##### 4a.5. Search `feedback/`|Board review (§4a.5)
 holmes|references/holmes/local-review.md|## §L4a|Local mode (§L4a)
 lestrade|agents/lestrade.md|### 2.5. Scope kickback|scope-kickback sharpen (step 2.5)
 lestrade|agents/lestrade.md|### 4. Generate acceptance criteria|Item mode (step 4)

@@ -766,7 +766,7 @@ export function reviewBash(parse: ShellParse, context: Context): Verdict {
       continue
     }
     if (NETWORK_WRITERS.has(name)) {
-      return { finding: { action: `\`${name}\``, reason: `a reviewer runs no \`${name}\`: curl can write to any service, and security reads the Keychain. Read through gh's read verbs, and post only through the Index tools.` } }
+      return { finding: { action: `\`${name}\``, reason: `a reviewer runs no \`${name}\`: curl can write to any service, and security reads the Keychain. Read through gh's read verbs, and post only through the board tools.` } }
     }
     if (MUTATING.has(name)) {
       if (isFed) return { finding: { action: `\`${name}\``, reason: `\`${name}\` changes files, and its paths arrive from xargs or parallel at run time, where the guard cannot read them.` } }
@@ -831,14 +831,14 @@ export function ghFault(args: readonly string[]): Finding | undefined {
       else isWrite ||= GH_API_FIELDS.test(arg)
     }
     if (isWrite) {
-      return { action: '`gh api` writing or GraphQL', reason: '`gh api` with a method other than GET, a field, an input body, or the graphql endpoint can write to GitHub. A reviewer reads through REST GET only, and posts only through the Index tools.' }
+      return { action: '`gh api` writing or GraphQL', reason: '`gh api` with a method other than GET, a field, an input body, or the graphql endpoint can write to GitHub. A reviewer reads through REST GET only, and posts only through the board tools.' }
     }
     return undefined
   }
   if (GH_READS[group]?.has(verb)) return undefined
   return {
     action: `\`gh ${[group, verb].filter(Boolean).join(' ')}\``,
-    reason: `\`gh ${group} ${verb}\` is not one of gh's read verbs, so it is refused. A reviewer never merges, reviews, comments, edits, creates, clones or checks out through gh: the verdict goes through the Index tools, and the PR checkout through holmes-checkout.sh.`,
+    reason: `\`gh ${group} ${verb}\` is not one of gh's read verbs, so it is refused. A reviewer never merges, reviews, comments, edits, creates, clones or checks out through gh: the verdict goes through the board tools, and the PR checkout through holmes-checkout.sh.`,
   }
 }
 

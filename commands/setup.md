@@ -242,9 +242,10 @@ if test "$BA_LOGIN" != yes || test "${#BA_OWNER}" -gt 39; then
 fi
 BA_PKG=$(jq -r '.mcpServers["workbench-board"].args[-1] // "" | ((capture("^\\$\\{WORKBENCH_BOARD_PACKAGE:-(?<p>.+)\\}$") | .p) // .)' "$BA_MANIFEST" 2>/dev/null)
 BA_PKG="${WORKBENCH_BOARD_PACKAGE:-$BA_PKG}"
-BA_REF="${BA_PKG#"github:mike-bronner/workbench-board#"}"
+BA_REPO="github:mike-bronner/workbench-board#"
+BA_REF="${BA_PKG#"$BA_REPO"}"
 case "$BA_PKG" in
-  "github:mike-bronner/workbench-board#"*) BA_PINNED=yes ;;
+  "$BA_REPO"*) BA_PINNED=yes ;;
   *) BA_PINNED=no ;;
 esac
 case "$BA_REF" in

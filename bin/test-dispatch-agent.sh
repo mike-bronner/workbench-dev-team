@@ -580,8 +580,8 @@ expect_has "...and keeps its case in the token" "External issue: Acme/Shop#5" "$
 expect_has "a dotted repo keeps its dots in the lock" "lock=$WORK/logs/watson-acme+shop.js+5.lock" \
   "$(runx "$FULL" external issue acme/shop.js#5)"
 out=$(runx "$FULL" watson o/r#5)
-expect_lacks "an Index dry run prints no external line" "external=" "$out"
-expect_lacks "an Index dry run prints no result line" "result=" "$out"
+expect_lacks "a board dry run prints no external line" "external=" "$out"
+expect_lacks "a board dry run prints no result line" "result=" "$out"
 expect_has "a board run and an external run on one key share the lock" "lock=$WORK/logs/watson-acme+shop+5.lock" \
   "$(runx "$FULL" watson acme/shop#5)"
 for pair in "o/r#5|acme/shop#5" "acme/shop#5|acme/shop#55" "acme/shop#5|acme/shop.js#5" "a/b#12|a/b1#2"; do
@@ -687,8 +687,8 @@ leftover=absent; for f in "$CALLER/logs/"*shop+35*; do [ -e "$f" ] && leftover=p
 expect_eq  "...and writes no log, lock or result" "absent" "$leftover"
 
 out=$(WORKBENCH_DEV_TEAM_EXTERNAL=1 WORKBENCH_DEV_TEAM_RESULT=/nowhere WORKBENCH_DEV_TEAM_EXTERNAL_TARGET=acme/shop#1 spawn 36); wait_for "$WORK/stub-36"
-expect_lacks "an Index dispatched line carries no result" "result=" "$out"
-expect_eq "an inherited external flag does not reach an Index run" "unset" "$(sed -n 5p "$WORK/stub-36" 2>/dev/null)"
+expect_lacks "a board dispatched line carries no result" "result=" "$out"
+expect_eq "an inherited external flag does not reach a board run" "unset" "$(sed -n 5p "$WORK/stub-36" 2>/dev/null)"
 expect_eq "...nor an inherited result path" "unset" "$(sed -n 6p "$WORK/stub-36" 2>/dev/null)"
 expect_eq "...nor an inherited target" "unset" "$(sed -n 8p "$WORK/stub-36" 2>/dev/null)"
 wait_dead "$(cat "$CALLER/logs/watson-o+r+36.lock" 2>/dev/null)"

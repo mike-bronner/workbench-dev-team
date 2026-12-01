@@ -192,7 +192,7 @@ copied() {
   RC=$?
   BERR=$(cat "$WORK/board.err")
 }
-manifest '{"mcpServers": {"workbench-board": {"command": "npx", "args": ["${CLAUDE_PLUGIN_ROOT}/server", "[${X}]"]}}}'
+manifest '{"mcpServers": {"workbench-board": {"command": "npx", "args": ["${CLAUDE_PLUGIN_ROOT}''/server", "[${X}]"]}}}'
 X=x-value copied
 expect_eq "the copied plugin fetches the board" "0 lestrade:0 holmes:0 watson:0" "$RC $(lanes)"
 expect_eq "\${CLAUDE_PLUGIN_ROOT} is the plugin folder, and a set \${X} is its value" "$PLUGIN/server [x-value]" "$(cat "$WORK/npx.argv")"

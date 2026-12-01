@@ -149,7 +149,7 @@ In Board mode you receive a single positional argument: the board **item key** â
 ## Input â€” a dispatch token, never a brief
 
 This prompt is Board mode of `workbench-dev-team:holmes`. It takes only
-the machine-built token `Item ID: <n>`, never a six-slot brief. If your
+the machine-built token `Item ID: <owner/repo#n>`, never a six-slot brief. If your
 prompt carries no such token, it reached the wrong type: change nothing, and
 report that `workbench-dev-team:holmes` takes the brief.
 

@@ -53,11 +53,11 @@ mod_checks_brief() {
 }
 
 names_dispatch_token() {
-  [[ $1 == *'`Item ID: <n>`'* || $1 == *'`Item ID: <owner/repo#n>`'* || $1 == *'`Repo sweep: <owner/repo>`'*
+  [[ $1 == *'`Item ID: <owner/repo#n>`'* || $1 == *'`Repo sweep: <owner/repo>`'*
     || $1 == *'`External issue: <owner/repo#n>`'* || $1 == *'`External review: <owner/repo#n>`'*
     || $1 == *'`External criteria: <owner/repo#n>`'* ]]
 }
-for probe in 'Take `Item ID: <n>` only.|named' 'Take `Item ID: <owner/repo#n>` only.|named' 'Take `Item ID: <owner/repo>` only.|unnamed'; do
+for probe in 'Take `Item ID: <n>` only.|unnamed' 'Take `Item ID: <owner/repo#n>` only.|named' 'Take `Item ID: <owner/repo>` only.|unnamed'; do
   IFS='|' read -r text want <<< "$probe"
   if names_dispatch_token "$text"; then got=named; else got=unnamed; fi
   if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ dispatch-token probe: '$text' is $want"
@@ -92,6 +92,12 @@ for file in "$DIR"/*.md; do
     continue
   fi
 
+  if [ -z "$section" ] && [[ $tokens_only == *'`Item ID: <n>`'* ]]; then
+    fail_file "$agent — its dispatch-token section names the old 'Item ID: <n>' token" \
+      "a Board-mode dispatch carries 'Item ID: <owner/repo#n>'"
+    continue
+  fi
+
   if mod_checks_brief "$file"; then
     PASS=$((PASS + 1))
     echo "  ✅ $agent — a mode of $composed_from whose brief slots and fan-out exemption the dev-team mod holds (tests/spawn.test.ts, tests/spawn-rules.test.ts)"
@@ -118,8 +124,10 @@ for file in "$DIR"/*.md; do
 
   printf '%s\n' "$section" | grep -Fq 'is not work you start' \
     || missing+=("no refusal: the section never says an incomplete brief is not started")
-  printf '%s\n' "$section" | grep -Fq 'Item ID:' \
-    || missing+=("no exemption for the 'Item ID: <n>' or 'Item ID: <owner/repo#n>' dispatch token")
+  printf '%s\n' "$section" | grep -Fq 'Item ID: <owner/repo#n>' \
+    || missing+=("no exemption for the 'Item ID: <owner/repo#n>' dispatch token")
+  printf '%s\n' "$section" | grep -Fq 'Item ID: <n>' \
+    && missing+=("the exemption still names the old 'Item ID: <n>' token")
   printf '%s\n' "$section" | grep -Fq 'Repo sweep:' \
     || missing+=("no exemption for the 'Repo sweep: <owner/repo>' dispatch token")
 

@@ -281,7 +281,7 @@ chmod +x "$STUB/security" "$STUB/claude"
 dispatch() {
   (cd "$WORK/caller" && env -u WORKBENCH_DEV_TEAM_PIPELINE PATH="$STUB:$PATH" WORKBENCH_MEMORY_PATH="$1" \
     STUB_DIGEST="$(digest "$1")" STUB_OUT="$WORK/stub-$3" DISPATCH_SETTINGS="$WORK/none.json" \
-    LOGDIR="$WORK/logs" RUNROOT="$WORK/runs" bash "$SCRIPT" "$2" "$3" 2>&1)
+    LOGDIR="$WORK/logs" RUNROOT="$WORK/runs" bash "$SCRIPT" "$2" "o/r#$3" 2>&1)
 }
 wait_for() { local i=0; while [ ! -s "$1" ] && [ "$i" -lt 50 ]; do sleep 0.2; i=$((i + 1)); done; }
 log_settled() { local i=0; while ! grep -q "$2" "$1" 2>/dev/null && [ "$i" -lt 50 ]; do sleep 0.2; i=$((i + 1)); done; }
@@ -297,7 +297,7 @@ cp "$(digest "$V")" "$WORK/d-stuck.orig"
 out=$(dispatch "$V" holmes 32); wait_for "$WORK/stub-32"
 expect_eq "a digest that cannot come under still lets the run start" "dispatched" "$(printf '%s\n' "$out" | sed -n 1p | cut -d' ' -f1)"
 expect_has "...and the dispatcher prints the warning after it" "DIGEST	⚠️ " "$(printf '%s\n' "$out" | sed -n 2p)"
-LOG=$(ls "$WORK/logs/holmes-32-"*.log 2>/dev/null | head -1)
+LOG=$(ls "$WORK/logs/holmes-o+r+32-"*.log 2>/dev/null | head -1)
 log_settled "$LOG" "DIGEST"
 expect_has "...and the warning is the last line of the run's log" "DIGEST	⚠️ " "$(tail -1 "$LOG" 2>/dev/null)"
 ran_at=$(grep -n 'stub ran' "$LOG" 2>/dev/null | cut -d: -f1); warned_at=$(grep -n '^DIGEST' "$LOG" 2>/dev/null | cut -d: -f1)
@@ -308,7 +308,7 @@ expect_eq "...and the digest is unchanged" same "$(cmp -s "$WORK/d-stuck.orig" "
 V="$WORK/d-under"; mkdigest "$(digest "$V")" a:5:2000
 out=$(dispatch "$V" holmes 33); wait_for "$WORK/stub-33"
 expect_eq "a digest within the ceiling adds no DIGEST line" "" "$(printf '%s\n' "$out" | sed -n 2p)"
-LOG=$(ls "$WORK/logs/holmes-33-"*.log 2>/dev/null | head -1)
+LOG=$(ls "$WORK/logs/holmes-o+r+33-"*.log 2>/dev/null | head -1)
 log_settled "$LOG" "Error: No messages"
 expect_eq "...and the run's log holds no DIGEST line" 0 "$(grep -c '^DIGEST' "$LOG" 2>/dev/null)"
 
@@ -319,7 +319,7 @@ expect_eq "a Watson dispatch leaves the digest alone" same "$(cmp -s "$WORK/d-wa
 expect_lacks "...and prints no DIGEST line" "DIGEST" "$out"
 
 out=$(cd "$WORK/caller" && WORKBENCH_MEMORY_PATH="$V" DISPATCH_DRY_RUN=1 DISPATCH_SETTINGS="$WORK/none.json" \
-  LOGDIR="$WORK/logs" bash "$SCRIPT" holmes 35 2>&1)
+  LOGDIR="$WORK/logs" bash "$SCRIPT" holmes "o/r#35" 2>&1)
 expect_eq "a Holmes dry run leaves the digest alone" same "$(cmp -s "$WORK/d-watson.orig" "$(digest "$V")" && echo same || echo changed)"
 
 echo

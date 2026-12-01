@@ -16,7 +16,7 @@ Know which one you are in before you start.
   finish with an **uncommitted working tree and a report**: the diff summary
   and a proposed commit message, because Holmes reviews that tree. There is no
   PR to open.
-- **Scheduled Index pipeline** — `bin/dispatch-agent.sh` spawned you with
+- **Scheduled Board pipeline** — `bin/dispatch-agent.sh` spawned you with
   `WORKBENCH_DEV_TEAM_PIPELINE=1`. You commit, push, and open the PR unattended,
   and never ask about committing or pushing. Board dispatch is the approval,
   and Holmes's review plus the human's merge is the gate.

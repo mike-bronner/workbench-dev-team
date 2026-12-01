@@ -10,7 +10,8 @@ bad() { FAIL=$((FAIL + 1)); echo "  ❌ $1"; }
 PIPELINE="$ROOT/references/watson/external-mode-pipeline.md"
 LOCAL="$ROOT/references/holmes/local-review.md"
 FILES=("$DIR/watson-external.md" "$DIR/holmes-external.md" "$DIR/lestrade-external.md" "$PIPELINE")
-BOARD_TOOL='mcp__the-index|mcp__plugin_workbench-dev-team_workbench-board'
+OLD_BOARD='mcp__the-index__'
+BOARD_TOOL="${OLD_BOARD%__}|mcp__plugin_workbench-dev-team_workbench-board"
 WRITE_VERB='gh (pr (create|ready|merge|review|comment|edit|close|reopen)|issue (comment|create|edit|close|reopen|delete)|api [^`]*(-X|--method)[ =]?(POST|PUT|PATCH|DELETE)|api [^`]*(-f|-F|--field|--raw-field|--input) )'
 
 for file in "${FILES[@]}"; do
@@ -45,7 +46,7 @@ board_probe() {
   if printf '%s\n' "$2" | grep -qE "$BOARD_TOOL"; then got=caught; else got=passed; fi
   if [ "$got" = "$3" ]; then ok "board-tool probe: $1"; else bad "board-tool probe: $1 ($got)"; fi
 }
-board_probe "a tool of The Index" 'call mcp__the-index__add_comment' caught
+board_probe "a tool of the old board server" "call ${OLD_BOARD}add_comment" caught
 board_probe "a workbench-board tool" 'call mcp__plugin_workbench-dev-team_workbench-board__move_item' caught
 board_probe "a memory tool" 'call mcp__plugin_workbench-core_memory__search' passed
 

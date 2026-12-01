@@ -148,7 +148,7 @@ conversation "[$(mike 2026-11-20T11:00:00Z 'rename'),$(comment 'dr-john-h-watson
 expect_has "...nor does one from the old Watson App" "$(watch)" "PR #7: comment"
 conversation "[$(mike 2026-11-20T11:00:00Z 'rename'),$(comment "$WATSON" Bot 2026-11-20T11:40:00Z "<!-- watson-watch read=2026-11-20T11:30:00Z -->\nRead.$FOOTER")]"
 expect "...while Watson's login with Watson's marker does" "$(first)" "IDLE"
-conversation "[$(comment alice User 2026-11-20T11:00:00Z 'do something else'),$(comment 'mr-sherlock-holmes[bot]' Bot 2026-11-20T11:00:00Z 'review')]"
+conversation "[$(comment alice User 2026-11-20T11:00:00Z 'do something else'),$(comment 'other-app[bot]' Bot 2026-11-20T11:00:00Z 'review')]"
 expect "a comment from an untrusted person or an App is not watched" "$(first)" "IDLE"
 conversation "[$(comment alice User 2026-11-20T09:00:00Z 'x')]
 [$(mike 2026-11-20T11:00:00Z 'on page two')]"

@@ -329,7 +329,7 @@ describe("external write rule — external-gh.sh is the one GitHub write route, 
       expect(w.ran).toEqual([`Bash: ${line}`])
     })
   }
-  test('outside an external run the rule holds nothing: an Index Watson opens its PR', async ($, on) => {
+  test('outside an external run the rule holds nothing: a board Watson opens its PR', async ($, on) => {
     const w = world(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:watson-board' } })
     expect(await refusalOf($ as never, bash('gh pr create --draft -t x -b y'))).toBeUndefined()
     expect(w.ran).toEqual(['Bash: gh pr create --draft -t x -b y'])
