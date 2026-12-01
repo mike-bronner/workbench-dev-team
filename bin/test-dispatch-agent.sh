@@ -283,6 +283,17 @@ expect_eq "the reprieve multiplier default matches its row" \
   "$(awk -v b="$(default watsonMaxBudgetUsd)" -v m="$(default reprieveBudgetMultiplier)" 'BEGIN{printf "%.2f", b*m}')" "$got"
 rm -f "$WORK/logs/watson-6.escalated"
 
+echo "— the workbench-board server entry"
+board_spec() { printf '%s' "$1" | sed -n 's/^\${WORKBENCH_BOARD_PACKAGE:-\(github:mike-bronner\/workbench-board#[0-9a-f]\{40\}\)}$/\1/p'; }
+board_arg=$(jq -r '.mcpServers["workbench-board"].args[-1]' "$MANIFEST")
+expect_has "the board default is the repo at a full commit" "github:mike-bronner/workbench-board#" "$(board_spec "$board_arg")"
+expect_eq "an npm name is no board default" "" "$(board_spec '${WORKBENCH_BOARD_PACKAGE:-workbench-board@1}')"
+expect_eq "a repo spec with no commit is no board default" "" "$(board_spec '${WORKBENCH_BOARD_PACKAGE:-github:mike-bronner/workbench-board}')"
+expect_eq "a short commit is no board default" "" "$(board_spec '${WORKBENCH_BOARD_PACKAGE:-github:mike-bronner/workbench-board#b4a7d45}')"
+expect_eq "a spec with no override is no board default" "" "$(board_spec 'github:mike-bronner/workbench-board#b4a7d45b82b8a646fb5d37528583f9593cadabaf')"
+expect_eq "the board owners reach the server" '${user_config.boardOwners}' \
+  "$(jq -r '.mcpServers["workbench-board"].env.WORKBENCH_BOARD_OWNERS' "$MANIFEST")"
+
 echo "— model and effort are independent"
 # One key set and the other absent, both ways round. A script that gated both
 # flags on one key would pass the all-or-nothing cases above.

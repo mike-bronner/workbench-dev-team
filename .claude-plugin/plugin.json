@@ -10,7 +10,7 @@
   "mcpServers": {
     "workbench-board": {
       "command": "npx",
-      "args": ["-y", "${WORKBENCH_BOARD_PACKAGE:-workbench-board@1}"],
+      "args": ["-y", "${WORKBENCH_BOARD_PACKAGE:-github:mike-bronner/workbench-board#b4a7d45b82b8a646fb5d37528583f9593cadabaf}"],
       "env": {
         "WORKBENCH_BOARD_OWNERS": "${user_config.boardOwners}"
       }
@@ -26,7 +26,7 @@
     "boardOwners": {
       "type": "string",
       "title": "Board owners",
-      "description": "The GitHub owners whose workbench-board settings the board server loads at start, separated by commas or spaces. The server passes them on as WORKBENCH_BOARD_OWNERS. Empty means the server loads an owner only when a tool names it.",
+      "description": "The GitHub owners whose workbench-board settings the board server loads at start, separated by commas or spaces. The plugin passes them to the server as WORKBENCH_BOARD_OWNERS. Empty means the server loads an owner only when a tool names it.",
       "default": ""
     },
     "dispatchCadenceMinutes": {
