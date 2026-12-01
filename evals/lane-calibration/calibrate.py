@@ -188,7 +188,7 @@ def scenario(fixture):
             }}
         tools["get_item"] = {"byArg": "item", "answers": answers}
     return {
-        "tools_list": json.loads((HERE / "board-tools.json").read_text()),
+        "tools_list": json.loads((HERE / "board-tools.json").read_text())["tools"],
         "board": board, "field_catalog": catalog, "item_states": states, "tools": tools,
     }
 

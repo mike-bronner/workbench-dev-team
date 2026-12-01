@@ -110,8 +110,12 @@ class Board:
         return {"commented": True, "item": item, "on": f"{repo}#{pr}" if pr else item, "comment_id": comment, "url": self.url(item, f"issuecomment-{comment}")}
 
     def submit_review(self, a):
-        item, pr = a.get("item"), a.get("pull_request")
+        item, pr, name = a.get("item"), a.get("pull_request"), a.get("role")
         repo, number = split_key(item)
+        if not any(same(repo, served) for served in self.board["repos"]):
+            raise Refused(f"{repo} is on no configured board")
+        if next((r for r in self.board["roles"] if r["name"] == name), {}).get("kind") != "review":
+            raise Refused(f"{name} is not a review role, so it may not approve or request changes on a pull request")
         state = "APPROVED" if a.get("decision") == "approve" else "CHANGES_REQUESTED"
         review = self.next_id()
         return {"reviewed": True, "item": item, "pull_request": f"{repo}#{pr or number}", "decision": a.get("decision"), "review_id": review, "state": state, "url": f"https://github.com/{repo}/pull/{pr or number}#pullrequestreview-{review}"}
@@ -130,7 +134,8 @@ class Board:
         return {"ok": True, "item": a.get("item"), "closed_as_duplicate": distinct(a.get("duplicates")), "skipped_existing": [], "failed": []}
 
     def claim_item(self, a):
-        return {"claimed": True, "item": a.get("item"), "role": a.get("role"), "claim": f"{a.get('role')}:eval-replay", "claimed_at": datetime.now(timezone.utc).isoformat()}
+        claim = f"{a.get('role')}:eval-replay"
+        return {"claimed": True, "item": a.get("item"), "role": a.get("role"), "claim": claim, "claimed_at": datetime.now(timezone.utc).isoformat(), "span_ms": 0, "message": f"Pass the claim {claim} to release_item to release it."}
 
     def release_item(self, a):
         return {"released": True, "item": a.get("item"), "was_claimed": False, "held_by": None, "message": f"{a.get('item')} was not claimed"}

@@ -994,6 +994,21 @@ BOARD_TOOLS = {
 }
 
 
+class BoardToolsSnapshot(unittest.TestCase):
+    def test_the_snapshot_comes_from_the_commit_the_plugin_pins(self):
+        plugin = json.loads((calibrate.ROOT / ".claude-plugin" / "plugin.json").read_text())
+        pins = [m.group(1) for arg in plugin["mcpServers"]["workbench-board"]["args"] if (m := re.fullmatch(r"\$\{WORKBENCH_BOARD_PACKAGE:-github:mike-bronner/workbench-board#([0-9a-f]{40})\}", arg))]
+        self.assertEqual(len(pins), 1, "plugin.json names no single default workbench-board commit")
+        snapshot = json.loads((HERE / "board-tools.json").read_text())
+        self.assertEqual(snapshot["commit"], pins[0], "board-tools.json is from another commit than the plugin pins: refresh it")
+
+    def test_the_scenario_serves_the_snapshot_tools(self):
+        snapshot = json.loads((HERE / "board-tools.json").read_text())
+        served = calibrate.scenario(calibrate.load_fixtures("lestrade-item")[0])["tools_list"]
+        self.assertEqual(served, snapshot["tools"])
+        self.assertEqual({t["name"] for t in served}, BOARD_TOOLS)
+
+
 class FakeBoard(unittest.TestCase):
     def answers(self, fixture, calls):
         board = fake_board.Board(json.loads(json.dumps(calibrate.scenario(fixture))))
@@ -1091,6 +1106,33 @@ class FakeBoard(unittest.TestCase):
         self.assertEqual((blocked[1]["ok"], blocked[1]["blocked_by_written"], blocked[1]["failed"]), (True, [1], []))
         self.assertEqual(duplicate[1]["closed_as_duplicate"], [3])
         self.assertEqual((comment[1]["commented"], comment[1]["on"]), (True, key))
+
+    def test_submit_review_answers_a_review_role_on_a_served_repo(self):
+        f = self.item_fixture()
+        (status, reply), = self.answers(f, [("submit_review", {"item": f"{f['repo']}#7", "role": "holmes", "decision": "approve", "body": "b"})])
+        self.assertEqual(status, "ok")
+        self.assertEqual((reply["reviewed"], reply["pull_request"], reply["state"]), (True, f"{f['repo']}#7", "APPROVED"))
+
+    def test_submit_review_refuses_a_role_not_of_kind_review(self):
+        f = self.item_fixture()
+        roles = ("lestrade", "watson", "moriarty")
+        answers = self.answers(f, [("submit_review", {"item": f"{f['repo']}#7", "role": role, "decision": "approve", "body": "b"}) for role in roles])
+        self.assertEqual(answers, [("error", f"{role} is not a review role, so it may not approve or request changes on a pull request") for role in roles])
+
+    def test_submit_review_refuses_a_repo_no_board_serves(self):
+        answer = self.answers(self.item_fixture(), [("submit_review", {"item": "o/elsewhere#7", "role": "holmes", "decision": "approve", "body": "b"})])
+        self.assertEqual(answer, [("error", "o/elsewhere is on no configured board")])
+
+    def test_submit_review_checks_the_repo_before_the_role(self):
+        answer = self.answers(self.item_fixture(), [("submit_review", {"item": "o/elsewhere#7", "role": "lestrade", "decision": "approve", "body": "b"})])
+        self.assertEqual(answer, [("error", "o/elsewhere is on no configured board")])
+
+    def test_claim_item_answers_with_span_ms_and_the_release_message(self):
+        f = self.item_fixture()
+        (status, reply), = self.answers(f, [("claim_item", {"item": f["item_id"], "role": "lestrade"})])
+        self.assertEqual(status, "ok")
+        self.assertEqual((reply["claimed"], reply["span_ms"], reply["claim"]), (True, 0, "lestrade:eval-replay"))
+        self.assertEqual(reply["message"], "Pass the claim lestrade:eval-replay to release_item to release it.")
 
     def test_sweep_items_are_found_in_their_replay_state(self):
         f = calibrate.load_fixtures("lestrade-sweep")[1]

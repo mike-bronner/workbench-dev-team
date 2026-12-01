@@ -333,7 +333,11 @@ and the run loads the installed plugin as it is, with no copy of it.
 The fake serves:
 
 - the real tool list, from `board-tools.json`: the `tools/list` answer of
-  workbench-board at `b4a7d45`, the commit the plugin pins.
+  workbench-board at the commit the plugin pins. The file records that
+  commit, and a test fails when the pin in `.claude-plugin/plugin.json`
+  moves without it. To refresh it, build that commit's source outside the
+  workbench-board checkout, take its `tools/list` answer, and write the new
+  commit beside it.
 - `get_item` from the fixture, by its `owner/repo#number` key. Any other key
   answers `found: false`, as the real server does.
 - `describe_board` from `board.json`, with the fixture's repository as the
@@ -342,6 +346,7 @@ The fake serves:
   Status column, and refuses a move that the role's transitions in
   `board.json` do not allow. `update_fields` applies the fields the item's
   field catalog holds, and returns an error for Status, a claim field or a
-  field the board does not have.
+  field the board does not have. `submit_review` refuses a role whose kind
+  in `board.json` is not review, and a repository the board does not serve.
 - a tool error for the setup and settings tools, and for any tool the real
   list does not hold.

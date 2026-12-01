@@ -393,6 +393,29 @@ Call `mcp__plugin_workbench-dev-team_workbench-board__check_setup` with
 `issue_type.result`. When either is `disabled`, tell the human to turn the PBI
 issue type back on in the organization's settings.
 
+`workflows` is an object too. A new GitHub project turns on built-in
+workflows, such as "Item closed" and "Pull request merged". Each one sets an
+item's Status by itself, outside the roles' transitions. In `check_setup`'s
+answer, read each board's `workflows`, whichever case above applies:
+
+- **`workflows.status_setting` lists names.** Warn the human, and name each
+  workflow. Tell them to open the project on GitHub, then its Workflows, and
+  turn off each one the team's flow does not want. A workflow they keep must
+  set a column that a state maps. When `workflows.warning` is present, show it
+  and the `workflows.unmapped_columns`. An item a workflow puts in one of those
+  columns has no state, so every move of it is refused.
+- **`workflows.status_setting` is null.** The workflows could not be read.
+  Show `workflows.error`, and tell the human to check the project's Workflows
+  by hand.
+- **`workflows.status_setting` is empty.** Say nothing about workflows. A
+  re-run with no such workflow lands here.
+- **A board has no `workflows`.** The board server is older than this check.
+  Tell the human the workflows were not checked.
+
+A workflow warning never stops Step 4. GitHub does not say which column a
+workflow sets, and `check_setup` lists a kept workflow on a mapped column too,
+so a stop would never clear.
+
 ### 4f. Confirm the board
 
 Call `describe_board` with `owner` again, and `check_setup` again when 4e ran
@@ -1303,7 +1326,9 @@ Fill each slot from the step that produced it:
   write `<owner>#<project>: ready`, then each role's login, such as
   `lestrade=<login> watson=<login> holmes=<login>`. For any other owner, write
   `⚠ <owner>:` and the step that stopped, its reason, and the human's next
-  step, such as "merge <pull request URL>, then re-run setup".
+  step, such as "merge <pull request URL>, then re-run setup". When 4e warned
+  about workflows, add a line for the owner: `⚠ workflows that set Status:`
+  and their names, or `⚠ workflows not checked`.
 - `{BOARD_OWNERS}`: the row's value after Step 5.
 - `{OWNERS_PROBLEM}`: Step 5's last line, when it exited non-zero.
 - `{MIGRATION}`: Step 6b's result. `old config moved, kept as <file>`, with one
