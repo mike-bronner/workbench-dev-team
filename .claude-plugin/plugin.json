@@ -1,12 +1,21 @@
 {
   "name": "workbench-dev-team",
-  "description": "The Index-driven development pipeline: Inspector Lestrade (triage), Dr. Watson (dev work), and Sherlock Holmes (code review). A Claude scheduled task called Dispatch, whose prompt and schedule setup installs, polls The Index and fires the right agent for each pending item.",
+  "description": "A board-driven development pipeline: Inspector Lestrade (triage), Dr. Watson (dev work), and Sherlock Holmes (code review). A Claude scheduled task called Dispatch, whose prompt and schedule setup installs, polls the workbench-board server and fires the right agent for each pending item.",
   "version": "0.65.0",
   "author": {
     "name": "Mike Bronner",
     "url": "https://github.com/mike-bronner"
   },
   "types": "./types/index.d.ts",
+  "mcpServers": {
+    "workbench-board": {
+      "command": "npx",
+      "args": ["-y", "${WORKBENCH_BOARD_PACKAGE:-workbench-board@1}"],
+      "env": {
+        "WORKBENCH_BOARD_OWNERS": "${user_config.boardOwners}"
+      }
+    }
+  },
   "dependencies": [
     {
       "name": "workbench-core",
@@ -14,6 +23,12 @@
     }
   ],
   "userConfig": {
+    "boardOwners": {
+      "type": "string",
+      "title": "Board owners",
+      "description": "The GitHub owners whose workbench-board settings the board server loads at start, separated by commas or spaces. The server passes them on as WORKBENCH_BOARD_OWNERS. Empty means the server loads an owner only when a tool names it.",
+      "default": ""
+    },
     "dispatchCadenceMinutes": {
       "type": "number",
       "title": "Dispatch cadence (minutes)",

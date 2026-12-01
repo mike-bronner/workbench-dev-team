@@ -115,7 +115,7 @@ done
 
 reviewer_held() {
   local banned="Write Edit NotebookEdit WebFetch" tool held=""
-  case "$1" in holmes-local|holmes-lens) banned="$banned mcp__the-index__" ;; esac
+  case "$1" in holmes-local|holmes-lens) banned="$banned mcp__the-index__ mcp__plugin_workbench-dev-team_workbench-board__" ;; esac
   for tool in $banned; do
     case "$tool" in
       mcp__*) printf '%s\n' "$2" | grep -q "^$tool" && held="$held $tool*" ;;
@@ -124,7 +124,7 @@ reviewer_held() {
   done
   printf '%s' "$held"
 }
-for probe in "holmes-index|Bash\nWrite|Write" "holmes-lens|Read\nWebFetch|WebFetch" "holmes-local|Read\nmcp__the-index__move|mcp__the-index__*" "holmes-index|Read\nmcp__the-index__move|"; do
+for probe in "holmes-index|Bash\nWrite|Write" "holmes-lens|Read\nWebFetch|WebFetch" "holmes-local|Read\nmcp__the-index__move|mcp__the-index__*" "holmes-index|Read\nmcp__the-index__move|" "holmes-lens|Read\nmcp__plugin_workbench-dev-team_workbench-board__move_item|mcp__plugin_workbench-dev-team_workbench-board__*" "holmes-local|Read\nmcp__plugin_workbench-dev-team_workbench-board__*|mcp__plugin_workbench-dev-team_workbench-board__*" "holmes-index|Read\nmcp__plugin_workbench-dev-team_workbench-board__move_item|"; do
   IFS='|' read -r agent tools want <<< "$probe"
   got="$(reviewer_held "$agent" "$(printf '%b' "$tools")")"
   if [ "${got# }" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ reviewer grant probe: $agent with $(printf '%b' "$tools" | tr '\n' ',') flags '${want:-nothing}'"

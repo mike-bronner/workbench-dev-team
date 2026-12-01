@@ -60,6 +60,18 @@ mod_checks_brief() {
     && grep -Fq 'a Holmes Local dispatch carries the six-slot brief, from any caller' "$ROOT/tests/spawn.test.ts"
 }
 
+names_dispatch_token() {
+  [[ $1 == *'`Item ID: <n>`'* || $1 == *'`Item ID: <owner/repo#n>`'* || $1 == *'`Repo sweep: <owner/repo>`'*
+    || $1 == *'`External issue: <owner/repo#n>`'* || $1 == *'`External review: <owner/repo#n>`'*
+    || $1 == *'`External criteria: <owner/repo#n>`'* ]]
+}
+for probe in 'Take `Item ID: <n>` only.|named' 'Take `Item ID: <owner/repo#n>` only.|named' 'Take `Item ID: <owner/repo>` only.|unnamed'; do
+  IFS='|' read -r text want <<< "$probe"
+  if names_dispatch_token "$text"; then got=named; else got=unnamed; fi
+  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ dispatch-token probe: '$text' is $want"
+  else FAIL=$((FAIL + 1)); echo "  ❌ dispatch-token probe: '$text' is $got, want $want"; fi
+done
+
 for file in "$DIR"/*.md; do
   agent="$(basename "$file" .md)"
 
@@ -82,9 +94,7 @@ for file in "$DIR"/*.md; do
   composed_from="$(sed -n 's|^# Composed by bin/compose-agents.sh from agents/\([a-z-]*\)\.md .*|\1|p' "$file" | head -1)"
   if [ -z "$section" ] && [ -n "$composed_from" ] && [ -f "$DIR/$composed_from.md" ] \
     && [[ $tokens_only == *"never a six-slot brief"* ]] \
-    && [[ $tokens_only == *'`Item ID: <n>`'* || $tokens_only == *'`Repo sweep: <owner/repo>`'*
-      || $tokens_only == *'`External issue: <owner/repo#n>`'* || $tokens_only == *'`External review: <owner/repo#n>`'*
-      || $tokens_only == *'`External criteria: <owner/repo#n>`'* ]]; then
+    && names_dispatch_token "$tokens_only"; then
     PASS=$((PASS + 1))
     echo "  ✅ $agent — a token-only mode of $composed_from, no brief contract"
     continue
@@ -117,7 +127,7 @@ for file in "$DIR"/*.md; do
   printf '%s\n' "$section" | grep -Fq 'is not work you start' \
     || missing+=("no refusal: the section never says an incomplete brief is not started")
   printf '%s\n' "$section" | grep -Fq 'Item ID:' \
-    || missing+=("no exemption for the 'Item ID: <n>' dispatch token")
+    || missing+=("no exemption for the 'Item ID: <n>' or 'Item ID: <owner/repo#n>' dispatch token")
   printf '%s\n' "$section" | grep -Fq 'Repo sweep:' \
     || missing+=("no exemption for the 'Repo sweep: <owner/repo>' dispatch token")
 
