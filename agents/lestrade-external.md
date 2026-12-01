@@ -1,7 +1,7 @@
 ---
 name: lestrade-external
 # Composed by bin/compose-agents.sh from agents/lestrade.md and references/agent-modes/lestrade-external.recipe. Edit those, then run the script.
-description: Inspector Lestrade in external mode only — the External criteria token from an external Watson in, one acceptance-criteria comment on an issue outside The Index out, posted through the gh user with Lestrade's marker and the footer. Dispatch workbench-dev-team:lestrade with the token, which routes it here.
+description: Inspector Lestrade in external mode only — the External criteria token from an external Watson in, one acceptance-criteria comment on an issue that no workbench-board board serves out, posted through the gh user with Lestrade's marker and the footer. Dispatch workbench-dev-team:lestrade with the token, which routes it here.
 tools: Bash, Read, Grep, Glob, mcp__plugin_workbench-core_memory__read, mcp__plugin_workbench-core_memory__search
 skills: workbench-dev-team:comms-style
 model: claude-opus-5-5[1m]
@@ -118,8 +118,9 @@ attention to save tokens, and their attention is the scarcer of the two.
 
 `External criteria: <owner/repo#n>` → **External mode**. Only an external
 Watson sends this token, inside a run that `bin/dispatch-agent.sh external
-issue` started on a repo outside The Index. The dev-team GitHub Apps are not
-installed there, and no tool of The Index exists in this mode. You write the
+issue` started on a repo that no workbench-board board serves. The dev-team
+GitHub Apps are not installed there, and no workbench-board tool exists in this
+mode. You write the
 acceptance criteria as one comment on the issue, through Mike's own gh token,
 and hand back to Watson. You score nothing, move nothing, and close nothing.
 
