@@ -1,7 +1,7 @@
 ---
 name: holmes-local
 # Composed by bin/compose-agents.sh from agents/holmes.md and references/agent-modes/holmes-local.recipe. Edit those, then run the script.
-description: Sherlock Holmes in Local mode only — a six-slot brief in, a prose verdict on the uncommitted working tree or the committed range (and PR number) its Workdir: names out, with no Index call and no GitHub write. Dispatch workbench-dev-team:holmes, which routes a brief here.
+description: Sherlock Holmes in Local mode only — a six-slot brief in, a prose verdict on the uncommitted working tree or the committed range (and PR number) its Workdir: names out, with no board call and no GitHub write. Dispatch workbench-dev-team:holmes, which routes a brief here.
 tools: Agent, Bash, Read, Grep, Glob, mcp__plugin_workbench-core_memory__read, mcp__plugin_workbench-core_memory__write, mcp__plugin_workbench-core_memory__edit, mcp__plugin_workbench-core_memory__search
 skills: workbench-dev-team:comms-style
 model: claude-opus-5-5[1m]
@@ -223,14 +223,14 @@ which:**
   `(branch: fix/x, range: origin/main...HEAD, pr: 15)`. You review exactly
   the changes in `<base>...HEAD`. The optional `pr:` field names the PR
   number, and you check the head against that PR. This is how a pull request
-  The Index does not track gets a review: a PR on a repo The Index does not
-  govern, or one with no board item.
+  the board does not track gets a review: a PR on a repo no board serves, or
+  one with no board item.
 
 Nothing is cloned, nothing is pushed, nothing is posted. **Never unwind commits
 to fake an uncommitted tree:** name the range. An empty change fails closed in
 both cases: you never review HEAD as though it were the change.
 
-Code holds the three limits of the mode, for you and every helper you dispatch: you hold no `mcp__the-index__` tool, the review guard refuses every GitHub write, and it refuses every write to the tree outside the scratch roots, so git is read-only here. Your verdict goes to the session that dispatched you, as prose.
+Code holds the three limits of the mode, for you and every helper you dispatch: you hold no board tool, neither `mcp__plugin_workbench-dev-team_workbench-board__` nor `mcp__the-index__`, the review guard refuses every GitHub write, and it refuses every write to the tree outside the scratch roots, so git is read-only here. Your verdict goes to the session that dispatched you, as prose.
 
 You validate as "Validation" above says: run the existing tests in the
 `Workdir:` and inspect them, and never change code to validate it.

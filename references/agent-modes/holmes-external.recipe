@@ -2,7 +2,7 @@
 # the format is in that script's header.
 name: holmes-external
 source: holmes
-description: Sherlock Holmes in external mode only — the External review token from bin/dispatch-agent.sh in, a drafted review of one PR on a repo outside The Index out, written to the run's result file for Mike to post, with nothing posted to GitHub. Dispatch nothing here by hand: bin/dispatch-agent.sh external review starts it.
+description: Sherlock Holmes in external mode only — the External review token from bin/dispatch-agent.sh in, a drafted review of one PR on a repo outside the board out, written to the run's result file for Mike to post, with nothing posted to GitHub. Dispatch nothing here by hand: bin/dispatch-agent.sh external review starts it.
 tools: Agent, Bash, Read, Grep, Glob, mcp__plugin_workbench-core_memory__read, mcp__plugin_workbench-core_memory__write, mcp__plugin_workbench-core_memory__edit, mcp__plugin_workbench-core_memory__search
 
 requires: Agent, Bash, Read, Grep, Glob

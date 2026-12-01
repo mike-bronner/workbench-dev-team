@@ -97,8 +97,8 @@ printf '%s' "$mode" | grep -Fq '**Local mode is the default.**' \
   || detect+=("mode detection no longer declares Local mode the default")
 printf '%s' "$mode" | grep -Fq 'Ambiguous prose resolves to Local mode' \
   || detect+=("ambiguous prose is no longer resolved to Local mode")
-printf '%s' "$mode" | grep -Fq 'Item ID: <n>' \
-  || detect+=("the 'Item ID: <n>' token that enters Board mode is not named")
+printf '%s' "$mode" | grep -Fq 'Item ID: <owner/repo#n>' \
+  || detect+=("the 'Item ID: <owner/repo#n>' token that enters Board mode is not named")
 printf '%s' "$mode" | grep -Eq 'Ambiguous prose resolves to (The )?Board mode|Default to Board mode' \
   && detect+=("the direction is inverted: ambiguous prose resolves to the board")
 report "detection — Local mode is the default, Board mode needs the token" ${detect[@]+"${detect[@]}"}
@@ -107,8 +107,12 @@ report "detection — Local mode is the default, Board mode needs the token" ${d
 localsec="$(section '^## Local mode' "$HOLMES")"
 limits=()
 [ -n "$localsec" ] || limits+=("no '## Local mode' section in holmes.md")
-printf '%s' "$localsec" | grep -Fq 'No `mcp__the-index__` call of any kind' \
-  || limits+=("the no-Index-call limit is gone: a guessed id writes to a live board item")
+printf '%s' "$localsec" | grep -Fq '**No board call of any kind**' \
+  || limits+=("the no-board-call limit is gone: a guessed key writes to a live board item")
+for prefix in 'mcp__the-index__' 'mcp__plugin_workbench-dev-team_workbench-board__'; do
+  printf '%s' "$localsec" | grep -Fq "\`$prefix\` tool" \
+    || limits+=("the no-board-call limit does not name the $prefix prefix")
+done
 printf '%s' "$localsec" | grep -Fq 'No GitHub write of any kind' \
   || limits+=("the no-GitHub-write limit is gone: nothing posts under the human's identity unasked")
 # The no-write limit is pinned as the CLASS it now states, never as one verb.
@@ -133,7 +137,7 @@ printf '%s' "$localsec" | grep -Fq 'references/holmes/local-review.md' \
 # alone was measured failing on this mode's first exercise.
 printf '%s' "$localsec" | grep -Fq 'hooks/mods/review-guard.ts' \
   || limits+=("the Local-mode section no longer names the hook that enforces the no-write limit")
-report "limits — no Index call, no GitHub write, no write to the tree" ${limits[@]+"${limits[@]}"}
+report "limits — no board call, no GitHub write, no write to the tree" ${limits[@]+"${limits[@]}"}
 
 # ── 3. The rubric is the brief, and Holmes never amends it ────────────────────
 # Same line he never crosses on acceptance criteria. Without it the agent that
@@ -304,17 +308,18 @@ report "vault — a local note with its own key, the digest untouched" ${vault[@
 
 # Local mode was added beside the pipeline, never on top of it. The board has no
 # other review path, so a regression here breaks every scheduled tick.
-index=()
+board=()
 grep -Fq '## The Board-mode workflow' "$HOLMES" \
-  || index+=("the Board-mode workflow heading is gone from holmes.md")
-for call in 'mcp__the-index__get_item(' 'mcp__the-index__submit_review(' 'mcp__the-index__move('; do
-  grep -Fq "$call" "$HOLMES" || index+=("the Index path no longer calls $call")
+  || board+=("the Board-mode workflow heading is gone from holmes.md")
+for tool in get_item submit_review move_item; do
+  call="mcp__plugin_workbench-dev-team_workbench-board__$tool("
+  grep -Fq "$call" "$HOLMES" || board+=("the board path no longer calls $call")
 done
 for step in '### 1. Fetch the item' '### 3. Compute the strike count' \
             '### 5. Submit your verdict' '### 5.5. Record review learnings'; do
-  grep -Fq "$step" "$HOLMES" || index+=("the Index workflow lost '$step'")
+  grep -Fq "$step" "$HOLMES" || board+=("the board workflow lost '$step'")
 done
-report "index — the board review path is unchanged and complete" ${index[@]+"${index[@]}"}
+report "board — the board review path is unchanged and complete" ${board[@]+"${board[@]}"}
 
 # Mike, 2026-10-05: local work has no count cap, and Index work stays limited.
 # Phase C's cap of 10 is the one count cap Local mode inherited, so both halves
@@ -342,8 +347,12 @@ if [ -f "$LOCAL_MODE" ] && [ -f "$BOARD_MODE" ]; then
   done
   grep -Fq 'describe('"'"'a reviewer reaches GitHub through gh read verbs only' "$ROOT/tests/guards.test.ts" \
     || modes+=("tests/guards.test.ts no longer proves the review guard refuses a reviewer's gh writes, which holmes-local.md leaves to code")
-  grep -Fq 'mcp__the-index__' <(sed -n '/^tools:/p' "$LOCAL_MODE") \
-    && modes+=("holmes-local.md grants an Index tool, which Local mode never calls")
+  for prefix in 'mcp__the-index__' 'mcp__plugin_workbench-dev-team_workbench-board__'; do
+    grep -Fq "$prefix" <(sed -n '/^tools:/p' "$LOCAL_MODE") \
+      && modes+=("holmes-local.md grants a $prefix tool, which Local mode never calls")
+    printf '%s' "$local_mode_sec" | grep -Fq "\`$prefix\`" \
+      || modes+=("holmes-local.md's limits do not name the $prefix prefix")
+  done
   for step in '### 0. The config line' '##### 4a.5. Search `feedback/`' '#### 4d. Check conformance' '#### 4e. Defects and observations'; do
     grep -Fq "$step" "$LOCAL_MODE" || modes+=("holmes-local.md lost '$step', which local-review.md carries over")
   done

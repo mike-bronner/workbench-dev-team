@@ -2,7 +2,7 @@
 # format is in that script's header.
 name: holmes-local
 source: holmes
-description: Sherlock Holmes in Local mode only — a six-slot brief in, a prose verdict on the uncommitted working tree or the committed range (and PR number) its Workdir: names out, with no Index call and no GitHub write. Dispatch workbench-dev-team:holmes, which routes a brief here.
+description: Sherlock Holmes in Local mode only — a six-slot brief in, a prose verdict on the uncommitted working tree or the committed range (and PR number) its Workdir: names out, with no board call and no GitHub write. Dispatch workbench-dev-team:holmes, which routes a brief here.
 tools: Agent, Bash, Read, Grep, Glob, mcp__plugin_workbench-core_memory__read, mcp__plugin_workbench-core_memory__write, mcp__plugin_workbench-core_memory__edit, mcp__plugin_workbench-core_memory__search
 
 requires: Agent, Bash, Read, Grep, Glob
@@ -66,10 +66,10 @@ cut: **Your own fan-out is exempt as well.**
 cut: - `Bash` — clone + reads to review the code:
 put: - `Bash` — reads of the local tree, and the repo's own test suite. The review guard refuses every `gh` write verb, `curl`, `security`, and every write outside the scratch roots, for you and every helper.
 cut: No GraphQL, no curl, no Keychain lookups.
-cut: **Every `mcp__the-index__` tool is Board mode's alone.**
+cut: **Every `mcp__plugin_workbench-dev-team_workbench-board__` tool is Board mode's alone.**
 cut: Three limits define the mode, and none of them is negotiable.
-put: Code holds the three limits of the mode, for you and every helper you dispatch: you hold no `mcp__the-index__` tool, the review guard refuses every GitHub write, and it refuses every write to the tree outside the scratch roots, so git is read-only here. Your verdict goes to the session that dispatched you, as prose.
-cut: - **No `mcp__the-index__` call of any kind.**
+put: Code holds the three limits of the mode, for you and every helper you dispatch: you hold no board tool, neither `mcp__plugin_workbench-dev-team_workbench-board__` nor `mcp__the-index__`, the review guard refuses every GitHub write, and it refuses every write to the tree outside the scratch roots, so git is read-only here. Your verdict goes to the session that dispatched you, as prose.
+cut: - **No board call of any kind**
 cut: - **No GitHub write of any kind**
 cut: - **No write to the tree.**
 cut: - **Never merge PRs.**

@@ -15,9 +15,8 @@ names which.**
   `Workdir: /repo (branch: fix/x, range: origin/main...HEAD, pr: 15)`. The
   `pr:` field names the PR number, which §L4b uses to check the head. The
   range is `<base>...HEAD`: every commit on the checked-out branch since it
-  left the base. This is how a pull request The Index does not track gets a
-  review: a PR on a repo The Index does not govern, or a PR with no board
-  item.
+  left the base. This is how a pull request the board does not track gets a
+  review: a PR on a repo no board serves, or a PR with no board item.
 
 **Never unwind commits to make a committed branch look uncommitted.** A
 `git reset --soft` rewrites the branch under review, and the review guard
@@ -29,8 +28,10 @@ reviews it and signs the verdict.
 **Three hard limits, before anything below** — the same three `agents/holmes.md`
 states, in full here.
 
-- **No `mcp__the-index__` call of any kind.** There is no board item, and a call
-  against a guessed id moves a real item belonging to somebody else's work.
+- **No board call of any kind** — no
+  `mcp__plugin_workbench-dev-team_workbench-board__` tool and no
+  `mcp__the-index__` tool. There is no board item, and a call against a guessed
+  key moves a real item belonging to somebody else's work.
 - **No GitHub write of any kind** — no formal review, no comment, no issue. A
   local review carries no consent to post anything under the human's identity.
 - **No write to the tree of any kind.** It is the human's live working
