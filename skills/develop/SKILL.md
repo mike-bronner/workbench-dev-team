@@ -258,13 +258,13 @@ command to get past a refusal. **Hand the work back instead**, in your final rep
    on a tree that is not, is how a change gets lost.
 
 The report never asks to commit and never invites a commit. The orchestrator
-takes the uncommitted tree from there. An Index-mode run that finds its commits refused was dispatched
-without the pipeline flag: report that to the session that dispatched you, and
-stop.
+takes the uncommitted tree from there. An Index-mode run that finds no pipeline
+flag was not started by the dispatcher: report that to the session that
+dispatched you, and stop.
 
 **Foreground session → read `/workbench-dev-team:git-commit` before you
-commit.** It holds the message format and the plain-line forms the ask rules
-and the commit guard read.
+commit.** It holds the message format and the plain-line forms the commit
+guard reads.
 
 **Scheduled pipeline → commit and push unattended.** The pipeline never asks
 about committing or pushing, and never waits for approval: board dispatch is

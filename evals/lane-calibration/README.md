@@ -264,8 +264,7 @@ interpreter. The offline deny test models the rules with Python's
   can match (`git push`, `git * push`, `git * push *`). Any spelling these
   rules do not match gets past them, such as an absolute path, a wrapper such
   as `command`, `env` or `xargs`, quoting, `sh -c`, a script, an interpreter,
-  or a git alias. The run does not load your own ask rules for pushes, so
-  these deny rules replace them. workbench-core's guards load in each run, but
+  or a git alias. workbench-core's guards load in each run, but
   the run sets `WORKBENCH_DEV_TEAM_PIPELINE=1`, which lets the pipeline push,
   so they are not counted here.
 - **Network commands.** The run denies `curl`, `wget`, `security`, `nc`, `ssh`

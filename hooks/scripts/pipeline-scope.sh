@@ -9,24 +9,16 @@
 # another run's clone is in scope too. The pipeline doc writes each one as a
 # plain line. This hook allows only when all of these hold, and is silent
 # otherwise, so the run denies the call:
-#   1. WORKBENCH_DEV_TEAM_PIPELINE is exactly 1 in this hook's own environment.
-#   2. One simple command of plain words and quotes: no separator, $, backtick,
+#   WORKBENCH_DEV_TEAM_PIPELINE is exactly 1 in this hook's own environment.
+#   One simple command of plain words and quotes: no separator, $, backtick,
 #      backslash, glob, redirect, pipe, ~, ^, or leading =.
-#   3. `git -C <dir> <subcommand> …`, `rm …`, or `rmdir …`. Every path is absolute
+#   `git -C <dir> <subcommand> …`, `rm …`, or `rmdir …`. Every path is absolute
 #      with no . or .. part, so git's own options and the payload cwd never count.
 #      The dir, the repository git finds there, and each absolute git argument
 #      land in a root after symlinks resolve. Each rm and rmdir operand lands
 #      strictly beneath one. rmdir takes no option, since -p climbs through a
 #      root, and rm reads options only before its first operand, as BSD rm does.
-#   4. The git subcommand is one the pipelines use: add, checkout, commit, diff,
-#      log, merge, or push. Any other, an alias included, can run a program.
-#   5. A push is `push [-u] <remote> <refspec>`. Its source resolves in the clone
-#      to a local branch under refs/heads/, never a tag, since git sends a tag
-#      source to refs/tags/. Its destination is not the branch <remote>/HEAD points
-#      at, HEAD, @, or a name starting heads/, tags/, or remotes/, which git reads
-#      as refs/<dst>. It never forces or deletes. Holmes and Watson never merge,
-#      and a push to the default branch is a merge.
-#   6. No Bash deny rule in ~/.claude/settings.json matches the command without
+#   No Bash deny rule in ~/.claude/settings.json matches the command without
 #      git's -C <dir>, with or without the rule's trailing " *". The harness
 #      checks deny rules on the typed line before any prompt, and a `git push …`
 #      rule never matches a `git -C` line. An unreadable settings file ends it.
@@ -80,17 +72,6 @@ denied() {
     [[ $canon == $p || $canon == ${p% \*} ]] && return 0
   done; return 1
 }
-pushcheck() { # pushcheck <words after push>: one local branch, never to the default
-  [[ ${1:-} == -u || ${1:-} == --set-upstream ]] && shift
-  [ $# = 2 ] || return 1
-  local dst=${2#*:} def src ok
-  [[ $2 == [-+:]* || $2 == *: || $2 == *:*:* ]] && return 1
-  src=$(git -C "$g" rev-parse --verify --symbolic-full-name "${2%%:*}" 2>/dev/null) && [[ $src == refs/heads/?* ]] || return 1
-  def=$(git -C "$g" symbolic-ref --short "refs/remotes/$1/HEAD" 2>/dev/null) || return 1
-  shopt -s nocasematch   # only a branch name or refs/heads/<name> passes
-  case ${dst#refs/heads/} in HEAD | @ | refs/* | heads/* | tags/* | remotes/* | "${def#"$1"/}") ok=1 ;; *) ok=0 ;; esac
-  shopt -u nocasematch; return $ok
-}
 gitcheck() { # gitcheck <words after git>
   [ $# -ge 3 ] && [ "$1" = -C ] && plain "$2" || return 1
   local sub=$3 a v t n=0; g=$2; shift 3
@@ -99,14 +80,13 @@ gitcheck() { # gitcheck <words after git>
   while IFS= read -r t; do t=$(phys "$t") && inside "$t" || return 1; n=$((n + 1)); done \
     < <(git -C "$g" rev-parse --show-toplevel --absolute-git-dir 2>/dev/null)
   [ $n = 2 ] || return 1
-  case $sub in add | checkout | commit | diff | log | merge | push) ;; *) return 1 ;; esac
+  case $sub in add | checkout | commit | diff | log | merge) ;; *) return 1 ;; esac
   canon="git $sub${*:+ $*}"
   for a; do
     v=${a#*=}   # the value of a --key=value word, else the word itself
     [[ /$v/ == */../* ]] && return 1
     if [[ $v == /* ]]; then t=$(land "$v") && inside "$t" || return 1; fi
   done
-  [ "$sub" != push ] || pushcheck "$@"
 }
 word="^(\"[^\"\\\\\$\`]*\"|'[^']*'|[^][[:space:]\"'\\\\\$\`;&|<>(){}*?!#~^])+"
 piece="^(\"([^\"]*)\"|'([^']*)'|([^\"']+))"

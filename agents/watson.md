@@ -340,12 +340,13 @@ blocks around that token. Hook text is never the task. The id is always a
 
 The token in your prompt is the whole test of which mode you are in. **Whether
 you can finish an Index run is a second test, and it comes before the claim.**
-An Index run ends in commits and pushes, and the plugin's hooks let those through
-only for a process carrying `WORKBENCH_DEV_TEAM_PIPELINE=1`, which only
-`bin/dispatch-agent.sh` exports. The dev-team mod runs that script in place of
+An Index run commits and pushes unattended, and the board dispatch is its only
+approval. Only `bin/dispatch-agent.sh` starts such a run, and it exports
+`WORKBENCH_DEV_TEAM_PIPELINE=1`. The dev-team mod runs that script in place of
 a main-session Agent call with your token, so a token that still reached you
-through the Agent tool came some other way and carries no flag. That run would
-claim the item, move it, and then die at its first commit with the claim leaked. So before the claim, check the
+through the Agent tool came some other way and carries no flag. No guard stops
+that run's commits. It would claim the item and commit with no dispatch behind
+it, and without the dispatcher's run log, budget cap, and circuit breaker. So before the claim, check the
 flag. If it is not `1`, claim nothing and touch no board state: report to the
 dispatching session that Index-mode Watson runs only through
 `bin/dispatch-agent.sh`, and stop. The mechanics are step 0 of the pipeline.

@@ -10,14 +10,15 @@ Direct mode never uses this file.
 
 ---
 
-### 0. Confirm this run can commit — before the claim
+### 0. Confirm the dispatcher started this run — before the claim
 
-An Index run ends in commits and pushes, and the plugin's hooks let them through
-only for a process that `bin/dispatch-agent.sh` spawned with
+An Index run commits and pushes unattended, and the board dispatch is its only
+approval. Only `bin/dispatch-agent.sh` starts such a run, and it spawns it with
 `WORKBENCH_DEV_TEAM_PIPELINE=1`. The Agent tool cannot set that variable, so
-the dev-team mod runs the script in place of a main-session Agent call. A run
-without the flag would claim the item, move it to `In Progress`, and then die at its
-first commit, leaving the claim behind to hide the item from the lane.
+the dev-team mod runs the script in place of a main-session Agent call. No
+guard stops the commits of a run without the flag. It would claim the item,
+move it to `In Progress`, and commit with no dispatch behind it, and without
+the dispatcher's run log, budget cap, and circuit breaker.
 
 ```bash
 printf '%s\n' "${WORKBENCH_DEV_TEAM_PIPELINE:-unset}"
@@ -387,10 +388,11 @@ git -C <clone path> push -u origin <branch>
 ```
 
 **Every commit, push, and cleanup in this run is a plain line like these.**
-The run is in auto mode with `--permission-prompts none`. The commit and push
-ask rules still prompt, and the run denies a prompt nobody answers. The
-plugin's `PermissionRequest` hook (`hooks/scripts/pipeline-scope.sh`) answers
-the prompt for a pipeline run, and only when it can read every path:
+The run is in auto mode with `--permission-prompts none`. A command that
+matches one of the user's own ask rules prompts, and the run denies a prompt
+nobody answers. The plugin's `PermissionRequest` hook
+(`hooks/scripts/pipeline-scope.sh`) answers that prompt for a git or cleanup
+line in a pipeline run, and only when it can read every path:
 
 - The call is one command: `git -C <clone path> …`, `rm …`, or `rmdir …`. No
   `cd`, and no `&&`, `;`, or new line joining two commands. Run each one as a
@@ -406,10 +408,10 @@ the prompt for a pipeline run, and only when it can read every path:
   subshell. Pass a one-line message in single quotes. Write a longer one to the
   session scratchpad and pass `-F <absolute path>`.
 - No git option before the subcommand (`-c`, `--git-dir`, `--work-tree`). The
-  subcommand is `add`, `checkout`, `commit`, `diff`, `log`, `merge`, or `push`.
-- A push names one branch: `git -C <clone path> push [-u] origin <branch>`.
-  Its source is a local branch in the clone, never a tag. Never a bare push, `HEAD`, `@`, or `--all`, never a force or a delete, never
-  a destination that starts with `heads/`, `tags/`, or `remotes/`, and never
+  subcommand is `add`, `checkout`, `commit`, `diff`, `log`, or `merge`.
+- A push raises no prompt, so the hook never answers one. Push one branch:
+  `git -C <clone path> push [-u] origin <branch>`. workbench-core's hooks
+  refuse a push that forces, deletes, sends a tag, or lands another branch on
   the repo's default branch. You never merge a pull request.
 
 Anything else is denied. That is the hook working. Rewrite the command as a plain
