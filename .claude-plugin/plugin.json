@@ -10,7 +10,7 @@
   "mcpServers": {
     "workbench-board": {
       "command": "npx",
-      "args": ["-y", "${WORKBENCH_BOARD_PACKAGE:-github:mike-bronner/workbench-board#b4a7d45b82b8a646fb5d37528583f9593cadabaf}"],
+      "args": ["-y", "${WORKBENCH_BOARD_PACKAGE:-github:mike-bronner/workbench-board#b4148cd418860d8892867e77c2c6df664f0788b2}"],
       "env": {
         "WORKBENCH_BOARD_OWNERS": "${user_config.boardOwners}"
       }
