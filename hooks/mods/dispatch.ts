@@ -8,14 +8,16 @@ import { PLUGIN, familyOf, itemIdOf } from './spawn'
 // Where /workbench-dev-team:setup installs the dispatcher, under $HOME.
 export const DISPATCHER = '.claude-workbench/bin/dispatch-agent.sh'
 
-export function indexDispatchOf(subagentType: unknown, prompt: unknown): string | undefined {
+export function boardDispatchOf(subagentType: unknown, prompt: unknown): string | undefined {
   if (typeof subagentType !== 'string' || typeof prompt !== 'string') return undefined
   if (familyOf(subagentType) !== 'watson') return undefined
   return itemIdOf(prompt)
 }
 
+export const indexDispatchOf = boardDispatchOf
+
 // The command the hook runs: bash and the installed script, no shell between.
-export const dispatcherArgv = (home: string, itemId: string): string[] => ['bash', `${home}/${DISPATCHER}`, 'watson', itemId]
+export const dispatcherArgv = (home: string, itemKey: string): string[] => ['bash', `${home}/${DISPATCHER}`, 'watson', itemKey]
 
 const firstLine = (text: string): string | undefined => text.split('\n').find(line => line.trim() !== '')?.trim()
 
@@ -34,7 +36,7 @@ export function dispatchDeny(why: string): string {
   return [
     `🛑 Blocked: a Watson Board-mode dispatch, because ${why}.`,
     '',
-    'Dispatch gate (workbench-dev-team). A Watson `Item ID: <n>` dispatch runs through ~/.claude-workbench/bin/dispatch-agent.sh, which the dev-team mod runs in place of the Agent call. ' +
+    'Dispatch gate (workbench-dev-team). A Watson `Item ID: <owner/repo#n>` dispatch runs through ~/.claude-workbench/bin/dispatch-agent.sh, which the dev-team mod runs in place of the Agent call. ' +
       'Nothing was spawned and no board item moved. Relay this to the human, and do not retry through the Agent tool.',
   ].join('\n')
 }

@@ -9,14 +9,14 @@ const T = (name: string) => `workbench-dev-team:${name}`
 describe('routing — a public type runs the mode its token picks', () => {
   const cases: [string, string, string][] = [
     ['watson', BRIEF, 'watson-direct'],
-    ['watson', 'Item ID: 42', 'watson-board'],
-    ['watson', '12', 'watson-board'],
-    ['watson', '3f2b1c4d-1a2b-4c3d-9e8f-001122334455', 'watson-board'],
-    ['watson', 'PVTI_lADOABC123', 'watson-board'],
+    ['watson', 'Item ID: o/r#42', 'watson-board'],
+    ['watson', 'Item ID: mike-bronner/workbench_dev.team#7', 'watson-board'],
     ['holmes', BRIEF, 'holmes-local'],
-    ['holmes', 'Item ID: 42', 'holmes-board'],
-    ['lestrade', 'Item ID: 42', 'lestrade-item'],
-    ['lestrade', '42', 'lestrade-item'],
+    ['holmes', 'Item ID: o/r#42', 'holmes-board'],
+    ['lestrade', 'Item ID: o/r#42', 'lestrade-item'],
+    ['lestrade', '42', 'lestrade'],
+    ['lestrade', 'Item ID: 42', 'lestrade'],
+    ['lestrade', 'Item ID: o/r#0', 'lestrade'],
     ['lestrade', 'Repo sweep: mike-bronner/phpcs-rules', 'lestrade-sweep'],
     // Lestrade has no prose mode: a brief stays on the public type.
     ['lestrade', BRIEF, 'lestrade'],
@@ -27,10 +27,10 @@ describe('routing — a public type runs the mode its token picks', () => {
     ['lestrade', 'External criteria: acme/shop#5a', 'lestrade'],
     // A mode type named directly still runs the mode its prompt calls for.
     ['watson-board', BRIEF, 'watson-direct'],
-    ['holmes-local', 'Item ID: 7', 'holmes-board'],
+    ['holmes-local', 'Item ID: o/r#7', 'holmes-board'],
     ['watson-external', BRIEF, 'watson-direct'],
     ['holmes-local', 'External review: acme/shop#5', 'holmes-external'],
-    ['lestrade-external', 'Item ID: 7', 'lestrade-item'],
+    ['lestrade-external', 'Item ID: o/r#7', 'lestrade-item'],
   ]
   for (const [from, prompt, to] of cases) {
     test(`${from} with ${JSON.stringify(prompt.slice(0, 24))} runs ${to}`, async ($, on) => {
@@ -48,8 +48,19 @@ describe('routing — a public type runs the mode its token picks', () => {
     ['watson', 'External issue: acme/shop', 'a Watson Direct-mode dispatch'],
     ['holmes', 'External issue: acme/shop#5', 'a Holmes Local-mode dispatch'],
     ['holmes', 'External review: acme/shop/x#5', 'a Holmes Local-mode dispatch'],
+    ['watson', 'Item ID: 42', 'a Watson Direct-mode dispatch'],
+    ['watson', '12', 'a Watson Direct-mode dispatch'],
+    ['watson', 'Item ID: 3f2b1c4d-1a2b-4c3d-9e8f-001122334455', 'a Watson Direct-mode dispatch'],
+    ['watson', '3f2b1c4d-1a2b-4c3d-9e8f-001122334455', 'a Watson Direct-mode dispatch'],
+    ['watson', 'Item ID: PVTI_lADOABC123', 'a Watson Direct-mode dispatch'],
+    ['watson', 'PVTI_lADOABC123', 'a Watson Direct-mode dispatch'],
+    ['watson', 'Item ID: o/r#0', 'a Watson Direct-mode dispatch'],
+    ['watson', 'Item ID: o/r/x#5', 'a Watson Direct-mode dispatch'],
+    ['holmes', 'Item ID: 42', 'a Holmes Local-mode dispatch'],
+    ['holmes', 'Item ID: 3f2b1c4d-1a2b-4c3d-9e8f-001122334455', 'a Holmes Local-mode dispatch'],
+    ['holmes', 'PVTI_lADOABC123', 'a Holmes Local-mode dispatch'],
   ] as const) {
-    test(`${from} with ${JSON.stringify(prompt)} is no external token, so the ${gate.slice(2)} brief gate judges it and nothing spawns`, async ($, on) => {
+    test(`${from} with ${JSON.stringify(prompt)} is no mode token, so the ${gate.slice(2)} brief gate judges it and nothing spawns`, async ($, on) => {
       const w = world(on)
       const result = (await $.agent.spawn(spawnInput(T(from), prompt, { parentAgentId: 'agent-parent' }))) as { deny?: string }
       expect(result.deny?.split('\n')[0]).toContain(`🛑 Blocked: ${gate} whose brief`)
@@ -60,10 +71,10 @@ describe('routing — a public type runs the mode its token picks', () => {
   // A token picks a mode only as the whole prompt. A complete brief that quotes
   // one is still a brief, from the main session too, so its real task runs.
   for (const [from, quote, to] of [
-    ['watson', 'Item ID: 9', 'watson-direct'],
-    ['holmes', 'Item ID: 9', 'holmes-local'],
+    ['watson', 'Item ID: o/r#9', 'watson-direct'],
+    ['holmes', 'Item ID: o/r#9', 'holmes-local'],
     ['watson', '42', 'watson-direct'],
-    ['lestrade', 'Item ID: 9', 'lestrade'],
+    ['lestrade', 'Item ID: o/r#9', 'lestrade'],
     ['lestrade', 'Repo sweep: mike-bronner/phpcs-rules', 'lestrade'],
     ['holmes', 'Repo sweep: mike-bronner/phpcs-rules', 'holmes-local'],
   ] as const) {
@@ -78,9 +89,9 @@ describe('routing — a public type runs the mode its token picks', () => {
   }
 
   for (const [prompt, to] of [
-    [`Item ID: 9\nand then review the parser\n${BRIEF}`, 'holmes-local'],
-    [`Item ID: 9 please\n${BRIEF}`, 'holmes-local'],
-    ['\n  Item ID: 9  \n', 'holmes-board'],
+    [`Item ID: o/r#9\nand then review the parser\n${BRIEF}`, 'holmes-local'],
+    [`Item ID: o/r#9 please\n${BRIEF}`, 'holmes-local'],
+    ['\n  Item ID: o/r#9  \n', 'holmes-board'],
   ] as const) {
     test(`holmes with ${JSON.stringify(prompt)} runs ${to}`, async ($, on) => {
       const w = world(on)
@@ -140,13 +151,14 @@ describe('model and effort — from the /config rows at spawn', () => {
   test('a token from the main session runs the mode it names, past the gate', async ($, on) => {
     const w = world(on)
     await $.agent.spawn(spawnInput(T('lestrade'), 'Repo sweep: mike-bronner/phpcs-rules'))
-    await $.agent.spawn(spawnInput(T('holmes'), 'Item ID: 5'))
-    expect(w.spawned.map(s => s.subagentType)).toEqual([T('lestrade-sweep'), T('holmes-board')])
+    await $.agent.spawn(spawnInput(T('holmes'), 'Item ID: o/r#5'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
+    expect(w.spawned.map(s => s.subagentType)).toEqual([T('lestrade-sweep'), T('holmes-board'), T('lestrade-item')])
   })
 
   test('a malformed model is ignored, so the agent file applies, and the effort still does', OPTIONS, async ($, on) => {
     const w = world(on)
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 3'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#3'))
     await step($ as never, 'agent-1', 'low')
     expect(w.spawned[0]?.model).toBeUndefined()
     expect(w.steps).toEqual([{ agentId: 'agent-1', effort: 'medium' }])
@@ -155,8 +167,8 @@ describe('model and effort — from the /config rows at spawn', () => {
   test('with no row set, the rows\' defaults apply: the pin every agent file carries', async ($, on) => {
     const w = world(on)
     await $.agent.spawn(spawnInput(T('watson'), BRIEF))
-    await $.agent.spawn(spawnInput(T('holmes'), 'Item ID: 4'))
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 5'))
+    await $.agent.spawn(spawnInput(T('holmes'), 'Item ID: o/r#4'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     await step($ as never, 'agent-1', 'low')
     expect(w.spawned.map(s => s.model)).toEqual(['claude-opus-5-5[1m]', 'claude-opus-5-5[1m]', 'claude-opus-5-5[1m]'])
     expect(w.steps).toEqual([{ agentId: 'agent-1', effort: 'medium' }])
@@ -285,7 +297,7 @@ describe('a Holmes Local dispatch carries the six-slot brief, from any caller (C
 
   test('a Board-mode token needs no brief', async ($, on) => {
     const w = world(on)
-    await $.agent.spawn(spawnInput(T('holmes'), 'Item ID: 9', { parentAgentId: 'agent-parent' }))
+    await $.agent.spawn(spawnInput(T('holmes'), 'Item ID: o/r#9', { parentAgentId: 'agent-parent' }))
     expect(w.spawned.map(s => s.subagentType)).toEqual([T('holmes-board')])
   })
 })
@@ -457,8 +469,8 @@ describe('the no-mutation gate, wired into agent.spawn', () => {
   }
 
   for (const [from, prompt, to] of [
-    ['watson', 'Item ID: 42', 'watson-board'],
-    ['holmes', 'Item ID: 42', 'holmes-board'],
+    ['watson', 'Item ID: o/r#42', 'watson-board'],
+    ['holmes', 'Item ID: o/r#42', 'holmes-board'],
     ['lestrade', 'Repo sweep: mike-bronner/phpcs-rules', 'lestrade-sweep'],
     ['lestrade', BRIEF.replace(`Constraints:\n${NO_LINE}`, 'Constraints: none'), 'lestrade'],
   ] as const) {
@@ -497,8 +509,8 @@ describe('a message to a Watson or Holmes — a resume, or a send, is judged on 
   for (const [family, mode, token] of [
     ['watson', 'watson-direct', BRIEF],
     ['holmes', 'holmes-local', BRIEF],
-    ['watson', 'watson-board', 'Item ID: 42'],
-    ['holmes', 'holmes-board', 'Item ID: 42'],
+    ['watson', 'watson-board', 'Item ID: o/r#42'],
+    ['holmes', 'holmes-board', 'Item ID: o/r#42'],
   ] as const) {
     test(`a resume of a ${mode} with a short correction and no Constraints: or Acceptance: block runs, unchanged, though a fresh spawn of that text is refused`, async ($, on) => {
       const w = world(on, { run: () => ({ exitCode: 0, stdout: 'dispatched\n', stderr: '' }) })
@@ -730,7 +742,7 @@ describe("the unit rule reads workbench-core's criteria count", () => {
   test('an Item ID token goes through, even on a check that reports 7 criteria', async ($, on) => {
     const check = counted({ criteria: 7 })
     const w = world(on, { briefCheck: check.briefCheck })
-    await $.agent.spawn(spawnInput(T('watson'), 'Item ID: 42'))
+    await $.agent.spawn(spawnInput(T('watson'), 'Item ID: o/r#42'))
     expect(w.spawned.map(s => s.subagentType)).toEqual([T('watson-board')])
     expect(check.read).toEqual([])
   })

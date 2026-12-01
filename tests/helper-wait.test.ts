@@ -261,7 +261,7 @@ describe('helper wait — failures let the turn end, and every dev-team mode is 
 
   for (const [type, prompt, extra] of [
     ['holmes', BRIEF, {}],
-    ['lestrade', 'Item ID: 42', {}],
+    ['lestrade', 'Item ID: o/r#42', {}],
     ['holmes-lens', 'lens prompt', { parentAgentId: 'agent-h' }],
   ] as const) {
     test(`${type} with prompt ${JSON.stringify(prompt.split('\n')[0])} is held by a live helper`, async ($, on) => {
@@ -502,7 +502,7 @@ describe('helper wait — a dev-team sub-agent cannot hand back while a task-id 
 
   for (const [type, prompt, extra] of [
     ['holmes', BRIEF, {}],
-    ['lestrade', 'Item ID: 42', {}],
+    ['lestrade', 'Item ID: o/r#42', {}],
     ['holmes-lens', 'lens prompt', { parentAgentId: 'agent-h' }],
   ] as const) {
     test(`${type} cannot hand back with a running command`, async ($, on) => {

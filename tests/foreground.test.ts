@@ -10,11 +10,11 @@ const bash = (command: string, extra: Record<string, unknown> = {}) => ({ tool: 
 
 const MODES = [
   ['watson-direct', T('watson'), BRIEF, {}],
-  ['watson-board', T('watson'), 'Item ID: 5', {}],
+  ['watson-board', T('watson'), 'Item ID: o/r#5', {}],
   ['holmes-local', T('holmes'), BRIEF, {}],
-  ['holmes-board', T('holmes'), 'Item ID: 5', {}],
+  ['holmes-board', T('holmes'), 'Item ID: o/r#5', {}],
   ['lestrade', T('lestrade'), BRIEF, {}],
-  ['lestrade-item', T('lestrade'), 'Item ID: 5', {}],
+  ['lestrade-item', T('lestrade'), 'Item ID: o/r#5', {}],
   ['lestrade-sweep', T('lestrade'), 'Repo sweep: owner/repo', {}],
   ['holmes-lens', T('holmes-lens'), 'lens prompt', { parentAgentId: 'agent-x' }],
 ] as const
@@ -95,7 +95,7 @@ describe('foreground — a sub-agent a dev-team agent spawns gets the same refus
 
   test("a Lestrade lens's background Bash call is refused, found through its parent", async ($, on) => {
     const w = world(on, { agents: LENS })
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 5'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     const answer = (await $.tool.call(bash('npm test', { run_in_background: true, agentId: 'agent-2' }) as never)) as { deny?: string }
     expect(answer.deny).toBe(backgroundDeny)
     expect(w.calls).toEqual([])
@@ -103,14 +103,14 @@ describe('foreground — a sub-agent a dev-team agent spawns gets the same refus
 
   test("a Lestrade lens's disown is refused, and its bare mktemp is refused with a folder of its own", async ($, on) => {
     world(on, { agents: LENS, roots: ['/scratch/session'] })
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 5'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     expect(((await $.tool.call(bash('disown', { agentId: 'agent-2' }) as never)) as { deny?: string }).deny).toBe(backgroundDeny)
     expect(((await $.tool.call(bash('mktemp -d', { agentId: 'agent-2' }) as never)) as { deny?: string }).deny).toBe(mktempDeny('/scratch/session/general-purpose.abc123'))
   })
 
   test("a lens's foreground Bash call reaches the engine unchanged", async ($, on) => {
     const w = world(on, { agents: LENS })
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 5'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     const call = bash('npm test', { agentId: 'agent-2' })
     await $.tool.call(call as never)
     expect(w.calls).toEqual([call])
@@ -118,7 +118,7 @@ describe('foreground — a sub-agent a dev-team agent spawns gets the same refus
 
   test('a grandchild is found through the whole chain', async ($, on) => {
     world(on, { agents: [...LENS, { id: 'agent-3', type: 'Explore', parentId: 'agent-2' }] })
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 5'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     const answer = (await $.tool.call(bash('npm test', { run_in_background: true, agentId: 'agent-3' }) as never)) as { deny?: string }
     expect(answer.deny).toBe(backgroundDeny)
   })
@@ -152,7 +152,7 @@ describe('foreground — the parent walk ends on a broken chain', () => {
 
   test('a parent missing from the list, with a kept dev-team type, is refused', async ($, on) => {
     const w = world(on, { agents: [{ id: 'agent-2', type: 'general-purpose', parentId: 'agent-1' }] })
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 5'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     const answer = (await $.tool.call(asked('agent-2') as never)) as { deny?: string }
     expect(answer.deny).toBe(backgroundDeny)
     expect(w.calls).toEqual([])
@@ -165,7 +165,7 @@ describe('foreground — the parent walk ends on a broken chain', () => {
         { id: 'agent-2', type: 'general-purpose', parentId: 'agent-1' },
       ],
     })
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 5'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     const answer = (await $.tool.call(asked('agent-2') as never)) as { deny?: string }
     expect(answer.deny).toBe(backgroundDeny)
     expect(w.calls).toEqual([])

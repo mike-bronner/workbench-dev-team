@@ -17,7 +17,7 @@ const subagentStart = (agentType: string, agentId = 'agent-1') =>
 
 const beneath = (on: Parameters<typeof world>[0]) => on('classic.SubagentStart', () => ({ additionalContext: ['BENEATH'] }) as never)
 
-const submit = { text: 'Item ID: 5', wait: false, origin: { kind: 'composer' } } as never
+const submit = { text: 'Item ID: o/r#5', wait: false, origin: { kind: 'composer' } } as never
 
 // A world with a Watson started from the main session, as agent-1.
 async function withWatson($: { agent: { spawn: (e: never) => Promise<unknown> } }, on: Parameters<typeof world>[0], options: GuardOptions = {}) {
@@ -468,7 +468,7 @@ describe('scratch — the session end deletes every folder still recorded', () =
     })
     await $.agent.spawn(spawnInput(T('watson'), BRIEF)) // agent-1
     await $.agent.spawn(spawnInput(T('holmes'), BRIEF)) // agent-2
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 9')) // agent-3
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#9')) // agent-3
     await $.tool.call(bash('mktemp -d', 'agent-1'))
     await $.tool.call(bash('mktemp -d', 'agent-2'))
     await $.tool.call(bash('mktemp -d', 'agent-3'))

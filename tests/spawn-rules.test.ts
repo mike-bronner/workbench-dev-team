@@ -168,7 +168,7 @@ describe('the workspace check — a bare Workdir on a default branch asks for a 
 
   for (const [label, type, prompt, extra, isOn] of [
     ['Holmes Local', T('holmes'), BRIEF, {}, true],
-    ['a Watson Board token', T('watson'), 'Item ID: 4', {}, true],
+    ['a Watson Board token', T('watson'), 'Item ID: o/r#4', {}, true],
     ["a sub-agent's Watson", T('watson'), BRIEF, { parentAgentId: 'agent-x' }, true],
     ['a Watson brief with orchestrator mode off', T('watson'), BRIEF, {}, false],
     ['a relative Workdir', T('watson'), BRIEF.replace('/tmp/repo', 'repo'), {}, true],
@@ -222,17 +222,17 @@ describe('config knobs — fanout and lensModel reach the agents that read them'
   test('Holmes Local and Holmes Board get the line at the end of the prompt', OPTIONS, async ($, on) => {
     const w = world(on)
     await $.agent.spawn(spawnInput(T('holmes'), BRIEF))
-    await $.agent.spawn(spawnInput(T('holmes'), 'Item ID: 5', { parentAgentId: 'agent-x' }))
+    await $.agent.spawn(spawnInput(T('holmes'), 'Item ID: o/r#5', { parentAgentId: 'agent-x' }))
     expect(w.spawned.map(s => s.prompt)).toEqual([
       `${BRIEF}\n\nDev-team config: fanout on; lensModel sonnet.`,
-      'Item ID: 5\n\nDev-team config: fanout on; lensModel sonnet.',
+      'Item ID: o/r#5\n\nDev-team config: fanout on; lensModel sonnet.',
     ])
   })
 
   test('Lestrade Item mode gets its own knobs, and a bad lensModel reads as unset', OPTIONS, async ($, on) => {
     const w = world(on)
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 6'))
-    expect(w.spawned.map(s => s.prompt)).toEqual(['Item ID: 6\n\nDev-team config: fanout off; lensModel unset.'])
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#6'))
+    expect(w.spawned.map(s => s.prompt)).toEqual(['Item ID: o/r#6\n\nDev-team config: fanout off; lensModel unset.'])
   })
 
   test('Lestrade external mode, which an external Watson spawns, runs with its token alone, since it dispatches no helper', OPTIONS, async ($, on) => {
@@ -253,8 +253,8 @@ describe('config knobs — fanout and lensModel reach the agents that read them'
   test('with no row set, the line carries the rows\' defaults, so the agent never reads a file', async ($, on) => {
     const w = world(on)
     await $.agent.spawn(spawnInput(T('holmes'), BRIEF))
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 7'))
-    expect(w.spawned.map(s => s.prompt)).toEqual([`${BRIEF}\n\nDev-team config: fanout on; lensModel sonnet.`, 'Item ID: 7\n\nDev-team config: fanout on; lensModel sonnet.'])
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#7'))
+    expect(w.spawned.map(s => s.prompt)).toEqual([`${BRIEF}\n\nDev-team config: fanout on; lensModel sonnet.`, 'Item ID: o/r#7\n\nDev-team config: fanout on; lensModel sonnet.'])
   })
 
   test('the old config file is never read', async ($, on) => {
@@ -275,8 +275,8 @@ describe('config knobs — fanout and lensModel reach the agents that read them'
         seen.push(e)
         return { text: '' } as never
       })
-      await $.prompt.submit({ text: 'Item ID: 5', wait: false, origin: { kind: 'composer' } } as never)
-      expect(seen).toMatchObject([{ text: 'Item ID: 5', context: [line] }])
+      await $.prompt.submit({ text: 'Item ID: o/r#5', wait: false, origin: { kind: 'composer' } } as never)
+      expect(seen).toMatchObject([{ text: 'Item ID: o/r#5', context: [line] }])
     })
   }
 
@@ -292,7 +292,7 @@ describe('config knobs — fanout and lensModel reach the agents that read them'
         seen.push(e)
         return { text: '' } as never
       })
-      await $.prompt.submit({ text: 'Item ID: 5', wait: false, origin: { kind: 'composer' } } as never)
+      await $.prompt.submit({ text: 'Item ID: o/r#5', wait: false, origin: { kind: 'composer' } } as never)
       expect(seen[0]?.context).toBeUndefined()
     })
   }
@@ -329,7 +329,7 @@ describe('spawn rules — the pure parts', () => {
   test('configLineOf turns the fan-out off only for false, and withConfigLine adds the line once', () => {
     expect(configLineOf(JSON.stringify({ agents: { holmes: { fanout: 'no' } } }), 'holmes')).toBe('Dev-team config: fanout on; lensModel unset.')
     expect(configLineOf('not json', 'holmes')).toBe('Dev-team config: fanout on; lensModel unset.')
-    const once = withConfigLine('Item ID: 1\n', 'Dev-team config: fanout on; lensModel unset.')
+    const once = withConfigLine('Item ID: o/r#1\n', 'Dev-team config: fanout on; lensModel unset.')
     expect(withConfigLine(once, 'Dev-team config: fanout off; lensModel unset.')).toBe(once)
   })
 })
