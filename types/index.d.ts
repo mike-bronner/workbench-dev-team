@@ -18,9 +18,8 @@ export type DevTeamAgent = 'lestrade' | 'holmes' | 'watson'
 //   escalated      the breaker escalated the item after this run, its last
 export type RunState = 'running' | 'done' | 'failed' | 'refused' | 'budget-killed' | 'escalated'
 
-// One run. `target` is "item <id>" or "sweep <owner>-<repo>", `startedAt` the
-// stamp in its log's name, and `refusals` the log's "Permission denied:"
-// lines, one per tool call a rule, hook or prompt refused.
+// One run. `startedAt` the stamp in its log's name, and `refusals` the log's
+// "Permission denied:" lines, one per tool call a rule, hook or prompt refused.
 export type RunRow = { agent: DevTeamAgent; target: string; startedAt: string; state: RunState; refusals: number; log: string }
 
 // What the runs pane draws: the rows, newest first, or why there are none.
@@ -28,12 +27,12 @@ export type RunsView = { rows: RunRow[]; error?: string }
 
 // ── The board pane (hooks/mods/board.ts) ────────────────────────────────────
 
-export type BoardItem = { id: number; number: number | null; isPr: boolean; repo: string | null; title: string | null; claimedAt: string | null }
+export type BoardItem = { key: string; isPr: boolean; title: string | null }
 
 // A lane: its items, at most `limit` of them, or the list tool's own error.
-export type BoardLane = { limit: number; items: BoardItem[] } | { error: string }
+export type BoardLane = { states: string[]; limit: number; items: BoardItem[] } | { error: string }
 
-export type Board = { unrefined: BoardLane; review: BoardLane; development: BoardLane }
+export type Board = { lestrade: BoardLane; holmes: BoardLane; watson: BoardLane }
 
 // What the board pane draws:
 //   attemptedAt  when the last fetch started (0: never); the cadence counts from it
@@ -91,8 +90,6 @@ declare module 'claude-code' {
       // What the runs pane draws: the newest dispatched runs, read from the
       // dispatch logs while the pane is open.
       runs: RunsView
-      // What the board pane draws: The Index's three lanes as last fetched,
-      // when the last fetch started, and the items the breaker escalated.
       board: BoardView
     }
   }

@@ -3,8 +3,9 @@
 
 // The view types live in the type contract, types/index.d.ts.
 import type { Board, BoardItem, BoardLane, BoardView } from '../../types'
+import { keyOfSlug } from './runs'
 
-export const LANES = ['unrefined', 'review', 'development'] as const
+export const LANES = ['lestrade', 'holmes', 'watson'] as const
 
 export const EMPTY_BOARD: BoardView = { attemptedAt: 0, escalated: [] }
 
@@ -13,9 +14,6 @@ export const DEFAULT_CADENCE_MINUTES = 20
 
 export const BOARD_TIMEOUT_MS = 400_000
 
-// The cadence in milliseconds, from the /config row. A value that is not a
-// number of at least one minute reads as the default, so a bad row never
-// makes the pane call The Index more often.
 export function cadenceMsOf(minutes: unknown): number {
   const value = typeof minutes === 'number' && Number.isFinite(minutes) && minutes >= 1 ? minutes : DEFAULT_CADENCE_MINUTES
   return value * 60_000
@@ -27,27 +25,22 @@ export const isDue = (view: BoardView, now: number, cadenceMs: number): boolean 
 
 export const boardArgv = (root: string): string[] => ['bash', `${root}/bin/dispatch-tick.sh`, '--board']
 
+export const boardEnv = (owners: unknown): Record<string, string> => ({ CLAUDE_PLUGIN_OPTION_BOARDOWNERS: typeof owners === 'string' ? owners : '' })
+
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 
 function itemOf(value: unknown): BoardItem | undefined {
-  if (!isObject(value) || typeof value.id !== 'number') return undefined
-  return {
-    id: value.id,
-    number: typeof value.number === 'number' ? value.number : null,
-    isPr: value.isPr === true,
-    repo: text(value.repo),
-    title: text(value.title),
-    claimedAt: text(value.claimedAt),
-  }
+  if (!isObject(value) || typeof value.key !== 'string') return undefined
+  return { key: value.key, isPr: value.isPr === true, title: text(value.title) }
 }
 
 function laneOf(value: unknown): BoardLane | undefined {
   if (!isObject(value)) return undefined
   if (typeof value.error === 'string') return { error: value.error.slice(0, 300) }
-  if (typeof value.limit !== 'number' || !Array.isArray(value.items)) return undefined
+  if (typeof value.limit !== 'number' || !Array.isArray(value.items) || !Array.isArray(value.states) || !value.states.every(state => typeof state === 'string')) return undefined
   const items = value.items.map(itemOf)
-  return items.every(item => item !== undefined) ? { limit: value.limit, items: items as BoardItem[] } : undefined
+  return items.every(item => item !== undefined) ? { states: value.states as string[], limit: value.limit, items: items as BoardItem[] } : undefined
 }
 
 // The board the client printed, or undefined when its output is anything else.
@@ -61,8 +54,8 @@ export function boardOf(stdout: string): Board | undefined {
   }
   if (!isObject(parsed) || !isObject(parsed.lanes)) return undefined
   const lanes = parsed.lanes
-  const [unrefined, review, development] = LANES.map(lane => laneOf(lanes[lane]))
-  return unrefined && review && development ? { unrefined, review, development } : undefined
+  const [lestrade, holmes, watson] = LANES.map(lane => laneOf(lanes[lane]))
+  return lestrade && holmes && watson ? { lestrade, holmes, watson } : undefined
 }
 
 // What one run of the client means: the board, or why there is none. The
@@ -84,9 +77,8 @@ export function afterFetch(view: BoardView, startedAt: number, outcome: { board:
   return { attemptedAt: startedAt, ...(board ? { board, boardAt } : {}), error: outcome.error, escalated: view.escalated }
 }
 
-// "watson item 42" for each escalated pair "watson-42".
 export const escalatedOf = (markers: readonly string[]): string[] =>
   markers.map(pair => {
-    const dash = pair.lastIndexOf('-')
-    return `${pair.slice(0, dash)} item ${pair.slice(dash + 1)}`
+    const dash = pair.indexOf('-')
+    return `${pair.slice(0, dash)} item ${keyOfSlug(pair.slice(dash + 1))}`
   })

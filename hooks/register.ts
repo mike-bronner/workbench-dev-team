@@ -13,20 +13,20 @@ import type { EngineInterface, Register, Timer, TurnUsage } from 'claude-code'
 
 import type { RunsView } from '../types'
 
-import { BOARD_TIMEOUT_MS, EMPTY_BOARD, afterFetch, boardArgv, boardOutcome, cadenceMsOf, escalatedOf, isDue } from './mods/board'
+import { BOARD_TIMEOUT_MS, EMPTY_BOARD, afterFetch, boardArgv, boardEnv, boardOutcome, cadenceMsOf, escalatedOf, isDue } from './mods/board'
 
 import { budgetNotice, contextOf, isOverBudget } from './mods/budget'
 import { externalFault, isExternalType } from './mods/external-guard'
 import {
   DIGEST_MODE,
   DISPATCH_CONTEXT,
+  boardDispatchOf,
   digestArgv,
   digestNoticeOf,
   dispatchDeny,
   dispatcherArgv,
   dispatchOutcome,
   dispatchResult,
-  indexDispatchOf,
   isForcedBackground,
 } from './mods/dispatch'
 import type { ModHook } from './mods/fallback'
@@ -371,12 +371,10 @@ async function measure($: EngineInterface, agentId: string | undefined, usage: T
   $.ui.log(notice, { to: 'transcript' })
 }
 
-// ── The Index dispatcher ─────────────────────────────────────────────────────
-
-async function runDispatcher($: EngineInterface, itemId: string, prompt: string) {
+async function runDispatcher($: EngineInterface, itemKey: string, prompt: string) {
   const home = await $.env.get('HOME').catch(() => undefined)
   if (!home) return { deny: dispatchDeny('HOME is not set, so the dispatcher cannot be found') }
-  const run = await $.process.run(dispatcherArgv(home, itemId), { timeoutMs: 120_000 }).catch(() => undefined)
+  const run = await $.process.run(dispatcherArgv(home, itemKey), { timeoutMs: 120_000 }).catch(() => undefined)
   if (run === undefined) return { deny: dispatchDeny('the dispatcher could not run') }
   const outcome = dispatchOutcome(run)
   if ('deny' in outcome) return outcome
@@ -605,7 +603,7 @@ async function closeCheckouts($: EngineInterface, run: Run): Promise<void> {
 
 const RUNS_COMMAND = 'dev-team-runs'
 const BOARD_COMMAND = 'dev-team-board'
-const PANE_TITLE = { [RUNS_PANE]: 'Dev-team runs', [BOARD_PANE]: 'The Index board' } as const
+const PANE_TITLE = { [RUNS_PANE]: 'Dev-team runs', [BOARD_PANE]: 'Dev-team board' } as const
 
 const runsAtom = atom({ plugin: 'workbench-dev-team', key: 'runs' } as const, { rows: [] } as RunsView)
 const boardAtom = atom({ plugin: 'workbench-dev-team', key: 'board' } as const, EMPTY_BOARD)
@@ -613,7 +611,7 @@ const boardAtom = atom({ plugin: 'workbench-dev-team', key: 'board' } as const, 
 // What the panes keep between refreshes in one load of the module: each read
 // log's end by name, with the size and mtime it was read at, whether a refresh
 // of each pane is under way, and the refresh timer.
-type PaneMemory = { ends: Map<string, { stamp: string; end: LogEnd }>; isRunsBusy: boolean; isBoardBusy: boolean; timer?: Timer }
+type PaneMemory = { ends: Map<string, { stamp: string; end: LogEnd }>; isRunsBusy: boolean; isBoardBusy: boolean; boardEnv: Record<string, string>; timer?: Timer }
 
 async function logDirOf($: EngineInterface): Promise<string | undefined> {
   const home = await $.env.get('HOME').catch(() => undefined)
@@ -666,10 +664,6 @@ async function refreshRuns($: EngineInterface, memory: PaneMemory): Promise<void
   }
 }
 
-// The escalated items, read from the log folder on every refresh, and the
-// board from The Index when the cadence allows. The attempt is recorded before
-// the client runs, so no later refresh, and no reload, starts a second one
-// inside the cadence.
 async function refreshBoard($: EngineInterface, memory: PaneMemory, cadenceMs: number): Promise<void> {
   const dir = await logDirOf($)
   const entries = dir === undefined ? [] : await $.fs.list(dir).catch(() => [])
@@ -681,7 +675,7 @@ async function refreshBoard($: EngineInterface, memory: PaneMemory, cadenceMs: n
   memory.isBoardBusy = true
   try {
     await update($, boardAtom, view => ({ ...view, attemptedAt: now }))
-    const run = await $.process.run(boardArgv($.plugin.root), { timeoutMs: BOARD_TIMEOUT_MS }).catch(() => undefined)
+    const run = await $.process.run(boardArgv($.plugin.root), { env: memory.boardEnv, timeoutMs: BOARD_TIMEOUT_MS }).catch(() => undefined)
     const outcome = boardOutcome(run)
     await update($, boardAtom, view => afterFetch(view, now, outcome))
   } finally {
@@ -717,7 +711,7 @@ export const register: Register = (on, options) => {
 
   // The panes. Neither one writes: see refreshRuns and refreshBoard.
   const cadenceMs = cadenceMsOf(options.dispatchCadenceMinutes)
-  const memory: PaneMemory = { ends: new Map(), isRunsBusy: false, isBoardBusy: false }
+  const memory: PaneMemory = { ends: new Map(), isRunsBusy: false, isBoardBusy: false, boardEnv: boardEnv(options.boardOwners) }
 
   const activity = new Map<string, Activity>()
   const watches = new Map<string, Watch>()
@@ -739,7 +733,7 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     void sweepFallbackFiles($).catch(() => undefined)
     await $.command.register({ name: RUNS_COMMAND, description: 'Show live and recent dev-team runs from the dispatch logs', immediate: true }).catch(() => undefined)
-    await $.command.register({ name: BOARD_COMMAND, description: "Show The Index board's lanes, fetched once per dispatch cadence at most", immediate: true }).catch(() => undefined)
+    await $.command.register({ name: BOARD_COMMAND, description: "Show the dev-team board's lanes, fetched once per dispatch cadence at most", immediate: true }).catch(() => undefined)
     const open = await $.ui.panes().catch(() => [])
     if (open.some(pane => pane.id === RUNS_PANE || pane.id === BOARD_PANE)) startRefresh($, memory, cadenceMs)
     return next(e)
@@ -957,8 +951,8 @@ export const register: Register = (on, options) => {
         // asks the lane, and a lookup that fails there reads as the main session.
         const isMain = e.agentId === undefined && (await $.workbench.callerLane({}).catch(() => 'main' as const)) === 'main'
         if (isMain) {
-          const itemId = indexDispatchOf(e.subagent_type, e.prompt)
-          if (itemId !== undefined) return runDispatcher($, itemId, e.prompt)
+          const itemKey = boardDispatchOf(e.subagent_type, e.prompt)
+          if (itemKey !== undefined) return runDispatcher($, itemKey, e.prompt)
           if (isForcedBackground(e.subagent_type, e.run_in_background)) backgrounded.add(e.tool_use_id)
         }
       }

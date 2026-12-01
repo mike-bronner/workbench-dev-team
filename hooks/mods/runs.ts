@@ -1,12 +1,8 @@
 // The runs pane's logic, as pure functions. hooks/register.ts holds the hooks
 // and reads the disk; hooks/mods/panes.tsx draws the rows.
 //
-// bin/dispatch-agent.sh writes one log per run in ~/.claude-workbench/dev-team-logs:
-//   <agent>-<item id>-<YYYYMMDD-HHMMSS>.log     an item run
-//   lestrade-sweep-<owner>-<repo>-<stamp>.log  a blocker sweep ("/" written as "-")
-// beside <agent>-<id>.lock (the run's pid) and <agent>-<id>.escalated (the
-// breaker escalated the item after its last run). The pane reads the newest
-// RUN_LIMIT logs only, and each one again only when its size or mtime changed.
+// The pane reads the newest RUN_LIMIT logs only, and each one again only when
+// its size or mtime changed.
 // It reads them with one awk (bin/scan-run-logs.awk) over the changed files,
 // and finds the live runs with one ps. It writes nothing.
 
@@ -30,9 +26,15 @@ export type RunLog = { name: string; agent: Agent; target: string; pair: string;
 // permission refusals, and how many refusals it holds.
 export type LogEnd = { tail: string[]; refusals: number }
 
-const ITEM_LOG = /^(lestrade|holmes|watson)-([0-9]+)-([0-9]{8})-([0-9]{6})\.log$/
+const SLUG = '[a-z0-9_.-]+\\+[a-z0-9_.-]+\\+[1-9][0-9]*'
+const ITEM_LOG = new RegExp(`^(lestrade|holmes|watson)-(${SLUG})-([0-9]{8})-([0-9]{6})\\.log$`)
 const SWEEP_LOG = /^lestrade-sweep-(.+)-([0-9]{8})-([0-9]{6})\.log$/
-const MARKER = /^(lestrade|holmes|watson)-([0-9]+)\.escalated$/
+const MARKER = new RegExp(`^(lestrade|holmes|watson)-(${SLUG})\\.escalated$`)
+const ITEM_KEY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9][0-9]*$/
+
+export const slugOf = (key: string): string => key.toLowerCase().replaceAll('/', '+').replaceAll('#', '+')
+
+export const keyOfSlug = (slug: string): string => slug.replace('+', '/').replace('+', '#')
 
 const stampOf = (day: string, time: string): string =>
   `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)} ${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4)}`
@@ -42,8 +44,8 @@ const stampOf = (day: string, time: string): string =>
 export function runLogOf(name: string): RunLog | undefined {
   const item = ITEM_LOG.exec(name)
   if (item) {
-    const [, agent, id, day, time] = item as unknown as [string, Agent, string, string, string]
-    return { name, agent, target: `item ${id}`, pair: `${agent}-${id}`, startedAt: stampOf(day, time) }
+    const [, agent, slug, day, time] = item as unknown as [string, Agent, string, string, string]
+    return { name, agent, target: `item ${keyOfSlug(slug)}`, pair: `${agent}-${slug}`, startedAt: stampOf(day, time) }
   }
   const sweep = SWEEP_LOG.exec(name)
   if (sweep) {
@@ -66,7 +68,6 @@ export function newestRuns(entries: readonly Entry[], limit = RUN_LIMIT): Newest
   return runs.sort((a, b) => b.mtimeMs - a.mtimeMs || (a.name < b.name ? 1 : -1)).slice(0, limit)
 }
 
-// The pairs whose item the breaker escalated: one <agent>-<id>.escalated each.
 export function markersOf(entries: readonly Entry[]): string[] {
   return entries.flatMap(entry => {
     const marker = MARKER.exec(entry.name)
@@ -84,7 +85,7 @@ export function livePairsOf(ps: string): Set<string> {
     const run = /dispatch-agent\.sh\s+(lestrade|holmes|watson)\s+(\S+)\s*$/.exec(line)
     if (!run) continue
     const [, agent, target] = run as unknown as [string, Agent, string]
-    if (/^[0-9]+$/.test(target)) live.add(`${agent}-${target}`)
+    if (ITEM_KEY.test(target)) live.add(`${agent}-${slugOf(target)}`)
     else if (agent === 'lestrade' && target.includes('/')) live.add(`lestrade-sweep-${target.replaceAll('/', '-')}`)
   }
   return live

@@ -4,343 +4,227 @@ set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 SCRIPT="$HERE/dispatch-tick.sh"
-FAKE="$HERE/../tests/fake-index.py"
+FAKE="$HERE/../tests/fake-board.mjs"
+MANIFEST="$HERE/../.claude-plugin/plugin.json"
 WORK=$(mktemp -d)
-SERVER=
-cleanup() {
-  if [ -n "$SERVER" ]; then kill "$SERVER" 2>/dev/null; wait "$SERVER" 2>/dev/null; fi
-  rm -rf "$WORK"
-}
-trap cleanup EXIT
+trap 'rm -rf "$WORK"' EXIT
 
-for need in python3 curl jq; do
+for need in node jq; do
   command -v "$need" >/dev/null 2>&1 || { echo "FAIL: $need is required"; exit 1; }
 done
 
 mkdir -p "$WORK/home" "$WORK/stub"
 export HOME="$WORK/home"
-LOG="$WORK/index.log"
-CACHE="$WORK/home/token.json"
-SECRET='s3cret-"quoted"\back'
-CLIENT='client-42'
+LOG="$WORK/board.log"
 
-# ── Stubs ────────────────────────────────────────────────────────────────────
-
-cat > "$WORK/stub/security" <<'EOF'
+cat > "$WORK/stub/npx" <<EOF
 #!/usr/bin/env bash
-# Answers find-generic-password for the-index-mcp from FAKE_* variables, and
-# records each call in SECURITY_CALLS when that is set.
-[ -n "${SECURITY_CALLS:-}" ] && printf '%s\n' "$*" >> "$SECURITY_CALLS"
-account=
-while [ $# -gt 0 ]; do case "$1" in -a) account="$2"; shift ;; esac; shift; done
-case "$account" in
-  client-id)     [ -n "${FAKE_CLIENT_ID:-}" ] && { printf '%s\n' "$FAKE_CLIENT_ID"; exit 0; } ;;
-  client-secret) [ -n "${FAKE_CLIENT_SECRET:-}" ] && { printf '%s\n' "$FAKE_CLIENT_SECRET"; exit 0; } ;;
-esac
+printf '%s\n' "\$*" >> "$WORK/npx.argv"
+printf '%s\n' "\${WORKBENCH_BOARD_OWNERS-unset}" >> "$WORK/npx.owners"
+exec node "$FAKE"
+EOF
+cat > "$WORK/stub/security" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$WORK/security.calls"
 exit 44
 EOF
-
-cat > "$WORK/stub/claude" <<EOF
-#!/usr/bin/env bash
-echo "claude \$*" >> "$WORK/claude.calls"
-EOF
-
-REAL_CURL=$(command -v curl)
-cat > "$WORK/stub/curl" <<EOF
-#!/usr/bin/env bash
-printf '%s\n' "\$*" >> "$WORK/curl.argv"
-exec "$REAL_CURL" "\$@"
-EOF
-
 chmod +x "$WORK/stub/"*
-
-# ── The fake Index ───────────────────────────────────────────────────────────
-
-echo '{}' > "$WORK/scenario.json"
-python3 "$FAKE" "$WORK/scenario.json" "$LOG" "$WORK/port" &
-SERVER=$!
-for _ in $(seq 1 100); do [ -s "$WORK/port" ] && break; sleep 0.05; done
-[ -s "$WORK/port" ] || { echo "FAIL: the fake Index did not start"; exit 1; }
-URL="http://127.0.0.1:$(cat "$WORK/port")"
 
 pass=0; fail=0
 ok()  { echo "  ok   — $1"; pass=$((pass+1)); }
 bad() { echo "  FAIL — $1"; fail=$((fail+1)); }
 expect_eq()    { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected [$2] got [$3]"; fi; }
 expect_has()   { case "$3" in *"$2"*) ok "$1" ;; *) bad "$1: expected to contain [$2] in [$3]" ;; esac; }
-expect_lacks() { case "$3" in *"$2"*) bad "$1: expected NOT to contain [$2] in [$3]" ;; *) ok "$1" ;; esac; }
-
-# A valid cached token, so a case that is not about the token mints nothing.
-seed_cache() { printf '{"access_token":"tok-1","expires_at":%s}' "$(( $(date +%s) + ${1:-86400} ))" > "$CACHE"; }
 
 reset() {
-  : > "$LOG"; : > "$WORK/curl.argv"; rm -f "$WORK/claude.calls"
-  printf '%s' "$1" > "$WORK/scenario.json"
+  : > "$LOG"; rm -f "$WORK/npx.argv" "$WORK/npx.owners" "$WORK/security.calls" "$WORK/server.pid"
+  printf '%s' "${1:-{\}}" > "$WORK/scenario.json"
 }
 
-trail() { jq -r 'if .body then "\(.body.params.name) \(.body.params.arguments | tojson)" else "mint" end' "$LOG"; }
-mints() { jq -r 'select(.path == "/oauth/token") | "mint"' "$LOG" | wc -l | tr -d ' '; }
-items() { jq -nc --argjson items "$1" '{result: {count: ($items | length), items: $items}}'; }
-item()  { jq -nc --argjson id "$1" --argjson n "$2" --arg repo "$3" --arg flight "${4:-}" \
-            '{id: $id, issue_number: $n, repo: $repo, in_flight_at: (if $flight == "" then null else $flight end)}'; }
-
-VALID='"valid_tokens": ["tok-1"]'
-
-# ── Board mode ───────────────────────────────────────────────────────────────
-# board [url] [arguments…]: one run of the real script in board mode. Sets BOUT
-# (stdout), BERR (stderr) and RC.
 board() {
-  local url="${1:-$URL}"
-  [ $# -gt 0 ] && shift
   [ $# -gt 0 ] || set -- --board
-  BOUT=$(DISPATCH_INDEX_URL="$url/mcp" DISPATCH_TOKEN_URL="$url/oauth/token" \
-    DISPATCH_TOKEN_CACHE="$CACHE" \
-    FAKE_CLIENT_ID="$CLIENT" FAKE_CLIENT_SECRET="${FAKE_CLIENT_SECRET-$SECRET}" SECURITY_CALLS="$WORK/security.calls" \
+  BOUT=$(FAKE_BOARD_SCENARIO="$WORK/scenario.json" FAKE_BOARD_LOG="$LOG" FAKE_BOARD_PID="$WORK/server.pid" \
     PATH="$WORK/stub:$PATH" bash "$SCRIPT" "$@" 2>"$WORK/board.err")
   RC=$?
   BERR=$(cat "$WORK/board.err")
-  cat "$WORK/board.err" >> "$WORK/board-all.err"
-  # The pane shows the last line on stderr as the reason.
   BREASON=$(printf '%s\n' "$BERR" | awk 'NF { last = $0 } END { print last }')
 }
-keychain_reads() { [ -e "$WORK/security.calls" ] && wc -l < "$WORK/security.calls" | tr -d ' ' || echo 0; }
 
-echo "— with no argument it refuses, and routes, dispatches and writes nothing"
-seed_cache
-reset "{$VALID, \"tools\": {\"list_review_items\": $(items "[$(item 95 905 o/r)]")}}"
+trail() { jq -r 'if .method == "tools/call" then "\(.params.name) \(.params.arguments | tojson)" else .method end' "$LOG"; }
+lanes() { printf '%s' "$BOUT" | jq -r '[.lanes | to_entries[] | if .value.error then "\(.key):error" else "\(.key):\(.value.items | length)" end] | join(" ")'; }
+items() { jq -nc --argjson items "$1" '{result: {boards: [], items: $items}}'; }
+item()  { jq -nc --arg key "$1" --arg kind "${2:-issue}" '{key: $key, repo: "o/a", number: 1, kind: $kind, title: "Title \($key)", url: "u", status: "S", logical_state: "triage", labels: []}'; }
+
+PINNED=$(jq -r '.mcpServers["workbench-board"].args[1]' "$MANIFEST" | sed -e 's/^\${WORKBENCH_BOARD_PACKAGE:-//' -e 's/}$//')
+LIST_CALLS='list_items {"role":"lestrade","lane":"lestrade","order":"oldest","limit":25}
+list_items {"role":"holmes","lane":"holmes","order":"oldest","limit":25}
+list_items {"role":"watson","lane":"watson","order":"oldest","limit":25}'
+
+echo "— any argument but --board is refused before anything starts"
+for args in "" "--boards" "--board extra" "board"; do
+  reset
+  # shellcheck disable=SC2086
+  if [ -z "$args" ]; then OUT=$(PATH="$WORK/stub:$PATH" bash "$SCRIPT" 2>&1); RC=$?; else board $args; OUT=$BERR; fi
+  expect_eq "'$args' exits 2" 2 "$RC"
+  expect_eq "'$args' prints the usage alone" "usage: dispatch-tick.sh --board" "$OUT"
+  expect_eq "'$args' starts no server" no "$([ -e "$WORK/npx.argv" ] && echo yes || echo no)"
+done
+
+echo "— the board: the manifest's server, initialize, describe_board, then the three lane lists"
+SCENARIO=$(jq -nc --argjson l "$(items "[$(item o/a#1), $(item o/b#2)]")" \
+  --argjson h "$(items "[$(item o/a#7 pull_request)]")" \
+  --argjson w "$(items "[$(item o/a#3), $(item o/a#4), $(item o/b#5)]")" \
+  '{tools: {"list_items#lestrade": $l, "list_items#holmes": $h, "list_items#watson": $w}}')
+reset "$SCENARIO"
 sleep 1
-touch "$WORK/before-none"
-OUT=$(DISPATCH_INDEX_URL="$URL/mcp" DISPATCH_TOKEN_URL="$URL/oauth/token" DISPATCH_TOKEN_CACHE="$CACHE" \
-  FAKE_CLIENT_ID="$CLIENT" FAKE_CLIENT_SECRET="$SECRET" PATH="$WORK/stub:$PATH" bash "$SCRIPT" 2>&1)
-RC=$?
-expect_eq "exit 2" 2 "$RC"
-expect_eq "prints the usage alone" "usage: dispatch-tick.sh --board" "$OUT"
-expect_eq "calls nothing" "" "$(cat "$LOG")"
-expect_eq "starts no agent" "no" "$([ -e "$WORK/claude.calls" ] && echo yes || echo no)"
-expect_eq "writes nothing under HOME" "" "$(find "$HOME" -newer "$WORK/before-none" -print)"
-
-echo "— the mint: a client_credentials grant, with the secret intact, cached for expires_in"
-rm -f "$CACHE"
-reset "{$VALID}"
-board
-expect_eq "the mint is a client_credentials grant for the Keychain client" \
-  "client_credentials $CLIENT index.mcp.read index.mcp.write" \
-  "$(jq -r 'select(.form) | "\(.form.grant_type) \(.form.client_id) \(.form.scope)"' "$LOG")"
-expect_eq "the secret reaches The Index intact" "$SECRET" "$(jq -r 'select(.form) | .form.client_secret' "$LOG")"
-LEFT=$(( $(jq -r .expires_at "$CACHE") - $(date +%s) ))
-[ "$LEFT" -gt 31535000 ] && [ "$LEFT" -le 31536000 ] && ok "the expiry is expires_in from now" || bad "the expiry is $LEFT seconds away"
-expect_lacks "no client secret on curl's command line" "s3cret" "$(cat "$WORK/curl.argv")"
-expect_lacks "no bearer token on curl's command line" "tok-1" "$(cat "$WORK/curl.argv")"
-rm -f "$CACHE"
-reset "{$VALID, \"token\": {\"status\": 200, \"body\": {\"access_token\": \"tok-1\"}}}"
-board
-LEFT=$(( $(jq -r .expires_at "$CACHE") - $(date +%s) ))
-[ "$LEFT" -gt 86000 ] && [ "$LEFT" -le 86400 ] && ok "a reply with no expires_in is cached for a day" || bad "cached for $LEFT seconds"
-rm -f "$CACHE"
-reset "{$VALID, \"token\": {\"status\": 200, \"body\": {\"token_type\": \"Bearer\"}}}"
-board
-expect_eq "a reply with no access_token: exit 1" 1 "$RC"
-expect_eq "and the reason says so" "The Index answered the token request with no access_token." "$BREASON"
-rm -f "$WORK/security.calls"
-
-echo "— board mode on a valid cache: the three list tools, one JSON object, nothing else"
-seed_cache
-BOARD_SCENARIO=$(jq -nc --argjson u "$(items "[$(item 11 101 o/a), $(item 12 102 o/b)]")" \
-  --argjson r "$(jq -nc '{result: {count: 1, items: [{id: 21, issue_number: null, pr_number: 7, repo: "o/a", title: "Fix it", in_flight_at: null}]}}')" \
-  --argjson d "$(items "[$(item 31 301 o/a 2026-10-08T10:00:00+00:00), $(item 32 302 o/b)]")" \
-  '{valid_tokens: ["tok-1"], tools: {list_unrefined_items: $u, list_review_items: $r, "list_development_items#claimed": $d}}')
-reset "$BOARD_SCENARIO"
-touch "$WORK/before-board"
+touch "$WORK/before"
 board
 expect_eq "exit 0" 0 "$RC"
 expect_eq "prints nothing on stderr" "" "$BERR"
-expect_eq "calls the three list tools, each with its limit, and nothing else" \
-'list_unrefined_items {"limit":25}
-list_review_items {"limit":25}
-list_development_items {"include_claimed":true,"limit":25}' "$(trail)"
-expect_eq "mints nothing on a valid cache" 0 "$(mints)"
-expect_eq "reads no Keychain item" 0 "$(keychain_reads)"
-expect_eq "starts no agent" "no" "$([ -e "$WORK/claude.calls" ] && echo yes || echo no)"
-expect_eq "stdout is one JSON object with the three lanes" "unrefined review development" \
-  "$(printf '%s' "$BOUT" | jq -r '.lanes | keys_unsorted | join(" ")')"
-expect_eq "each lane carries its limit and its items" "25:2 25:1 25:2" \
-  "$(printf '%s' "$BOUT" | jq -r '[.lanes[] | "\(.limit):\(.items | length)"] | join(" ")')"
-expect_eq "an item keeps its id, number, repo and claim, and nothing else" \
-  '{"id":31,"number":301,"isPr":false,"repo":"o/a","title":null,"claimedAt":"2026-10-08T10:00:00+00:00"}' \
-  "$(printf '%s' "$BOUT" | jq -c '.lanes.development.items[0]')"
-expect_eq "a pull request item is marked as one" '7 true' "$(printf '%s' "$BOUT" | jq -r '.lanes.review.items[0] | "\(.number) \(.isPr)"')"
-expect_lacks "no token in the JSON" "tok-1" "$BOUT"
-expect_lacks "no token on a curl command line" "tok-1" "$(cat "$WORK/curl.argv")"
-expect_eq "writes nothing under HOME" "" "$(find "$HOME" -newer "$WORK/before-board" -print)"
+expect_eq "starts the manifest's server: npx -y and the pinned package" "-y $PINNED" "$(cat "$WORK/npx.argv")"
+expect_has "the pinned package is the workbench-board repo" "github:mike-bronner/workbench-board#" "$PINNED"
+expect_eq "initializes, then describes the board, then lists each lane, and nothing else" \
+"initialize
+notifications/initialized
+describe_board {}
+$LIST_CALLS" "$(trail)"
+expect_eq "initialize names its protocol and client" "2025-06-18 workbench-dev-team-board-pane" \
+  "$(jq -r 'select(.method == "initialize") | "\(.params.protocolVersion) \(.params.clientInfo.name)"' "$LOG")"
+expect_eq "stdout holds the three lanes, by role" "lestrade:2 holmes:1 watson:3" "$(lanes)"
+expect_eq "a lane carries its states from describe_board, across boards" '["triage"] ["review"] ["backlog","development","approved"]' \
+  "$(printf '%s' "$BOUT" | jq -c '.lanes[].states' | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "each lane carries its limit" "25 25 25" "$(printf '%s' "$BOUT" | jq -r '[.lanes[].limit] | join(" ")')"
+expect_eq "an item keeps its key, kind and title, and nothing else" '{"key":"o/a#1","isPr":false,"title":"Title o/a#1"}' \
+  "$(printf '%s' "$BOUT" | jq -c '.lanes.lestrade.items[0]')"
+expect_eq "a pull request is marked as one" "o/a#7 true" "$(printf '%s' "$BOUT" | jq -r '.lanes.holmes.items[0] | "\(.key) \(.isPr)"')"
+expect_eq "stdout is one JSON line" 1 "$(printf '%s\n' "$BOUT" | wc -l | tr -d ' ')"
+expect_eq "writes nothing under HOME" "" "$(find "$HOME" -newer "$WORK/before" -print)"
+expect_eq "reads no Keychain item" no "$([ -e "$WORK/security.calls" ] && echo yes || echo no)"
+sleep 0.5
+expect_eq "the server is gone once the client is done" gone "$(kill -0 "$(cat "$WORK/server.pid")" 2>/dev/null && echo alive || echo gone)"
 
-echo "— board mode mints once, caches, and fetches, when no cached token is valid"
-for state in missing expired near-expiry unreadable; do
-  case "$state" in
-    missing) rm -f "$CACHE" ;;
-    expired) seed_cache -10 ;;
-    near-expiry) seed_cache 600 ;;
-    unreadable) printf 'not json' > "$CACHE" ;;
-  esac
-  reset "$BOARD_SCENARIO"
-  rm -f "$WORK/security.calls"
-  sleep 1
-  touch "$WORK/before-board"
+echo "— the server is started as the manifest says, with its variables expanded"
+reset
+WORKBENCH_BOARD_PACKAGE=/some/local/board CLAUDE_PLUGIN_OPTION_BOARDOWNERS="acme beta" board
+expect_eq "WORKBENCH_BOARD_PACKAGE replaces the pinned package" "-y /some/local/board" "$(cat "$WORK/npx.argv")"
+expect_eq "the board owners option reaches the server as WORKBENCH_BOARD_OWNERS" "acme beta" "$(cat "$WORK/npx.owners")"
+reset
+WORKBENCH_BOARD_PACKAGE='' board
+expect_eq "an empty WORKBENCH_BOARD_PACKAGE keeps the pinned package" "-y $PINNED" "$(cat "$WORK/npx.argv")"
+expect_eq "with no owners option, WORKBENCH_BOARD_OWNERS is empty" "" "$(cat "$WORK/npx.owners")"
+
+echo "— a line on the server's stdout that is no JSON-RPC is skipped"
+reset '{"noise": true}'
+board
+expect_eq "exit 0" 0 "$RC"
+expect_eq "the lanes still list" "lestrade:0 holmes:0 watson:0" "$(lanes)"
+
+echo "— a lane's own failure is that lane's error, and the others still list"
+reset '{"tools": {"list_items#holmes": {"isError": "the identity of the holmes role is not available"}, "list_items#watson": {"result": {"data": []}}, "list_items#lestrade": {"result": {"items": [{"title": "no key"}]}}}}'
+board
+expect_eq "exit 0" 0 "$RC"
+expect_eq "the tool's error text is the lane's" "the identity of the holmes role is not available" "$(printf '%s' "$BOUT" | jq -r '.lanes.holmes.error')"
+expect_eq "a reply with no items list is an error" "answered with no items list" "$(printf '%s' "$BOUT" | jq -r '.lanes.watson.error')"
+expect_eq "an item with no key is an error" "answered with an item that has no key" "$(printf '%s' "$BOUT" | jq -r '.lanes.lestrade.error')"
+reset '{"tools": {"list_items#watson": {"raw": "not json"}}}'
+board
+expect_eq "a reply that is no JSON is an error" "list_items answered with something that is not JSON" "$(printf '%s' "$BOUT" | jq -r '.lanes.watson.error')"
+
+echo "— a role no board names is an error, and its lane is never listed"
+reset '{"tools": {"describe_board": {"result": {"boards": [{"roles": [{"name": "lestrade", "lane": ["triage"]}, {"name": "watson", "lane": ["development"]}]}]}}}}'
+board
+expect_eq "exit 0" 0 "$RC"
+expect_eq "the lane says no board has the role" "no board has a holmes role" "$(printf '%s' "$BOUT" | jq -r '.lanes.holmes.error')"
+expect_eq "the other two are listed" 'list_items {"role":"lestrade","lane":"lestrade","order":"oldest","limit":25}
+list_items {"role":"watson","lane":"watson","order":"oldest","limit":25}' "$(trail | grep '^list_items')"
+
+echo "— every failure of the whole fetch exits 1, with its reason as the last line on stderr"
+check_fail() {
   board
-  expect_eq "$state cache: exit 0" 0 "$RC"
-  expect_eq "$state cache: one mint, then the three lists" \
-'mint
-list_unrefined_items {"limit":25}
-list_review_items {"limit":25}
-list_development_items {"include_claimed":true,"limit":25}' "$(trail)"
-  expect_eq "$state cache: the mint reads the Keychain client" 2 "$(keychain_reads)"
-  expect_eq "$state cache: the minted token is the one sent" "Bearer tok-1" "$(jq -r 'select(.body) | .auth' "$LOG" | sort -u)"
-  expect_eq "$state cache: the cache holds the minted token" "tok-1" "$(jq -r .access_token "$CACHE")"
-  expect_eq "$state cache: readable by the user alone" "600" "$(stat -c %a "$CACHE" 2>/dev/null || stat -f %Lp "$CACHE")"
-  expect_eq "$state cache: the cache is the only file written" "$CACHE" "$(find "$HOME" -newer "$WORK/before-board" -type f -print)"
-  expect_eq "$state cache: the board is printed" "25:2 25:1 25:2" \
-    "$(printf '%s' "$BOUT" | jq -r '[.lanes[] | "\(.limit):\(.items | length)"] | join(" ")')"
-  : > "$LOG"
-  board
-  expect_eq "$state cache: the next fetch mints nothing" "0 0" "$RC $(mints)"
-done
+  expect_eq "$1: exit 1" 1 "$RC"
+  expect_eq "$1: the reason" "$2" "$BREASON"
+  expect_eq "$1: nothing on stdout" "" "$BOUT"
+}
+reset '{"tools": {"describe_board": {"isError": "No board is loaded. Name an owner or set WORKBENCH_BOARD_OWNERS."}}}'
+check_fail "describe_board fails" "The board could not be described: No board is loaded. Name an owner or set WORKBENCH_BOARD_OWNERS."
+expect_eq "no lane is listed" "" "$(trail | grep '^list_items')"
+reset '{"tools": {"describe_board": {"result": {"repo": "o/a"}}}}'
+check_fail "describe_board has no boards list" "describe_board answered with no boards list."
+reset '{"initialize": {"code": -32602, "message": "unsupported protocol"}}'
+check_fail "initialize refused" "The board server refused initialize with JSON-RPC error -32602: unsupported protocol"
+reset '{"tools": {"list_items#holmes": {"rpcError": {"code": -32601, "message": "no such tool"}}}}'
+check_fail "a JSON-RPC error" "The board server refused list_items with JSON-RPC error -32601: no such tool"
+reset '{"tools": {"describe_board": {"exit": 3}}}'
+check_fail "the server exits early" "The board server exited with code 3 before it answered."
+reset '{"tools": {"list_items#lestrade": {"hang": true}}}'
+DISPATCH_BOARD_TIMEOUT_MS=1500 check_fail "the server never answers" "The board server did not answer within 2 seconds."
+sleep 0.5
+expect_eq "the silent server is stopped" gone "$(kill -0 "$(cat "$WORK/server.pid")" 2>/dev/null && echo alive || echo gone)"
 
-echo "— board mode: a 401 mints once and retries that call once"
-printf '{"access_token":"tok-revoked","expires_at":%s}' "$(( $(date +%s) + 86400 ))" > "$CACHE"
-reset "$BOARD_SCENARIO"
-board
-expect_eq "a refused cached token: exit 0" 0 "$RC"
-expect_eq "the call, one mint, the same call again, then the rest" \
-'list_unrefined_items {"limit":25}
-mint
-list_unrefined_items {"limit":25}
-list_review_items {"limit":25}
-list_development_items {"include_claimed":true,"limit":25}' "$(trail)"
-expect_eq "the cache holds the new token" "tok-1" "$(jq -r .access_token "$CACHE")"
-expect_eq "the board is printed" "unrefined review development" "$(printf '%s' "$BOUT" | jq -r '.lanes | keys_unsorted | join(" ")')"
-
-REFUSED_NEW="The Index refused a newly minted token (HTTP 401). Check the the-index-mcp client in the Keychain."
-printf '{"access_token":"tok-revoked","expires_at":%s}' "$(( $(date +%s) + 86400 ))" > "$CACHE"
-reset '{"valid_tokens": ["another"]}'
-board
-expect_eq "a refused fresh token: exit 1" 1 "$RC"
-expect_eq "one mint and one retry, never a loop" \
-'list_unrefined_items {"limit":25}
-mint
-list_unrefined_items {"limit":25}' "$(trail)"
-expect_eq "the reason names the refused fresh token" "$REFUSED_NEW" "$BREASON"
-expect_eq "nothing on stdout" "" "$BOUT"
-
-rm -f "$CACHE"
-reset '{"valid_tokens": ["another"]}'
-board
-expect_eq "a token minted on a miss, then refused: exit 1" 1 "$RC"
-expect_eq "no second mint" \
-'mint
-list_unrefined_items {"limit":25}' "$(trail)"
-expect_eq "and the reason names the refused fresh token" "$REFUSED_NEW" "$BREASON"
-
-echo "— board mode: a mint that fails, in pane wording"
-rm -f "$CACHE"
-reset "$BOARD_SCENARIO"
-FAKE_CLIENT_SECRET='' board
-expect_eq "no Keychain client: exit 1" 1 "$RC"
-expect_eq "the reason names the Keychain" "The Keychain has no the-index-mcp client-id or client-secret, so no Index token could be minted. Run /workbench-dev-team:setup." "$BREASON"
-expect_eq "no request at all" "" "$(cat "$LOG")"
-rm -f "$CACHE"
-reset "{$VALID, \"token\": {\"status\": 401, \"body\": {\"error\": \"invalid_client\"}}}"
-board
-expect_eq "a refused token request: exit 1" 1 "$RC"
-expect_eq "the reason names it" "The Index refused the token request (HTTP 401). Check the the-index-mcp client in the Keychain." "$BREASON"
-expect_lacks "the reply body is not printed" "invalid_client" "$BERR"
-[ -f "$CACHE" ] && bad "a cache was written" || ok "no cache written"
-expect_eq "no Index call" "mint" "$(trail)"
-printf '{"access_token":"tok-revoked","expires_at":%s}' "$(( $(date +%s) + 86400 ))" > "$CACHE"
-reset "{$VALID, \"token\": {\"status\": 401, \"body\": {}}}"
-board
-expect_eq "a 401, then a refused token request: exit 1" 1 "$RC"
-expect_eq "the reason is printed once" 1 "$(printf '%s\n' "$BERR" | grep -c -F 'The Index refused the token request (HTTP 401).')"
-expect_eq "the reason names the token request" "The Index refused the token request (HTTP 401). Check the the-index-mcp client in the Keychain." "$BREASON"
-expect_eq "no retry after a failed mint" \
-'list_unrefined_items {"limit":25}
-mint' "$(trail)"
-rm -f "$CACHE"
-reset "{$VALID}"
-board "http://127.0.0.1:9"
-expect_eq "an unreachable token endpoint: exit 1" 1 "$RC"
-expect_eq "the reason says The Index could not be reached" "The Index could not be reached." "$BREASON"
-
-echo "— board mode reads no ~/.curlrc"
-printf 'trace-ascii = "%s"\nproxy = "http://127.0.0.1:9"\n' "$WORK/curl-trace.txt" > "$HOME/.curlrc"
-rm -f "$CACHE"
-reset "$BOARD_SCENARIO"
-board
-rm -f "$HOME/.curlrc"
-expect_eq "a curlrc that traces and breaks every request: exit 0" 0 "$RC"
-expect_eq "the mint and the three lists still go out" 4 "$(jq -s length "$LOG")"
-expect_eq "no trace file is written" no "$([ -e "$WORK/curl-trace.txt" ] && echo yes || echo no)"
-
-echo "— board mode never prints a token or a secret, or puts one on a command line"
-expect_lacks "no token on stderr" "tok-1" "$(cat "$WORK/board-all.err")"
-expect_lacks "no secret on stderr" "s3cret" "$(cat "$WORK/board-all.err")"
-expect_lacks "no secret on a curl command line" "s3cret" "$(cat "$WORK/curl.argv")"
-
-echo "— board mode: each failure's reason is the last line on stderr"
-seed_cache
-reset "$BOARD_SCENARIO"
-board "http://127.0.0.1:9"
-expect_eq "an unreachable Index exits 1" 1 "$RC"
-expect_eq "and the reason says so" "The Index could not be reached." "$BREASON"
-expect_lacks "with no tick wording" "skipping this tick" "$BERR"
-reset "{$VALID, \"tools\": {\"list_unrefined_items\": {\"status\": 404, \"raw\": \"nope\"}}}"
-board
-expect_eq "a reply that is not a JSON-RPC result exits 1" 1 "$RC"
-expect_has "and the reason names the HTTP status" "The Index answered list_unrefined_items with HTTP 404." "$BREASON"
-reset "{$VALID, \"tools\": {\"list_review_items\": {\"rpcError\": {\"code\": -32601, \"message\": \"no such method\"}}}}"
-board
-expect_eq "a JSON-RPC error exits 1" 1 "$RC"
-expect_has "and the reason names it" "The Index refused list_review_items with JSON-RPC error -32601: no such method" "$BREASON"
-seed_cache
-reset "{$VALID, \"tools\": {\"list_review_items\": {\"isError\": \"review lane down\"}}}"
-board
-expect_eq "a tool error is the lane's own: exit 0" 0 "$RC"
-expect_eq "the lane carries the error" "review lane down" "$(printf '%s' "$BOUT" | jq -r '.lanes.review.error')"
-expect_eq "the other lanes still list" "25 25" "$(printf '%s' "$BOUT" | jq -r '[.lanes.unrefined.limit, .lanes.development.limit] | join(" ")')"
-reset "{$VALID, \"tools\": {\"list_unrefined_items\": {\"result\": {\"data\": []}}}}"
-board
-expect_eq "a lane with no items list is an error of its own" "answered with no items list" "$(printf '%s' "$BOUT" | jq -r '.lanes.unrefined.error')"
-
-echo "— board mode: a missing curl or jq, in pane wording"
-# A PATH in this test's own folder holding only what the script runs before its
-# tool check, and one of the two tools.
-for missing in curl jq; do
+echo "— a missing node or npx, in pane wording"
+for missing in node npx; do
   MINPATH="$WORK/minpath-$missing"
   mkdir -p "$MINPATH"
-  for t in dirname basename date curl jq; do
+  for t in dirname basename node; do
     [ "$t" = "$missing" ] || ln -sf "$(command -v "$t")" "$MINPATH/$t"
   done
-  OUT=$(DISPATCH_TOKEN_CACHE="$CACHE" PATH="$MINPATH" "$(command -v bash)" "$SCRIPT" --board 2>"$WORK/board.err")
+  reset
+  BOUT=$(PATH="$MINPATH" "$(command -v bash)" "$SCRIPT" --board 2>"$WORK/board.err")
   RC=$?
-  BERR=$(cat "$WORK/board.err"); cat "$WORK/board.err" >> "$WORK/board-all.err"
-  expect_eq "board, $missing missing: exit 1" 1 "$RC"
-  expect_eq "board, $missing missing: the reason is pane wording" "$missing is not on PATH, so the board cannot be fetched." "$BERR"
-  expect_eq "board, $missing missing: nothing on stdout" "" "$OUT"
+  BERR=$(cat "$WORK/board.err")
+  expect_eq "$missing missing: exit 1" 1 "$RC"
+  expect_eq "$missing missing: nothing on stdout" "" "$BOUT"
+  case "$missing" in
+    node) expect_eq "node missing: the reason" "node is not on PATH, so the board cannot be fetched." "$BERR" ;;
+    npx) expect_eq "npx missing: the reason" "npx could not start the board server." "$BERR" ;;
+  esac
 done
 
-echo "— no line board mode printed carries the tick prefix or speaks of dispatching"
-expect_lacks "no tick prefix" "dispatch-tick" "$(cat "$WORK/board-all.err")"
-expect_lacks "nothing about dispatching" "dispatched" "$(cat "$WORK/board-all.err")"
-expect_lacks "no tick wording" "this tick" "$(cat "$WORK/board-all.err")"
-expect_eq "the board lines were collected" yes "$([ -s "$WORK/board-all.err" ] && echo yes || echo no)"
-
-echo "— any other argument is refused before anything runs"
-for args in "--boards" "--board extra" "board"; do
-  reset "$BOARD_SCENARIO"
-  # shellcheck disable=SC2086
-  board "$URL" $args
-  expect_eq "'$args' exits 2" 2 "$RC"
-  expect_has "'$args' prints the usage" "usage:" "$BERR"
-  expect_eq "'$args' calls nothing" "" "$(trail)"
-done
+echo "— a copied plugin with its own manifest: every expansion form, and every bad manifest"
+PLUGIN="$(cd "$WORK" && pwd -P)/plugin"
+mkdir -p "$PLUGIN/bin" "$PLUGIN/.claude-plugin"
+cp "$SCRIPT" "$HERE/board-client.mjs" "$PLUGIN/bin/"
+manifest() { printf '%s' "$1" > "$PLUGIN/.claude-plugin/plugin.json"; }
+copied() {
+  reset
+  BOUT=$(FAKE_BOARD_SCENARIO="$WORK/scenario.json" FAKE_BOARD_LOG="$LOG" FAKE_BOARD_PID="$WORK/server.pid" \
+    PATH="$WORK/stub:$PATH" bash "$PLUGIN/bin/dispatch-tick.sh" --board 2>"$WORK/board.err")
+  RC=$?
+  BERR=$(cat "$WORK/board.err")
+}
+manifest '{"mcpServers": {"workbench-board": {"command": "npx", "args": ["${CLAUDE_PLUGIN_ROOT}/server", "[${X}]"]}}}'
+X=x-value copied
+expect_eq "the copied plugin fetches the board" "0 lestrade:0 holmes:0 watson:0" "$RC $(lanes)"
+expect_eq "\${CLAUDE_PLUGIN_ROOT} is the plugin folder, and a set \${X} is its value" "$PLUGIN/server [x-value]" "$(cat "$WORK/npx.argv")"
+unset X
+copied
+expect_eq "an unset \${X} is empty" "$PLUGIN/server []" "$(cat "$WORK/npx.argv")"
+X='' copied
+expect_eq "an empty \${X} is empty" "$PLUGIN/server []" "$(cat "$WORK/npx.argv")"
+check_manifest() {
+  manifest "$2"
+  copied
+  expect_eq "$1: exit 1" 1 "$RC"
+  expect_eq "$1: the reason" "$3" "$BERR"
+  expect_eq "$1: nothing on stdout" "" "$BOUT"
+  expect_eq "$1: starts no server" no "$([ -e "$WORK/npx.argv" ] && echo yes || echo no)"
+}
+NO_SERVER="The plugin's manifest has no workbench-board server to start."
+check_manifest "an unknown form" '{"mcpServers": {"workbench-board": {"command": "npx", "args": ["${a b}"]}}}' \
+  "The plugin's workbench-board entry holds \${a b}, which the board client cannot expand."
+check_manifest "an invalid manifest" '{"mcpServers": ' "The plugin's manifest could not be read, so the board server cannot start."
+check_manifest "no workbench-board entry" '{"mcpServers": {"other": {"command": "npx"}}}' "$NO_SERVER"
+check_manifest "no mcpServers" '{}' "$NO_SERVER"
+check_manifest "a command that is no string" '{"mcpServers": {"workbench-board": {"command": 5}}}' "$NO_SERVER"
+check_manifest "an args value that is no string" '{"mcpServers": {"workbench-board": {"command": "npx", "args": [1]}}}' "$NO_SERVER"
+check_manifest "args that are no list" '{"mcpServers": {"workbench-board": {"command": "npx", "args": "-y"}}}' "$NO_SERVER"
+check_manifest "an env value that is no string" '{"mcpServers": {"workbench-board": {"command": "npx", "env": {"A": 1}}}}' "$NO_SERVER"
+check_manifest "an env that is no object" '{"mcpServers": {"workbench-board": {"command": "npx", "env": ["A"]}}}' "$NO_SERVER"
+rm -f "$PLUGIN/.claude-plugin/plugin.json"
+copied
+expect_eq "a missing manifest: exit 1" 1 "$RC"
+expect_eq "a missing manifest: the reason" "The plugin's manifest could not be read, so the board server cannot start." "$BERR"
+expect_eq "a missing manifest: nothing on stdout" "" "$BOUT"
 
 echo
 echo "dispatch-tick: $pass passed, $fail failed"

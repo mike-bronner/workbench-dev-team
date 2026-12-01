@@ -1,21 +1,13 @@
-// hooks/register.ts with hooks/mods/runs.ts, board.ts and panes.tsx: the two
-// read-only dev-team panes. The runs pane reads fixture logs through stand-in
-// fs.list, awk and ps answers; the board pane reads a stand-in run of
-// `bin/dispatch-tick.sh --board`, whose real run against tests/fake-index.py is
-// pinned in bin/test-dispatch-tick.sh, and the awk program's real output in
-// bin/test-scan-run-logs.sh.
-
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
 
-import { afterFetch, boardArgv, boardOf, boardOutcome, cadenceMsOf, EMPTY_BOARD, escalatedOf, isDue } from '../hooks/mods/board'
-import { endsOf, livePairsOf, markersOf, newestRuns, rowsOf, runLogOf, scanArgv, stateOf } from '../hooks/mods/runs'
+import { afterFetch, boardArgv, boardEnv, boardOf, boardOutcome, cadenceMsOf, EMPTY_BOARD, escalatedOf, isDue } from '../hooks/mods/board'
+import { endsOf, keyOfSlug, livePairsOf, markersOf, newestRuns, rowsOf, runLogOf, scanArgv, slugOf, stateOf } from '../hooks/mods/runs'
 import type { Board, BoardView } from '../types'
 
 const HOME = '/Users/tester'
 const DIR = `${HOME}/.claude-workbench/dev-team-logs`
-const TOKEN_CACHE = `${HOME}/.claude-workbench/the-index-token.json`
 const SECRET = 'tok-SECRET-0123456789'
 const MINUTE = 60_000
 const RS = '\u001e'
@@ -27,8 +19,8 @@ type FileEntry = { name: string; kind: string; mtimeMs: number; size: number }
 type Fixture = { name: string; mtimeMs: number; size?: number; tail?: string[]; refusals?: number }
 
 type Host = {
-  // Each $.process.run, as its argv.
   runs: string[][]
+  envs: (Record<string, string> | undefined)[]
   // Each path $.fs.read, $.fs.write or $.fs.list touched, by kind.
   reads: string[]
   writes: string[]
@@ -50,17 +42,18 @@ type Host = {
 
 const board = (lanes: Record<string, unknown>): Answer => ({ exitCode: 0, stdout: JSON.stringify({ lanes }), stderr: '' })
 
-const item = (id: number, n: number, repo = 'o/a', claimedAt: string | null = null) => ({ id, number: n, isPr: false, repo, title: `Item ${n}`, claimedAt })
+const item = (key: string, isPr = false) => ({ key, isPr, title: `Item ${key}` })
 
 const GOOD_BOARD = board({
-  unrefined: { limit: 25, items: [item(11, 101), item(12, 102)] },
-  review: { limit: 25, items: Array.from({ length: 25 }, (_, i) => item(200 + i, 400 + i)) },
-  development: { limit: 25, items: [item(31, 301, 'o/a', '2026-10-08T10:00:00+00:00'), item(32, 302, 'o/b')] },
+  lestrade: { states: ['triage'], limit: 25, items: [item('o/a#101'), item('o/a#102')] },
+  holmes: { states: ['review'], limit: 25, items: Array.from({ length: 25 }, (_, i) => item(`o/a#${400 + i}`)) },
+  watson: { states: ['backlog', 'development'], limit: 25, items: [item('o/a#301'), item('o/b#7', true)] },
 })
 
 function host(on: On, options: { logs?: Fixture[]; other?: string[]; ps?: string; board?: () => Answer | Error | Promise<Answer>; home?: boolean; now?: number; failing?: string } = {}) {
   const h: Host = {
     runs: [],
+    envs: [],
     reads: [],
     writes: [],
     lists: [],
@@ -97,6 +90,7 @@ function host(on: On, options: { logs?: Fixture[]; other?: string[]; ps?: string
   on('process.run', async ($, e) => {
     const argv = [...e.argv]
     h.runs.push(argv)
+    h.envs.push(e.init?.env)
     let answer: Answer | Error
     if (argv[0] === options.failing) answer = { exitCode: 2, stdout: '', stderr: `${argv[0]}: failed` }
     else if (argv[0] === 'awk') answer = scan(h, argv.slice(3))
@@ -181,14 +175,19 @@ async function drawn($: Engine, id: 'dev-team-runs' | 'dev-team-board') {
 // ── The runs pane: pure parts ────────────────────────────────────────────────
 
 describe('runs — log names', () => {
-  test('an item log names its agent, item, start and pair', () => {
-    expect(runLogOf('watson-42-20261008-101500.log')).toEqual({
-      name: 'watson-42-20261008-101500.log',
+  test('an item log names its agent, item key, start and pair', () => {
+    expect(runLogOf('watson-mike-bronner+workbench-dev-team+42-20261008-101500.log')).toEqual({
+      name: 'watson-mike-bronner+workbench-dev-team+42-20261008-101500.log',
       agent: 'watson',
-      target: 'item 42',
-      pair: 'watson-42',
+      target: 'item mike-bronner/workbench-dev-team#42',
+      pair: 'watson-mike-bronner+workbench-dev-team+42',
       startedAt: '2026-10-08 10:15:00',
     })
+  })
+
+  test('the slug is the dispatcher\u2019s tr of the key, and reads back as the key', () => {
+    expect(slugOf('Mike-Bronner/Workbench.Dev_Team#42')).toBe('mike-bronner+workbench.dev_team+42')
+    expect(keyOfSlug('mike-bronner+workbench.dev_team+42')).toBe('mike-bronner/workbench.dev_team#42')
   })
 
   test('a sweep log names its repo slug', () => {
@@ -201,40 +200,54 @@ describe('runs — log names', () => {
   })
 
   test('an old dispatch-tick.log, locks, markers and strangers are no runs', () => {
-    for (const name of ['dispatch-tick.log', 'watson-42.lock', 'watson-42.escalated', 'claude-42-20261008-101500.log', 'watson-x-20261008-101500.log', 'watson-42-20261008-1015.log', 'watson-42-20261008-101500.log.bak']) {
+    for (const name of [
+      'dispatch-tick.log',
+      'watson-o+r+42.lock',
+      'watson-o+r+42.escalated',
+      'claude-o+r+42-20261008-101500.log',
+      'watson-42-20261008-101500.log',
+      'watson-o+r-20261008-101500.log',
+      'watson-o+r+0-20261008-101500.log',
+      'watson-O+r+42-20261008-101500.log',
+      'watson-o+r+42-20261008-1015.log',
+      'watson-o+r+42-20261008-101500.log.bak',
+    ]) {
       expect(runLogOf(name)).toBeUndefined()
     }
   })
 
   test('newestRuns keeps the newest files only, newest first', () => {
     const entries = [
-      ...Array.from({ length: 10 }, (_, i) => ({ name: `holmes-${i}-20261008-1000${String(i).padStart(2, '0')}.log`, kind: 'file', mtimeMs: i, size: 1 })),
+      ...Array.from({ length: 10 }, (_, i) => ({ name: `holmes-o+r+${i + 1}-20261008-1000${String(i).padStart(2, '0')}.log`, kind: 'file', mtimeMs: i, size: 1 })),
       { name: 'dispatch-tick.log', kind: 'file', mtimeMs: 99, size: 1 },
-      { name: 'watson-1-20261008-100000.log', kind: 'dir', mtimeMs: 98, size: 0 },
+      { name: 'watson-o+r+1-20261008-100000.log', kind: 'dir', mtimeMs: 98, size: 0 },
     ]
     const newest = newestRuns(entries, 3)
-    expect(newest.map(run => run.name)).toEqual(['holmes-9-20261008-100009.log', 'holmes-8-20261008-100008.log', 'holmes-7-20261008-100007.log'])
+    expect(newest.map(run => run.name)).toEqual(['holmes-o+r+10-20261008-100009.log', 'holmes-o+r+9-20261008-100008.log', 'holmes-o+r+8-20261008-100007.log'])
     expect(newestRuns(entries).length).toBe(8)
   })
 
   test('markers name the escalated pairs', () => {
-    const names = ['watson-42.escalated', 'holmes-7.escalated', 'watson-42.lock', 'x.escalated']
-    expect(markersOf(names.map(name => ({ name, kind: 'file', mtimeMs: 0, size: 0 })))).toEqual(['watson-42', 'holmes-7'])
+    const names = ['watson-o+r+42.escalated', 'holmes-o-x+r.y+7.escalated', 'watson-o+r+42.lock', 'watson-42.escalated', 'x.escalated']
+    expect(markersOf(names.map(name => ({ name, kind: 'file', mtimeMs: 0, size: 0 })))).toEqual(['watson-o+r+42', 'holmes-o-x+r.y+7'])
   })
 })
 
 describe('runs — which runs are live', () => {
   test('a dispatcher command line names its pair; a check or a mark does not', () => {
     const ps = [
-      'bash /Users/tester/.claude-workbench/bin/dispatch-agent.sh watson 42',
+      'bash /Users/tester/.claude-workbench/bin/dispatch-agent.sh watson Mike-Bronner/Dev.Team#42',
+      'bash /Users/tester/.claude-workbench/bin/dispatch-agent.sh holmes o/r#7',
       'bash /Users/tester/.claude-workbench/bin/dispatch-agent.sh lestrade o/r-x',
-      'bash /Users/tester/.claude-workbench/bin/dispatch-agent.sh --check holmes 7',
-      'bash /Users/tester/.claude-workbench/bin/dispatch-agent.sh --mark-escalated holmes 8',
+      'bash /Users/tester/.claude-workbench/bin/dispatch-agent.sh --check holmes o/r#8',
+      'bash /Users/tester/.claude-workbench/bin/dispatch-agent.sh --mark-escalated holmes o/r#9',
       'bash /Users/tester/.claude-workbench/bin/dispatch-agent.sh holmes o/r',
+      'bash /Users/tester/.claude-workbench/bin/dispatch-agent.sh watson 42',
+      'bash /Users/tester/.claude-workbench/bin/dispatch-agent.sh watson o/r#0',
       'vim dispatch-agent.sh',
-      '/usr/bin/less /Users/tester/notes about dispatch-agent.sh watson 9 later',
+      '/usr/bin/less /Users/tester/notes about dispatch-agent.sh watson o/r#5 later',
     ].join('\n')
-    expect([...livePairsOf(ps)].sort()).toEqual(['lestrade-sweep-o-r-x', 'watson-42'])
+    expect([...livePairsOf(ps)].sort()).toEqual(['holmes-o+r+7', 'lestrade-sweep-o-r-x', 'watson-mike-bronner+dev.team+42'])
   })
 })
 
@@ -280,13 +293,13 @@ describe('runs — a log\u2019s end and the state it means', () => {
 
   test('rowsOf marks only the newest run of a pair as the live one', () => {
     const runs = newestRuns(
-      ['watson-42-20261008-110000.log', 'watson-42-20261008-100000.log'].map((name, i) => ({ name, kind: 'file', mtimeMs: 10 - i, size: 1 })),
+      ['watson-o+r+42-20261008-110000.log', 'watson-o+r+42-20261008-100000.log'].map((name, i) => ({ name, kind: 'file', mtimeMs: 10 - i, size: 1 })),
     )
-    const ends = new Map([[`${DIR}/watson-42-20261008-100000.log`, { tail: ['done'], refusals: 3 }]])
-    const rows = rowsOf(DIR, runs, ends, new Set(['watson-42']), [])
+    const ends = new Map([[`${DIR}/watson-o+r+42-20261008-100000.log`, { tail: ['done'], refusals: 3 }]])
+    const rows = rowsOf(DIR, runs, ends, new Set(['watson-o+r+42']), [])
     expect(rows.map(row => [row.state, row.refusals, row.log])).toEqual([
-      ['running', 0, `${DIR}/watson-42-20261008-110000.log`],
-      ['done', 3, `${DIR}/watson-42-20261008-100000.log`],
+      ['running', 0, `${DIR}/watson-o+r+42-20261008-110000.log`],
+      ['done', 3, `${DIR}/watson-o+r+42-20261008-100000.log`],
     ])
   })
 
@@ -298,35 +311,35 @@ describe('runs — a log\u2019s end and the state it means', () => {
 // ── The runs pane: the hooks ─────────────────────────────────────────────────
 
 const LOGS: Fixture[] = [
-  { name: 'watson-42-20261008-110000.log', mtimeMs: 900, tail: ['working on it'] },
-  { name: 'holmes-7-20261008-105000.log', mtimeMs: 800, tail: ['Approved.'], refusals: 2 },
-  { name: 'lestrade-9-20261008-104000.log', mtimeMs: 700, tail: ['Error: Exceeded USD budget'] },
-  { name: 'watson-5-20261008-103000.log', mtimeMs: 600, tail: ['API Error: Output blocked by content filtering policy'] },
-  { name: 'holmes-8-20261008-102000.log', mtimeMs: 500, tail: ['API Error: 529'] },
+  { name: 'watson-o+r+42-20261008-110000.log', mtimeMs: 900, tail: ['working on it'] },
+  { name: 'holmes-o+r+7-20261008-105000.log', mtimeMs: 800, tail: ['Approved.'], refusals: 2 },
+  { name: 'lestrade-o+r+9-20261008-104000.log', mtimeMs: 700, tail: ['Error: Exceeded USD budget'] },
+  { name: 'watson-o+r+5-20261008-103000.log', mtimeMs: 600, tail: ['API Error: Output blocked by content filtering policy'] },
+  { name: 'holmes-o+r+8-20261008-102000.log', mtimeMs: 500, tail: ['API Error: 529'] },
   { name: 'lestrade-sweep-o-r-20261008-101000.log', mtimeMs: 400, tail: ['Swept.'] },
 ]
-const PS = 'bash /Users/tester/.claude-workbench/bin/dispatch-agent.sh watson 42\n'
+const PS = 'bash /Users/tester/.claude-workbench/bin/dispatch-agent.sh watson o/r#42\n'
 
 describe('the runs pane', () => {
   test('/dev-team-runs opens the pane and draws each run: agent, target, start, state and log', async ($, on) => {
-    const { h, clock } = host(on, { logs: LOGS, ps: PS, other: ['holmes-8.escalated', 'dispatch-tick.log', 'watson-42.lock'] })
+    const { h, clock } = host(on, { logs: LOGS, ps: PS, other: ['holmes-o+r+8.escalated', 'dispatch-tick.log', 'watson-o+r+42.lock'] })
     const result = await open($, 'dev-team-runs', clock)
     expect(result.text).toBe('Dev-team runs pane opened.')
     expect([...h.open]).toEqual(['dev-team-runs'])
     const ui = await drawn($, 'dev-team-runs')
     expect(await runRows(ui)).toEqual([
-      `running watson item 42 · started 2026-10-08 11:00:00 ${DIR}/watson-42-20261008-110000.log`,
-      `done holmes item 7 · started 2026-10-08 10:50:00 · 2 refused calls ${DIR}/holmes-7-20261008-105000.log`,
-      `budget-killed lestrade item 9 · started 2026-10-08 10:40:00 ${DIR}/lestrade-9-20261008-104000.log`,
-      `refused watson item 5 · started 2026-10-08 10:30:00 ${DIR}/watson-5-20261008-103000.log`,
-      `escalated holmes item 8 · started 2026-10-08 10:20:00 ${DIR}/holmes-8-20261008-102000.log`,
+      `running watson item o/r#42 · started 2026-10-08 11:00:00 ${DIR}/watson-o+r+42-20261008-110000.log`,
+      `done holmes item o/r#7 · started 2026-10-08 10:50:00 · 2 refused calls ${DIR}/holmes-o+r+7-20261008-105000.log`,
+      `budget-killed lestrade item o/r#9 · started 2026-10-08 10:40:00 ${DIR}/lestrade-o+r+9-20261008-104000.log`,
+      `refused watson item o/r#5 · started 2026-10-08 10:30:00 ${DIR}/watson-o+r+5-20261008-103000.log`,
+      `escalated holmes item o/r#8 · started 2026-10-08 10:20:00 ${DIR}/holmes-o+r+8-20261008-102000.log`,
       `done lestrade sweep o-r · started 2026-10-08 10:10:00 ${DIR}/lestrade-sweep-o-r-20261008-101000.log`,
     ])
     await ui.unmount()
   })
 
   test('it reads only the newest eight logs, and the log folder, nothing else', async ($, on) => {
-    const many: Fixture[] = Array.from({ length: 12 }, (_, i) => ({ name: `holmes-${i}-20261008-10${String(i).padStart(2, '0')}00.log`, mtimeMs: i, tail: ['ok'] }))
+    const many: Fixture[] = Array.from({ length: 12 }, (_, i) => ({ name: `holmes-o+r+${i + 1}-20261008-10${String(i).padStart(2, '0')}00.log`, mtimeMs: i, tail: ['ok'] }))
     const { h, clock } = host(on, { logs: many })
     await open($, 'dev-team-runs', clock)
     const awk = h.runs.filter(argv => argv[0] === 'awk')
@@ -353,20 +366,20 @@ describe('the runs pane', () => {
     await clock.advance(15_000)
     const awk = h.runs.filter(argv => argv[0] === 'awk')
     expect(awk.length).toBe(2)
-    expect(awk[1]?.slice(3)).toEqual([`${DIR}/watson-42-20261008-110000.log`])
+    expect(awk[1]?.slice(3)).toEqual([`${DIR}/watson-o+r+42-20261008-110000.log`])
     const ui = await drawn($, 'dev-team-runs')
-    expect((await runRows(ui))[0]).toMatch(/^done watson item 42 /)
+    expect((await runRows(ui))[0]).toMatch(/^done watson item o\/r#42 /)
     await ui.unmount()
   })
 
   test('a new run joins at the top on the next refresh', async ($, on) => {
     const { h, clock } = host(on, { logs: LOGS.map(log => ({ ...log })), ps: PS })
     await open($, 'dev-team-runs', clock)
-    h.logs.push({ name: 'holmes-77-20261008-120000.log', mtimeMs: 1000, tail: [] })
-    h.ps = `${PS}bash /x/dispatch-agent.sh holmes 77\n`
+    h.logs.push({ name: 'holmes-o+r+77-20261008-120000.log', mtimeMs: 1000, tail: [] })
+    h.ps = `${PS}bash /x/dispatch-agent.sh holmes O/R#77\n`
     await clock.advance(15_000)
     const ui = await drawn($, 'dev-team-runs')
-    expect((await runRows(ui))[0]).toMatch(/^running holmes item 77 · started 2026-10-08 12:00:00 /)
+    expect((await runRows(ui))[0]).toMatch(/^running holmes item o\/r#77 · started 2026-10-08 12:00:00 /)
     await ui.unmount()
   })
 
@@ -395,15 +408,15 @@ describe('the runs pane', () => {
   for (const exitCode of [0, 2]) {
     test(`a log deleted between the listing and the scan drops its run only (scan exit ${exitCode})`, async ($, on) => {
       const { h, clock } = host(on, { logs: LOGS.map(log => ({ ...log })), ps: PS })
-      h.vanished = [{ name: 'holmes-99-20261008-120000.log', mtimeMs: 1000, tail: ['gone'] }]
+      h.vanished = [{ name: 'holmes-o+r+99-20261008-120000.log', mtimeMs: 1000, tail: ['gone'] }]
       h.vanishedExit = exitCode
       await open($, 'dev-team-runs', clock)
       const ui = await drawn($, 'dev-team-runs')
       expect(await ui.find({ type: 'Text', text: /could not be read/ })).toBeUndefined()
       const rows = await runRows(ui)
       expect(rows.length).toBe(LOGS.length)
-      expect(rows.some(row => row.includes('item 99'))).toBe(false)
-      expect(rows[0]).toMatch(/^running watson item 42 /)
+      expect(rows.some(row => row.includes('item o/r#99'))).toBe(false)
+      expect(rows[0]).toMatch(/^running watson item o\/r#42 /)
       await ui.unmount()
       // Once the listing drops it too, nothing is read again.
       h.vanished = []
@@ -415,7 +428,7 @@ describe('the runs pane', () => {
 
   test('a scan that fails with no output shows an error', async ($, on) => {
     const { h, clock } = host(on, { ps: PS })
-    h.vanished = [{ name: 'holmes-99-20261008-120000.log', mtimeMs: 1000 }]
+    h.vanished = [{ name: 'holmes-o+r+99-20261008-120000.log', mtimeMs: 1000 }]
     h.vanishedExit = 2
     await open($, 'dev-team-runs', clock)
     const ui = await drawn($, 'dev-team-runs')
@@ -452,28 +465,38 @@ describe('board — the client\u2019s output', () => {
     const parsed = boardOf(
       JSON.stringify({
         lanes: {
-          unrefined: { limit: 25, items: [{ id: 1, number: 2, isPr: false, repo: 'o/a', title: 't', claimedAt: null, access_token: SECRET, url: 'x' }] },
-          review: { error: 'down' },
-          development: { limit: 25, items: [] },
+          lestrade: { states: ['triage'], limit: 25, items: [{ key: 'o/a#2', isPr: true, title: 't', access_token: SECRET, url: 'x' }, { key: 'o/a#3', isPr: 'yes', title: 4 }] },
+          holmes: { error: 'down', states: ['review'] },
+          watson: { states: [], limit: 25, items: [], token: SECRET },
         },
         token: SECRET,
       }),
     )
     expect(parsed).toEqual({
-      unrefined: { limit: 25, items: [{ id: 1, number: 2, isPr: false, repo: 'o/a', title: 't', claimedAt: null }] },
-      review: { error: 'down' },
-      development: { limit: 25, items: [] },
+      lestrade: {
+        states: ['triage'],
+        limit: 25,
+        items: [
+          { key: 'o/a#2', isPr: true, title: 't' },
+          { key: 'o/a#3', isPr: false, title: null },
+        ],
+      },
+      holmes: { error: 'down' },
+      watson: { states: [], limit: 25, items: [] },
     })
     expect(JSON.stringify(parsed)).not.toContain(SECRET)
   })
 
   for (const [label, text] of [
-    ['not JSON', 'minted a new Index token'],
+    ['not JSON', 'npm notice'],
     ['no lanes', '{}'],
-    ['a missing lane', JSON.stringify({ lanes: { unrefined: { limit: 25, items: [] }, review: { limit: 25, items: [] } } })],
-    ['an item with no id', JSON.stringify({ lanes: { unrefined: { limit: 25, items: [{ number: 1 }] }, review: { error: 'x' }, development: { error: 'x' } } })],
-    ['a lane with no limit', JSON.stringify({ lanes: { unrefined: { items: [] }, review: { error: 'x' }, development: { error: 'x' } } })],
-    ['an items list that is no list', JSON.stringify({ lanes: { unrefined: { limit: 25, items: {} }, review: { error: 'x' }, development: { error: 'x' } } })],
+    ['a missing lane', JSON.stringify({ lanes: { lestrade: { states: [], limit: 25, items: [] }, holmes: { states: [], limit: 25, items: [] } } })],
+    ['an item with no key', JSON.stringify({ lanes: { lestrade: { states: [], limit: 25, items: [{ id: 1 }] }, holmes: { error: 'x' }, watson: { error: 'x' } } })],
+    ['an item with a numeric key', JSON.stringify({ lanes: { lestrade: { states: [], limit: 25, items: [{ key: 1 }] }, holmes: { error: 'x' }, watson: { error: 'x' } } })],
+    ['a lane with no limit', JSON.stringify({ lanes: { lestrade: { states: [], items: [] }, holmes: { error: 'x' }, watson: { error: 'x' } } })],
+    ['a lane with no states', JSON.stringify({ lanes: { lestrade: { limit: 25, items: [] }, holmes: { error: 'x' }, watson: { error: 'x' } } })],
+    ['a state that is no string', JSON.stringify({ lanes: { lestrade: { states: [1], limit: 25, items: [] }, holmes: { error: 'x' }, watson: { error: 'x' } } })],
+    ['an items list that is no list', JSON.stringify({ lanes: { lestrade: { states: [], limit: 25, items: {} }, holmes: { error: 'x' }, watson: { error: 'x' } } })],
   ] as const) {
     test(`${label} is no board`, () => {
       expect(boardOf(text)).toBeUndefined()
@@ -482,8 +505,8 @@ describe('board — the client\u2019s output', () => {
 
   test('the outcome is the board, or the first stderr line, or what failed', () => {
     expect('board' in boardOutcome(GOOD_BOARD)).toBe(true)
-    expect(boardOutcome({ exitCode: 1, stdout: '', stderr: 'an earlier notice\nThe Index could not be reached.\n\n' })).toEqual({
-      error: 'The Index could not be reached.',
+    expect(boardOutcome({ exitCode: 1, stdout: '', stderr: 'an earlier notice\nnpx could not start the board server.\n\n' })).toEqual({
+      error: 'npx could not start the board server.',
     })
     expect(boardOutcome({ exitCode: 3, stdout: '', stderr: '' })).toEqual({ error: 'the board client exited 3' })
     expect(boardOutcome({ exitCode: 0, stdout: 'nope', stderr: '' })).toEqual({ error: 'the board client printed something that is not a board' })
@@ -493,6 +516,11 @@ describe('board — the client\u2019s output', () => {
 
   test('the client is bin/dispatch-tick.sh --board, from the plugin folder', () => {
     expect(boardArgv('/p')).toEqual(['bash', '/p/bin/dispatch-tick.sh', '--board'])
+  })
+
+  test('the board owners option reaches the client as Claude Code names it, and a bad one is empty', () => {
+    expect(boardEnv('acme beta')).toEqual({ CLAUDE_PLUGIN_OPTION_BOARDOWNERS: 'acme beta' })
+    for (const bad of [undefined, null, 5, ['acme']]) expect(boardEnv(bad)).toEqual({ CLAUDE_PLUGIN_OPTION_BOARDOWNERS: '' })
   })
 })
 
@@ -519,8 +547,8 @@ describe('board — the cadence', () => {
     expect(afterFetch(EMPTY_BOARD, 300, { error: 'down' })).toEqual({ attemptedAt: 300, error: 'down', escalated: [] })
   })
 
-  test('escalated pairs read as agent and item', () => {
-    expect(escalatedOf(['watson-42', 'holmes-7'])).toEqual(['watson item 42', 'holmes item 7'])
+  test('escalated pairs read as agent and item key', () => {
+    expect(escalatedOf(['watson-o+r+42', 'holmes-mike-bronner+dev-team+7'])).toEqual(['watson item o/r#42', 'holmes item mike-bronner/dev-team#7'])
   })
 })
 
@@ -530,20 +558,20 @@ const boardRuns = (h: Host) => h.runs.filter(argv => argv[2] === '--board')
 
 describe('the board pane', () => {
   test('/dev-team-board fetches once through bin/dispatch-tick.sh --board, and draws the three lanes', async ($, on) => {
-    const { h, clock } = host(on, { other: ['watson-42.escalated'] })
+    const { h, clock } = host(on, { other: ['watson-o+r+42.escalated'] })
     const result = await open($, 'dev-team-board', clock)
-    expect(result.text).toBe('The Index board pane opened.')
+    expect(result.text).toBe('Dev-team board pane opened.')
     expect(boardRuns(h).length).toBe(1)
     const [shell, script, flag] = boardRuns(h)[0] ?? []
     expect([shell, flag]).toEqual(['bash', '--board'])
     expect(script).toMatch(SCRIPT_IN_PLUGIN)
     const ui = await drawn($, 'dev-team-board')
-    expect((await ui.find({ type: 'Box', key: 'lane-unrefined' }))?.text).toContain('Unrefined (Lestrade) 2')
-    expect((await ui.find({ type: 'Box', key: 'lane-unrefined' }))?.text).toContain('#101 o/a  Item 101')
-    expect((await ui.find({ type: 'Box', key: 'lane-review' }))?.text).toContain('Review (Holmes) 25+')
-    expect((await ui.find({ type: 'Box', key: 'lane-development' }))?.text).toContain('Development (Watson) 2 · 1 claimed')
-    expect((await ui.find({ type: 'Box', key: 'claimed' }))?.text).toContain('#301 o/a  since 2026-10-08T10:00:00+00:00')
-    expect((await ui.find({ type: 'Box', key: 'escalated' }))?.text).toContain('watson item 42')
+    expect((await ui.find({ type: 'Box', key: 'lane-lestrade' }))?.text).toContain('Lestrade (triage) 2')
+    expect((await ui.find({ type: 'Box', key: 'lane-lestrade' }))?.text).toContain('o/a#101  Item o/a#101')
+    expect((await ui.find({ type: 'Box', key: 'lane-holmes' }))?.text).toContain('Holmes (review) 25+')
+    expect((await ui.find({ type: 'Box', key: 'lane-watson' }))?.text).toContain('Watson (backlog, development) 2')
+    expect((await ui.find({ type: 'Box', key: 'lane-watson' }))?.text).toContain('PR o/b#7  Item o/b#7')
+    expect((await ui.find({ type: 'Box', key: 'escalated' }))?.text).toContain('watson item o/r#42')
     expect((await ui.find({ type: 'Box', key: 'board-status' }))?.text).toMatch(/^Fetched \d\d:\d\d · next fetch after \d\d:\d\d$/)
     await ui.unmount()
   })
@@ -571,31 +599,37 @@ describe('the board pane', () => {
     expect(boardRuns(h).length).toBe(2)
   })
 
+  test('the board owners in /config reach the client', { options: { boardOwners: 'acme' } }, async ($, on) => {
+    const { h, clock } = host(on)
+    await open($, 'dev-team-board', clock)
+    expect(h.envs[h.runs.findIndex(argv => argv[2] === '--board')]).toEqual({ CLAUDE_PLUGIN_OPTION_BOARDOWNERS: 'acme' })
+  })
+
   test('a failed fetch counts against the cadence, and the pane says why', async ($, on) => {
     let calls = 0
     const { h, clock } = host(on, {
-      board: () => (++calls === 2 ? { exitCode: 1, stdout: '', stderr: 'The Index could not be reached.' } : GOOD_BOARD),
+      board: () => (++calls === 2 ? { exitCode: 1, stdout: '', stderr: 'The board server exited with code 1 before it answered.' } : GOOD_BOARD),
     })
     await open($, 'dev-team-board', clock)
     await clock.advance(20 * MINUTE)
     expect(boardRuns(h).length).toBe(2)
     const ui = await drawn($, 'dev-team-board')
-    expect((await ui.find({ type: 'Box', key: 'board-error' }))?.text).toBe('The last fetch failed: The Index could not be reached.')
-    expect((await ui.find({ type: 'Box', key: 'lane-review' }))?.text).toContain('25+')
+    expect((await ui.find({ type: 'Box', key: 'board-error' }))?.text).toBe('The last fetch failed: The board server exited with code 1 before it answered.')
+    expect((await ui.find({ type: 'Box', key: 'lane-holmes' }))?.text).toContain('25+')
     await clock.advance(20 * MINUTE - 15_000)
     expect(boardRuns(h).length).toBe(2)
     await ui.unmount()
   })
 
   for (const reason of [
-    'The Keychain has no the-index-mcp client-id or client-secret, so no Index token could be minted. Run /workbench-dev-team:setup.',
-    'The Index refused a newly minted token (HTTP 401). Check the the-index-mcp client in the Keychain.',
-    'The Index could not be reached.',
-    'jq is not on PATH, so the board cannot be fetched.',
-    'The Index answered list_unrefined_items with HTTP 404. The board client posts a bare tools/call with no initialize and no session, and expects a plain JSON reply.',
+    'The board could not be described: No board is loaded. Name an owner or set WORKBENCH_BOARD_OWNERS.',
+    'npx could not start the board server.',
+    'The board server did not answer within 360 seconds.',
+    'node is not on PATH, so the board cannot be fetched.',
+    'The board server refused list_items with JSON-RPC error -32601: no such tool',
   ]) {
     test(`the pane shows the client's reason: ${reason.slice(0, 40)}`, async ($, on) => {
-      const { clock } = host(on, { board: () => ({ exitCode: 1, stdout: '', stderr: `curl: a notice before it\n${reason}\n` }) })
+      const { clock } = host(on, { board: () => ({ exitCode: 1, stdout: '', stderr: `a notice before it\n${reason}\n` }) })
       await open($, 'dev-team-board', clock)
       const ui = await drawn($, 'dev-team-board')
       expect((await ui.find({ type: 'Box', key: 'board-error' }))?.text).toBe(`The last fetch failed: ${reason}`)
@@ -605,12 +639,13 @@ describe('the board pane', () => {
 
   test('a lane whose tool failed says so, and the others still draw', async ($, on) => {
     const { clock } = host(on, {
-      board: () => board({ unrefined: { limit: 25, items: [] }, review: { error: 'review lane down' }, development: { limit: 25, items: [] } }),
+      board: () => board({ lestrade: { states: [], limit: 25, items: [] }, holmes: { error: 'no board has a holmes role' }, watson: { states: ['development'], limit: 25, items: [] } }),
     })
     await open($, 'dev-team-board', clock)
     const ui = await drawn($, 'dev-team-board')
-    expect((await ui.find({ type: 'Box', key: 'lane-review' }))?.text).toContain('could not list: review lane down')
-    expect((await ui.find({ type: 'Box', key: 'lane-unrefined' }))?.text).toContain('Unrefined (Lestrade) 0')
+    expect((await ui.find({ type: 'Box', key: 'lane-holmes' }))?.text).toContain('Holmes could not list: no board has a holmes role')
+    expect((await ui.find({ type: 'Box', key: 'lane-lestrade' }))?.text).toBe('Lestrade 0')
+    expect((await ui.find({ type: 'Box', key: 'lane-watson' }))?.text).toBe('Watson (development) 0')
     await ui.unmount()
   })
 
@@ -651,8 +686,8 @@ describe('the board pane', () => {
 // ── Neither pane writes, or shows a secret ───────────────────────────────────
 
 describe('neither pane writes anything or exposes a secret', () => {
-  test('both panes open and refresh for an hour with no write, no read of the token cache, and only their three commands', async ($, on) => {
-    const { h, clock } = host(on, { logs: LOGS, ps: PS, other: ['watson-42.escalated'] })
+  test('both panes open and refresh for an hour with no write, no read, and only their three commands', async ($, on) => {
+    const { h, clock } = host(on, { logs: LOGS, ps: PS, other: ['watson-o+r+42.escalated'] })
     await open($, 'dev-team-runs', clock)
     await open($, 'dev-team-board', clock)
     await clock.advance(60 * MINUTE)
@@ -667,7 +702,6 @@ describe('neither pane writes anything or exposes a secret', () => {
       }
       if (argv[0] === 'ps') expect(argv).toEqual(['ps', '-axo', 'command='])
       if (argv[0] === 'awk') for (const path of argv.slice(3)) expect(path.startsWith(`${DIR}/`)).toBe(true)
-      expect(argv.join(' ')).not.toContain(TOKEN_CACHE)
     }
     const ui = await drawn($, 'dev-team-runs')
     expect((await runRows(ui)).length).toBe(LOGS.length)
@@ -681,9 +715,9 @@ describe('neither pane writes anything or exposes a secret', () => {
       exitCode: 0,
       stdout: JSON.stringify({
         lanes: {
-          unrefined: { limit: 25, items: [{ ...item(1, 1), access_token: SECRET }] },
-          review: { limit: 25, items: [] },
-          development: { limit: 25, items: [] },
+          lestrade: { states: [], limit: 25, items: [{ ...item('o/a#1'), access_token: SECRET }] },
+          holmes: { states: [], limit: 25, items: [] },
+          watson: { states: [], limit: 25, items: [] },
         },
         access_token: SECRET,
       }),
@@ -692,7 +726,7 @@ describe('neither pane writes anything or exposes a secret', () => {
     const { clock } = host(on, { board: () => leaky })
     await open($, 'dev-team-board', clock)
     const ui = await drawn($, 'dev-team-board')
-    expect((await ui.find({ type: 'Box', key: 'lane-unrefined' }))?.text).toContain('#1 o/a')
+    expect((await ui.find({ type: 'Box', key: 'lane-lestrade' }))?.text).toContain('o/a#1')
     for (const element of await ui.findAll({ type: 'Text' })) expect(element.text).not.toContain(SECRET)
     await ui.unmount()
   })
