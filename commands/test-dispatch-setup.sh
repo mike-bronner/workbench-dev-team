@@ -14,7 +14,7 @@ bad() { echo "  FAIL — $1"; fail=$((fail+1)); }
 expect_eq()  { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected [$2] got [$3]"; fi; }
 expect_has() { case "$3" in *"$2"*) ok "$1" ;; *) bad "$1: expected to contain [$2] in [$3]" ;; esac; }
 
-for block in dispatcher-install dispatcher-allow dispatch-prompt dispatch-schedule; do
+for block in board-apps board-owners dispatcher-install dispatcher-allow dispatch-prompt dispatch-schedule; do
   awk "/# >>> $block >>>/{f=1;next} /# <<< $block <<</{f=0} f" "$SRC" > "$WORK/$block.sh"
   [ -s "$WORK/$block.sh" ] || { echo "FAIL: could not extract the $block block from $SRC"; exit 1; }
 done
@@ -248,6 +248,235 @@ bash \"\$HOME/.claude-workbench/bin/dispatch-agent.sh\" --mark-escalated watson 
     expect_eq "$bad minutes: exit 1" 1 "$rc"
     expect_has "$bad minutes: says the task was not changed" "The Dispatch task was not changed" "$out"
   done
+done
+
+tools_bin() {
+  local dir="$WORK/tools-$1" t
+  mkdir -p "$dir"
+  for t in jq grep tr paste cat; do ln -sf "$(command -v "$t")" "$dir/$t"; done
+  printf '%s' "$dir"
+}
+
+SEC="$WORK/sec-bin"; mkdir -p "$SEC"
+cat > "$SEC/security" <<STUB
+#!$(command -v bash)
+printf '%s\n' "\$*" >> "$WORK/security.calls"
+case "\$*" in
+  *" -w"|*" -w "*|*" -g"|*" -g "*) exit 99 ;;
+  "find-generic-password -s workbench-board -a build-app") exit "\${STUB_BUILD:-0}" ;;
+  "find-generic-password -s workbench-board -a review-app") exit "\${STUB_REVIEW:-0}" ;;
+  *) exit 98 ;;
+esac
+STUB
+chmod +x "$SEC/security"
+PIN="github:mike-bronner/workbench-board#0123456789abcdef0123456789abcdef01234567"
+manifest() { jq -n --arg a "$1" '{mcpServers: {"workbench-board": {command: "npx", args: ["-y", $a]}}}' > "$WORK/manifest-$2.json"; printf '%s' "$WORK/manifest-$2.json"; }
+L39=$(printf '%039d' 0 | tr 0 a)
+L40=$(printf '%040d' 0 | tr 0 a)
+pinned_manifest() { manifest "\${WORKBENCH_BOARD_PACKAGE:-$1}" "$2"; }
+GOOD_MANIFEST=$(pinned_manifest "$PIN" good)
+apps_run() {
+  local shbin; shbin=$(command -v "$1")
+  ( if [ -n "${7:-}" ]; then export WORKBENCH_BOARD_PACKAGE="$7"; else unset WORKBENCH_BOARD_PACKAGE; fi
+    PATH="$2" BOARD_OWNER="$3" PLUGIN_MANIFEST="$4" STUB_BUILD="${5:-0}" STUB_REVIEW="${6:-0}" "$shbin" "$WORK/board-apps.sh" 2>&1 )
+}
+sec_calls() { cat "$WORK/security.calls" 2>/dev/null; }
+
+for sh in $SHELLS; do
+  echo "Testing setup's board-apps, under $sh:"
+  TOOLS=$(tools_bin "apps-$sh")
+  P="$SEC:$TOOLS"
+
+  : > "$WORK/security.calls"
+  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" 0 0); rc=$?
+  expect_eq "both keys present: exit 0" 0 "$rc"
+  expect_eq "both keys present: no init is offered" "BOARD_APP build present
+BOARD_APP review present" "$out"
+  expect_eq "it asks for each App's entry, and never for a secret" "find-generic-password -s workbench-board -a build-app
+find-generic-password -s workbench-board -a review-app" "$(sec_calls)"
+
+  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" 44 0); rc=$?
+  expect_eq "build key missing: exit 0" 0 "$rc"
+  expect_eq "build key missing: init build at the pinned ref" "BOARD_APP build missing: npx -y $PIN init build --org acme
+BOARD_APP review present" "$out"
+
+  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" 0 44); rc=$?
+  expect_eq "review key missing: exit 0" 0 "$rc"
+  expect_eq "review key missing: init review at the pinned ref" "BOARD_APP build present
+BOARD_APP review missing: npx -y $PIN init review --org acme" "$out"
+
+  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" 0 36); rc=$?
+  expect_eq "a Keychain that cannot be read: exit 1" 1 "$rc"
+  expect_has "and says so" "could not be read for the review App's key" "$out"
+  case "$out" in *"BOARD_APP review"*) bad "and offers no init for it" ;; *) ok "and offers no init for it" ;; esac
+
+  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" 44 0 "github:mike-bronner/workbench-board#v1.2.0"); rc=$?
+  expect_eq "a pinned GitHub override: exit 0" 0 "$rc"
+  expect_has "and init runs at the override" "npx -y github:mike-bronner/workbench-board#v1.2.0 init build --org acme" "$out"
+
+  for pkg in "workbench-board" "workbench-board@1.0.0" "github:someone-else/workbench-board#abc" "github:mike-bronner/workbench-board" "github:mike-bronner/workbench-board#main;x" $'github:mike-bronner/workbench-board#abc\nx'; do
+    : > "$WORK/security.calls"
+    out=$(apps_run "$sh" "$P" acme "$(pinned_manifest "$pkg" bad)" 44 44); rc=$?
+    expect_eq "package $pkg: exit 1" 1 "$rc"
+    expect_has "package $pkg: says it is not a pinned GitHub ref" "not start workbench-board from a pinned GitHub ref" "$out"
+    case "$out" in *npx*) bad "package $pkg: prints no npx command" ;; *) ok "package $pkg: prints no npx command" ;; esac
+    expect_eq "package $pkg: reads no Keychain entry" "" "$(sec_calls)"
+  done
+
+  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" 44 44 "workbench-board"); rc=$?
+  expect_eq "an npm override: exit 1" 1 "$rc"
+  case "$out" in *npx*) bad "an npm override: prints no npx command" ;; *) ok "an npm override: prints no npx command" ;; esac
+
+  out=$(apps_run "$sh" "$P" acme "$WORK/no-manifest.json" 44 44); rc=$?
+  expect_eq "no manifest: exit 1" 1 "$rc"
+
+  for owner in "" "acme;x" "-acme" "acme-" "acme corp" "a\$(id)" $'acme\nx' "$L40"; do
+    : > "$WORK/security.calls"
+    out=$(apps_run "$sh" "$P" "$owner" "$GOOD_MANIFEST" 44 44); rc=$?
+    expect_eq "owner [$owner]: exit 1" 1 "$rc"
+    expect_has "owner [$owner]: says it is not a login" "is not a GitHub login" "$out"
+    expect_eq "owner [$owner]: reads no Keychain entry" "" "$(sec_calls)"
+    case "$out" in *npx*) bad "owner [$owner]: prints no npx command" ;; *) ok "owner [$owner]: prints no npx command" ;; esac
+  done
+
+  for owner in a "$L39"; do
+    : > "$WORK/security.calls"
+    out=$(apps_run "$sh" "$P" "$owner" "$GOOD_MANIFEST" 44 0); rc=$?
+    expect_eq "owner [$owner]: exit 0" 0 "$rc"
+    expect_has "owner [$owner]: init names it" "init build --org $owner" "$out"
+    expect_eq "owner [$owner]: both entries are read" 2 "$(sec_calls | grep -c .)"
+  done
+
+  out=$(apps_run "$sh" "$TOOLS" acme "$GOOD_MANIFEST" 44 44); rc=$?
+  expect_eq "no security on PATH: exit 1, so the real Keychain is never reached" 1 "$rc"
+  expect_has "and says security is missing" "security is missing" "$out"
+done
+
+echo "Testing board-apps with the shipped manifest:"
+out=$(apps_run bash "$SEC:$(tools_bin shipped)" acme "$REPO/.claude-plugin/plugin.json" 44 44); rc=$?
+expect_eq "exit 0" 0 "$rc"
+if printf '%s\n' "$out" | grep -Eq '^BOARD_APP build missing: npx -y github:mike-bronner/workbench-board#[0-9a-f]{40} init build --org acme$'; then
+  ok "the shipped manifest pins a full commit"
+else
+  bad "the shipped manifest pins a full commit: got [$out]"
+fi
+
+CL="$WORK/claude-bin"; mkdir -p "$CL"
+cat > "$CL/claude" <<STUB
+#!$(command -v bash)
+printf '%s\n' "\$*" >> "$WORK/claude.calls"
+[ "\$1 \$2 \$3 \$4" = "plugin configure workbench-dev-team@claude-workbench --values-stdin" ] || exit 64
+in=\$(cat)
+case "\${CLAUDE_STUB:-store}" in refuse) exit 3 ;; lose) exit 0 ;; esac
+f="\$WORKBENCH_SETTINGS_FILE"
+[ -f "\$f" ] || printf '{}' > "\$f"
+new=\$(jq --arg k "\$3" --argjson v "\$in" '.pluginConfigs[\$k].options += \$v' "\$f") && printf '%s\n' "\$new" > "\$f"
+STUB
+chmod +x "$CL/claude"
+owners_run() {
+  local shbin; shbin=$(command -v "$1")
+  ( PATH="$2" WORKBENCH_SETTINGS_FILE="$3" BOARD_OWNER="$4" CLAUDE_STUB="${5:-store}" "$shbin" "$WORK/board-owners.sh" 2>&1 )
+}
+owners_of() { jq -r '.pluginConfigs["workbench-dev-team@claude-workbench"].options.boardOwners' "$1" 2>/dev/null; }
+calls() { if [ -s "$WORK/claude.calls" ]; then wc -l < "$WORK/claude.calls" | tr -d ' '; else echo 0; fi; }
+with_owners() { jq -n --arg o "$1" '{model: "x", pluginConfigs: {"workbench-dev-team@claude-workbench": {options: {boardOwners: $o, watsonModel: "opus"}}}}' > "$2"; }
+
+for sh in $SHELLS; do
+  echo "Testing setup's board-owners, under $sh:"
+  OTOOLS=$(tools_bin "owners-$sh")
+  P="$CL:$OTOOLS"
+
+  cfg="$WORK/owners-new-$sh.json"
+  : > "$WORK/claude.calls"
+  out=$(owners_run "$sh" "$P" "$cfg" acme); rc=$?
+  expect_eq "no settings file: exit 0" 0 "$rc"
+  expect_eq "and the row names the owner" acme "$(owners_of "$cfg")"
+  expect_has "and says so" "boardOwners is now acme" "$out"
+  expect_eq "with one write" 1 "$(calls)"
+
+  before=$(cat "$cfg")
+  out=$(owners_run "$sh" "$P" "$cfg" acme); rc=$?
+  expect_eq "a re-run exits 0" 0 "$rc"
+  expect_has "and finds the owner" "boardOwners already names acme" "$out"
+  expect_eq "and writes nothing" 1 "$(calls)"
+  expect_eq "and the settings stay byte for byte" "$before" "$(cat "$cfg")"
+
+  cfg="$WORK/owners-add-$sh.json"; with_owners "other" "$cfg"
+  : > "$WORK/claude.calls"
+  out=$(owners_run "$sh" "$P" "$cfg" acme); rc=$?
+  expect_eq "another owner named: exit 0" 0 "$rc"
+  expect_eq "and the owner is added after it" "other,acme" "$(owners_of "$cfg")"
+  expect_eq "and every other key stays" '{"model":"x","watsonModel":"opus"}' "$(jq -c '{model, watsonModel: .pluginConfigs["workbench-dev-team@claude-workbench"].options.watsonModel}' "$cfg")"
+
+  cfg="$WORK/owners-case-$sh.json"; with_owners "Other,  ACME	third" "$cfg"
+  before=$(cat "$cfg")
+  : > "$WORK/claude.calls"
+  out=$(owners_run "$sh" "$P" "$cfg" acme); rc=$?
+  expect_eq "the owner named in another case, among spaces and tabs: exit 0" 0 "$rc"
+  expect_has "and it is found" "boardOwners already names acme" "$out"
+  expect_eq "and nothing is written" 0 "$(calls)"
+  expect_eq "and the settings stay" "$before" "$(cat "$cfg")"
+
+  cfg="$WORK/owners-prefix-$sh.json"; with_owners "acme-labs" "$cfg"
+  out=$(owners_run "$sh" "$P" "$cfg" acme); rc=$?
+  expect_eq "an owner whose name only starts the same is no match, so the owner is added" "acme-labs,acme" "$(owners_of "$cfg")"
+
+  for owner in a "$L39"; do
+    cfg="$WORK/owners-goodowner-$sh.json"; with_owners "other" "$cfg"
+    out=$(owners_run "$sh" "$P" "$cfg" "$owner"); rc=$?
+    expect_eq "owner [$owner]: exit 0" 0 "$rc"
+    expect_eq "owner [$owner]: is added" "other,$owner" "$(owners_of "$cfg")"
+  done
+
+  for start in '{"model": "x"}' '{"model": "x", "pluginConfigs": {"workbench-dev-team@claude-workbench": {"options": {"boardOwners": "", "watsonModel": "opus"}}}}'; do
+    cfg="$WORK/owners-empty-$sh.json"
+    printf '%s' "$start" > "$cfg"
+    : > "$WORK/claude.calls"
+    out=$(owners_run "$sh" "$P" "$cfg" acme); rc=$?
+    expect_eq "settings of $start: exit 0" 0 "$rc"
+    expect_eq "settings of $start: the row becomes acme, with no leading comma" acme "$(owners_of "$cfg")"
+    expect_eq "settings of $start: one write" 1 "$(calls)"
+    expect_eq "settings of $start: the other keys stay" "$(printf '%s' "$start" | jq -c '{model, w: .pluginConfigs["workbench-dev-team@claude-workbench"].options.watsonModel}')" "$(jq -c '{model, w: .pluginConfigs["workbench-dev-team@claude-workbench"].options.watsonModel}' "$cfg")"
+  done
+
+  for owner in "" "acme;x" "-acme" "acme-" "acme corp" "acme,other" $'acme\nx' "$L40"; do
+    cfg="$WORK/owners-badowner-$sh.json"; with_owners "other" "$cfg"
+    before=$(cat "$cfg")
+    : > "$WORK/claude.calls"
+    out=$(owners_run "$sh" "$P" "$cfg" "$owner"); rc=$?
+    expect_eq "owner [$owner]: exit 1" 1 "$rc"
+    expect_has "owner [$owner]: says it is not a login" "is not a GitHub login" "$out"
+    expect_eq "owner [$owner]: nothing is written" 0 "$(calls)"
+    expect_eq "owner [$owner]: the settings stay" "$before" "$(cat "$cfg")"
+  done
+
+  for shape in '["not", "an", "object"]' '{not json' '{"pluginConfigs": "x"}' '{"pluginConfigs": {"workbench-dev-team@claude-workbench": {"options": {"boardOwners": ["other"]}}}}'; do
+    cfg="$WORK/owners-bad-$sh.json"
+    printf '%s' "$shape" > "$cfg"
+    : > "$WORK/claude.calls"
+    out=$(owners_run "$sh" "$P" "$cfg" acme); rc=$?
+    expect_eq "settings of $shape: exit 1" 1 "$rc"
+    expect_has "settings of $shape: say boardOwners was not changed" "boardOwners was not changed" "$out"
+    expect_eq "settings of $shape: nothing is written" 0 "$(calls)"
+    expect_eq "settings of $shape: are left untouched" "$shape" "$(cat "$cfg")"
+  done
+
+  cfg="$WORK/owners-refuse-$sh.json"; with_owners "other" "$cfg"
+  before=$(cat "$cfg")
+  out=$(owners_run "$sh" "$P" "$cfg" acme refuse); rc=$?
+  expect_eq "a refused write: exit 1" 1 "$rc"
+  expect_has "and says so" "claude plugin configure refused boardOwners" "$out"
+  expect_eq "and the settings stay" "$before" "$(cat "$cfg")"
+
+  cfg="$WORK/owners-lose-$sh.json"; with_owners "other" "$cfg"
+  out=$(owners_run "$sh" "$P" "$cfg" acme lose); rc=$?
+  expect_eq "a write that lands nowhere: exit 1" 1 "$rc"
+  expect_has "and says the row is not set" "boardOwners is not other,acme" "$out"
+
+  cfg="$WORK/owners-noclaude-$sh.json"; with_owners "other" "$cfg"
+  out=$(owners_run "$sh" "$OTOOLS" "$cfg" acme); rc=$?
+  expect_eq "no claude on PATH: exit 1, so the real settings are never reached" 1 "$rc"
+  expect_eq "and the settings keep their owners" other "$(owners_of "$cfg")"
 done
 
 echo

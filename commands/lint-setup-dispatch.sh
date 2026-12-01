@@ -64,6 +64,26 @@ printf '%s' "$steps" | tr '\n' ' ' | grep -Fq 'Setup never deletes this task and
   || cases+=("setup no longer forbids deleting or disabling the Dispatch task")
 report "setup names Dispatch as the scheduled task, and forbids deleting or disabling it" ${cases[@]+"${cases[@]}"}
 
+hits=()
+while IFS= read -r line; do
+  [ -n "$line" ] && hits+=("$line")
+done < <(grep -n -i -E 'claude mcp (add|remove)|oauth/token|client_credentials|client[-_](id|secret)|Bearer|the-index|npm (install|i|add)([[:space:]]|$)|npm -g|npx( -y)? workbench-board' "$SETUP")
+while IFS= read -r line; do
+  [ -n "$line" ] && hits+=("npx not at the pinned GitHub ref: $line")
+done < <(grep -n -o -E 'npx -y [^ `"]+' "$SETUP" | grep -v -E ':npx -y (github:mike-bronner/workbench-board#|\$BA_PKG$)')
+report "setup registers no MCP server, fetches no OAuth token, and runs workbench-board only from its pinned GitHub ref" ${hits[@]+"${hits[@]}"}
+
+cases=()
+for tool in describe_board check_setup setup_board propose_settings open_settings_pr; do
+  printf '%s' "$steps" | grep -Fq "mcp__plugin_workbench-dev-team_workbench-board__$tool" \
+    || cases+=("setup's steps never name mcp__plugin_workbench-dev-team_workbench-board__$tool")
+done
+for state in triage backlog ready development review approved escalated 'done'; do
+  printf '%s\n' "$steps" | grep -Fq "| \`$state\` |" \
+    || cases+=("setup's state table has no row for $state")
+done
+report "setup prepares the boards with workbench-board's tools, and maps all eight logical states" ${cases[@]+"${cases[@]}"}
+
 echo
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
