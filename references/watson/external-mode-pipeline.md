@@ -73,7 +73,7 @@ Any other report, or an Agent call that fails, stops at `needs_mike` as well.
 Then read the criteria back, as Holmes does:
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/bin/holmes-read-ac.sh" <repo> <n>
+"${CLAUDE_PLUGIN_ROOT}/bin/holmes-read-ac.sh" <repo> <n> lestrade
 ```
 
 With `WORKBENCH_DEV_TEAM_EXTERNAL=1`, it reads the newest comment from `<me>`
@@ -172,7 +172,7 @@ Local mode then takes the branch as never pushed, and its `HEAD` as the head.
 Workdir: <clone path> (branch: <branch>, range: <base ref>...HEAD)
 Goal: <one or two sentences: the outcome the issue asks for, in your words>
 Context: <why the issue exists, in your words. Say that the repo is outside
-  The Index, that the criteria come from Lestrade's comment on <target>, and
+  every board, that the criteria come from Lestrade's comment on <target>, and
   that this review gates a draft PR Mike marks ready himself. In a Claude
   Code plugin repo, say that you ran `claude plugin test .` on this range in
   step 4, and give its result.>
@@ -273,7 +273,7 @@ does not already address also stops at `needs_mike`: there is nothing to do.
 
 State each point of feedback as one checkable criterion, in your own words.
 When the PR body names `Fixes #<m>`, add the criteria from
-`holmes-read-ac.sh <repo> <m>`, so the fix still meets the issue. Feedback that
+`holmes-read-ac.sh <repo> <m> lestrade`, so the fix still meets the issue. Feedback that
 asks for something those criteria rule out is a dispute: stop at `needs_mike`
 and name both sides.
 
