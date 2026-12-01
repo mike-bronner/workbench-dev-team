@@ -124,7 +124,7 @@ reviewer_held() {
   done
   printf '%s' "$held"
 }
-for probe in "holmes-index|Bash\nWrite|Write" "holmes-lens|Read\nWebFetch|WebFetch" "holmes-local|Read\nmcp__the-index__move|mcp__the-index__*" "holmes-index|Read\nmcp__the-index__move|" "holmes-lens|Read\nmcp__plugin_workbench-dev-team_workbench-board__move_item|mcp__plugin_workbench-dev-team_workbench-board__*" "holmes-local|Read\nmcp__plugin_workbench-dev-team_workbench-board__*|mcp__plugin_workbench-dev-team_workbench-board__*" "holmes-index|Read\nmcp__plugin_workbench-dev-team_workbench-board__move_item|"; do
+for probe in "holmes-board|Bash\nWrite|Write" "holmes-lens|Read\nWebFetch|WebFetch" "holmes-local|Read\nmcp__the-index__move|mcp__the-index__*" "holmes-board|Read\nmcp__the-index__move|" "holmes-lens|Read\nmcp__plugin_workbench-dev-team_workbench-board__move_item|mcp__plugin_workbench-dev-team_workbench-board__*" "holmes-local|Read\nmcp__plugin_workbench-dev-team_workbench-board__*|mcp__plugin_workbench-dev-team_workbench-board__*" "holmes-board|Read\nmcp__plugin_workbench-dev-team_workbench-board__move_item|"; do
   IFS='|' read -r agent tools want <<< "$probe"
   got="$(reviewer_held "$agent" "$(printf '%b' "$tools")")"
   if [ "${got# }" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ reviewer grant probe: $agent with $(printf '%b' "$tools" | tr '\n' ',') flags '${want:-nothing}'"
@@ -187,7 +187,7 @@ while IFS='|' read -r agent rel heading label; do
 done <<'EOF'
 watson|agents/watson.md|## Direct mode|Direct mode
 watson|skills/develop/SKILL.md|## 2. Plan before coding|/develop §2, which Direct mode follows
-watson|references/watson/index-mode-pipeline.md|### 6. Implement|Index mode (step 6)
+watson|references/watson/board-mode-pipeline.md|### 6. Implement|Board mode (step 6)
 holmes|agents/holmes.md|### 2.5. Decision request?|answer mode (§2.5)
 holmes|agents/holmes.md|##### 4a.5. Search `feedback/`|Index review (§4a.5)
 holmes|references/holmes/local-review.md|## §L4a|Local mode (§L4a)

@@ -36,10 +36,7 @@
 #      to end" is the requirement; a reference that quietly drops the CI step
 #      leaves an agent to invent one.
 #   5. No destructive command inside any fenced block in the reference, and the
-#      prohibition reaches every sub-agent Local mode dispatches. Index mode §4b
-#      clones into a `mktemp -d` directory it later removes with `rm -rf`, and
-#      the local target is the human's live tree — a copied command there
-#      deletes the work under review. What counts
+#      prohibition reaches every sub-agent Local mode dispatches. What counts
 #      as destructive is not decided here: the fenced blocks are fed to the
 #      shipped guard's own classifier, so the documentation is held to the rule
 #      the harness enforces rather than to a second copy of it that can drift.
@@ -55,11 +52,6 @@
 #      sub-agent reads the live tree under a clone path Local mode never makes.
 #   6. The local vault note never touches the top-lessons digest, and its path is
 #      keyed on something a local review can supply rather than a PR number.
-#   7. The Index-mode workflow still exists, unscathed. Local mode was added
-#      beside it, never on top of it — the scheduled pipeline is the only review
-#      path the board has.
-#   7b. Phase C's verification cap of 10 binds The Index mode and is lifted in
-#      Local mode, because local work carries no count cap.
 
 set -u
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -106,10 +98,10 @@ printf '%s' "$mode" | grep -Fq '**Local mode is the default.**' \
 printf '%s' "$mode" | grep -Fq 'Ambiguous prose resolves to Local mode' \
   || detect+=("ambiguous prose is no longer resolved to Local mode")
 printf '%s' "$mode" | grep -Fq 'Item ID: <n>' \
-  || detect+=("the 'Item ID: <n>' token that enters Index mode is not named")
-printf '%s' "$mode" | grep -Eq 'Ambiguous prose resolves to (The )?Index mode|Default to The Index mode' \
+  || detect+=("the 'Item ID: <n>' token that enters Board mode is not named")
+printf '%s' "$mode" | grep -Eq 'Ambiguous prose resolves to (The )?Board mode|Default to Board mode' \
   && detect+=("the direction is inverted: ambiguous prose resolves to the board")
-report "detection — Local mode is the default, Index mode needs the token" ${detect[@]+"${detect[@]}"}
+report "detection — Local mode is the default, Board mode needs the token" ${detect[@]+"${detect[@]}"}
 
 # ── 2. The three limits, stated where a local run reads them ──────────────────
 localsec="$(section '^## Local mode' "$HOLMES")"
@@ -176,7 +168,7 @@ for step in \
   '§1 fetch the item' '§2 find the PR' '§2.5 decision request' '§3 strike count' \
   '§4a read the issue and AC' '§4b check out the PR' '§4c CI status' \
   '§5 verdict' '§5.5 learnings'; do
-  grep -Fq "$step" "$LOCAL" || steps+=("no local answer stated for Index-mode $step")
+  grep -Fq "$step" "$LOCAL" || steps+=("no local answer stated for Board-mode $step")
 done
 for anchor in '§L3' '§L4a' '§L4b' '§L4c' '§L4-fallback' '§L5' '§L5.5' '§L6'; do
   grep -Fq "## $anchor" "$LOCAL" || steps+=("the reference has no $anchor section")
@@ -212,8 +204,7 @@ report "steps — every board-coupled step has a local replacement" ${steps[@]+"
 # Prose that merely names the verbs names them mid-sentence ("every other git
 # verb is forbidden. That includes restore, stash..."), which is never a command
 # position, so the warning text stays legal and nobody is taught to delete it to
-# get green. Index mode removes its clone with `rm -rf <checkout path>`; copied here that
-# deletes the work under review.
+# get green.
 fenced="$(awk '/^```/{f=!f; next} f' "$LOCAL")"
 destructive=()
 if ! classified="$(printf '%s\n' "$fenced" | node "$CLASSIFY" 2>&1)"; then
@@ -293,9 +284,7 @@ report "fallback — the inline path carries instructions a local review can fol
 
 # ── 6. The vault note: own key, and the shared digest left alone ──────────────
 # The digest ranks rejection categories by frequency to derive prevention rules,
-# and local reviews are a different population whose counts would skew it. The
-# note path is keyed on a PR number in Index mode, which a local review has not
-# got, so a key it can actually supply is part of the contract.
+# and local reviews are a different population whose counts would skew it.
 note="$(section '^## §L5.5' "$LOCAL")"
 vault=()
 [ -n "$note" ] || vault+=("no '## §L5.5' learnings section in the reference")
@@ -313,12 +302,11 @@ printf '%s\n' "$fenced" | grep -Fq '"local-review"' \
   || vault+=("the local-review tag is gone, so the two populations stop being separable")
 report "vault — a local note with its own key, the digest untouched" ${vault[@]+"${vault[@]}"}
 
-# ── 7. The Index-mode workflow survives intact ────────────────────────────────
 # Local mode was added beside the pipeline, never on top of it. The board has no
 # other review path, so a regression here breaks every scheduled tick.
 index=()
-grep -Fq '## The Index-mode workflow' "$HOLMES" \
-  || index+=("the Index-mode workflow heading is gone from holmes.md")
+grep -Fq '## The Board-mode workflow' "$HOLMES" \
+  || index+=("the Board-mode workflow heading is gone from holmes.md")
 for call in 'mcp__the-index__get_item(' 'mcp__the-index__submit_review(' 'mcp__the-index__move('; do
   grep -Fq "$call" "$HOLMES" || index+=("the Index path no longer calls $call")
 done
@@ -328,7 +316,6 @@ for step in '### 1. Fetch the item' '### 3. Compute the strike count' \
 done
 report "index — the board review path is unchanged and complete" ${index[@]+"${index[@]}"}
 
-# ── 7b. The verification cap binds The Index mode only ────────────────────────
 # Mike, 2026-10-05: local work has no count cap, and Index work stays limited.
 # Phase C's cap of 10 is the one count cap Local mode inherited, so both halves
 # are pinned: lifted in §L3, still in force for the board review.
@@ -336,18 +323,18 @@ cap=()
 l3="$(awk '/^## §L3/{f=1;next} f && /^## /{exit} f' "$LOCAL" | tr '\n' ' ')"
 printf '%s' "$l3" | grep -Fq 'The 10-verification cap does not apply' \
   || cap+=("§L3 no longer lifts the 10-verification cap in Local mode")
-grep -Fq 'Cap: 10 verifications per review, in priority order, in The Index mode only.' "$PHASES" \
-  || cap+=("Phase C no longer caps The Index mode at 10 verifications, or no longer scopes the cap to it")
-report "cap — Phase C's verification cap binds The Index mode, never Local mode" ${cap[@]+"${cap[@]}"}
+grep -Fq 'Cap: 10 verifications per review, in priority order, in Board mode only.' "$PHASES" \
+  || cap+=("Phase C no longer caps Board mode at 10 verifications, or no longer scopes the cap to it")
+report "cap — Phase C's verification cap binds Board mode, never Local mode" ${cap[@]+"${cap[@]}"}
 
 # ── 7c. Each composed mode file carries its own mode, and only it ─────────────
 modes=()
 LOCAL_MODE="$DIR/holmes-local.md"
-INDEX_MODE="$DIR/holmes-index.md"
-for f in "$LOCAL_MODE" "$INDEX_MODE"; do
+BOARD_MODE="$DIR/holmes-board.md"
+for f in "$LOCAL_MODE" "$BOARD_MODE"; do
   [ -f "$f" ] || modes+=("missing mode file: $(basename "$f")")
 done
-if [ -f "$LOCAL_MODE" ] && [ -f "$INDEX_MODE" ]; then
+if [ -f "$LOCAL_MODE" ] && [ -f "$BOARD_MODE" ]; then
   local_mode_sec="$(section '^## Local mode' "$LOCAL_MODE" | tr '\n' ' ')"
   for line in 'Code holds the three limits of the mode' 'references/holmes/local-review.md` first, before any other action in this mode' '**The rubric is the brief.**'; do
     printf '%s' "$local_mode_sec" | grep -Fq "$line" \
@@ -362,21 +349,20 @@ if [ -f "$LOCAL_MODE" ] && [ -f "$INDEX_MODE" ]; then
   done
   grep -Fq '### 5. Submit your verdict' "$LOCAL_MODE" \
     && modes+=("holmes-local.md carries the board verdict, which Local mode replaces")
-  for step in '## The Index-mode workflow' '### 1. Fetch the item' '### 3. Compute the strike count' \
+  for step in '## The Board-mode workflow' '### 1. Fetch the item' '### 3. Compute the strike count' \
               '### 5. Submit your verdict' '### 5.5. Record review learnings'; do
-    grep -Fq "$step" "$INDEX_MODE" || modes+=("holmes-index.md lost '$step'")
+    grep -Fq "$step" "$BOARD_MODE" || modes+=("holmes-board.md lost '$step'")
   done
-  grep -q '^## Local mode' "$INDEX_MODE" \
-    && modes+=("holmes-index.md carries the Local-mode section")
+  grep -q '^## Local mode' "$BOARD_MODE" \
+    && modes+=("holmes-board.md carries the Local-mode section")
 fi
-report "modes — holmes-local carries the limits, holmes-index the board path" ${modes[@]+"${modes[@]}"}
+report "modes — holmes-local carries the limits, holmes-board the board path" ${modes[@]+"${modes[@]}"}
 
 # ── 8. The orchestrate skill dispatches the mode it now describes ─────────────
-# This is the file an orchestrating session reads before choosing an agent. A
-# stale "Index mode only" there means the new mode is never dispatched at all.
+# This is the file an orchestrating session reads before choosing an agent.
 routing=()
-grep -Fq '**Index mode only**' "${ORCH[@]}" \
-  && routing+=("the team table still calls Holmes Index-mode only")
+grep -Fq '**Board mode only**' "${ORCH[@]}" \
+  && routing+=("the team table still calls Holmes Board-mode only")
 grep -Fq 'Lestrade and Holmes are coupled to The Index board' "${ORCH[@]}" \
   && routing+=("the skill still says Holmes is board-coupled")
 grep -hF 'workbench-dev-team:holmes' "${ORCH[@]}" | grep -Fq 'Local mode' \
@@ -483,7 +469,7 @@ done
 report "range — Local mode reviews a named committed range, never an unwound one" ${range[@]+"${range[@]}"}
 
 final=()
-for f in "$HOLMES" "$DIR/holmes-local.md" "$DIR/holmes-index.md" "$DIR/holmes-external.md"; do
+for f in "$HOLMES" "$DIR/holmes-local.md" "$DIR/holmes-board.md" "$DIR/holmes-external.md"; do
   flat="$(tr '\n' ' ' < "$f" | tr -s ' ')"
   for want in \
     'The gate records green only from plain foreground lines: one command per call, with no assignment, pipe, redirect, `;`, `cd`, subshell or heredoc.' \

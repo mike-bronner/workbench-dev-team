@@ -8,7 +8,7 @@ FAIL=0
 ok()  { PASS=$((PASS + 1)); echo "  ✅ $1"; }
 bad() { FAIL=$((FAIL + 1)); echo "  ❌ $1"; }
 
-for rel in agents/holmes.md agents/holmes-index.md; do
+for rel in agents/holmes.md agents/holmes-board.md; do
   file="$ROOT/$rel"
   [ -f "$file" ] || { bad "$rel — missing"; continue; }
   reads=$(grep -c 'gh api --paginate' "$file")
@@ -33,7 +33,7 @@ for rel in agents/holmes.md agents/holmes-index.md; do
     || bad "$rel — the strike read does not say a failed read is not zero strikes"
 done
 
-pipeline="$ROOT/references/watson/index-mode-pipeline.md"
+pipeline="$ROOT/references/watson/board-mode-pipeline.md"
 calls=$(grep -c 'bin/trusted-comments.sh" <repo> <issue_number>' "$pipeline")
 [ "$calls" -ge 1 ] && ok "the pipeline reads trusted issue comments ($calls calls)" \
   || bad "the pipeline has no trusted-comments.sh call on the issue"

@@ -38,7 +38,7 @@ For code implementation, bug fixes, refactors, and tests, use the \`/workbench-d
 
 For any git commit message — manual, scripted, or agent-driven — use the \`/workbench-dev-team:git-commit\` skill. It enforces Conventional Commits + Gitmoji format with full type/emoji references. This applies universally, not just to dev-team automation.
 
-**Dev-team commits.** No lane asks before a plain commit or an ordinary push. A sub-agent may commit and push, never asks to, and never merges. In Direct mode Watson leaves the tree uncommitted for Holmes's review, and hands back the diff, the full \`git status\` list, and the proposed commit message. The orchestrator takes the uncommitted tree from there. Index-mode development commits and pushes unattended from the dispatcher's top-level run, and never asks about committing or pushing.
+**Dev-team commits.** No lane asks before a plain commit or an ordinary push. A sub-agent may commit and push, never asks to, and never merges. In Direct mode Watson leaves the tree uncommitted for Holmes's review, and hands back the diff, the full \`git status\` list, and the proposed commit message. The orchestrator takes the uncommitted tree from there. Board-mode development commits and pushes unattended from the dispatcher's top-level run, and never asks about committing or pushing.
 
 ## Dev-team delegation
 

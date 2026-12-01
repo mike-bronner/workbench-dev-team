@@ -180,7 +180,7 @@ section|orchestrate-github|## Issue creation, two identities
 section|orchestrate-github|## Opening a PR
 section|orchestrate-modes|## Holmes can review Direct-mode work first
 section|orchestrate-modes|## The team's modes
-section|orchestrate-modes|## Watson's Index-mode dispatch
+section|orchestrate-modes|## Watson's Board-mode dispatch
 section|orchestrate-modes|## What the dispatcher does
 section|orchestrate-modes|## Model and effort come from the config, never from you
 phrase|orchestrate|Units that share files run one at a time, the short unit first.
@@ -206,7 +206,7 @@ phrase|orchestrate-modes|check the log for `Permission denied:` lines
 phrase|orchestrate|**The full suite runs once, last.**
 phrase|orchestrate|No sub-agent runs the full suite: it hands back.
 phrase|orchestrate|ask the human through `AskUserQuestion` whether they run the full suite or Holmes does. On the Holmes pick, dispatch Holmes on a brief whose `Goal:` begins `Final suite run:`.
-phrase|orchestrate|On an Index-mode PR, CI is that final run, and Holmes adds none.
+phrase|orchestrate|On a Board-mode PR, CI is that final run, and Holmes adds none.
 phrase|orchestrate|In a plugin repo, Watson also runs `claude plugin test .`.
 phrase|orchestrate|No brief slot asks for a test run outside this timeline
 phrase|orchestrate|Never run the full suite yourself.
@@ -289,7 +289,7 @@ elif [ "$par_line" -gt "$dp_line" ]; then
 fi
 section="$(awk '/^## Dispatch in parallel/{f=1;next} f && /^## /{exit} f' "$SKILL" | tr '\n' ' ')"
 for phrase in 'Dispatch every independent unit at once' 'Never serialize out of habit' \
-              'Local work has no count cap' 'one Watson per' 'every Index-mode cap stays' \
+              'Local work has no count cap' 'one Watson per' 'every Board-mode cap stays' \
               'Only for units you dispatched' 'git merge --squash' \
               'Only then remove each worktree, branch and database' 'One commit follows the green final run'; do
   printf '%s' "$section" | grep -Fq "$phrase" || parallel+=("the parallel rule no longer says '$phrase'")

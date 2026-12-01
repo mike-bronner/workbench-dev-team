@@ -129,7 +129,7 @@ The Index is limited."
   Direct mode, Holmes's Local mode, and research dispatches, and an agent's own
   fan-out inside Local or Direct mode as well.
 - **The Index pipeline stays bounded on purpose.** Scheduled Dispatch keeps one
-  new Watson per tick, and the Index-mode caps stay. Mike keeps scheduled
+  new Watson per tick, and the Board-mode caps stay. Mike keeps scheduled
   throughput bounded deliberately.
 - **Same-repo units get worktrees the orchestrator provisions**, for the reason
   in the workspace section above. That is local work only: the Index pipeline
@@ -159,13 +159,13 @@ run due hands back, and the orchestrator asks him through `AskUserQuestion`
 whether he runs it himself or Holmes runs it on a brief whose `Goal:` begins
 `Final suite run:`. Holmes's final run happens only on that pick.
 
-An Index-mode pull request gets no such Holmes run. CI already runs the full
+A Board-mode pull request gets no such Holmes run. CI already runs the full
 suite on the pull request, in the repo's own toolchain, and Holmes's step 4c
 reads its result. A Holmes run there would duplicate CI in a scratch clone whose
 toolchain may not match. CI has no Claude Code, so in a Claude Code plugin repo
 the unattended Watson runs `claude plugin test .` before he opens or updates
 the PR. Mike made that the one exception to Watson's full-suite rule, for The
-Index mode and External mode only.
+Board mode and External mode only.
 
 The agents' own rules limit their runs, but the orchestrator writes the briefs.
 A brief that asks for "the suite passes", or an orchestrator that runs the full
@@ -343,7 +343,7 @@ Three consequences follow from where the criteria come from.
   slot existed. Mike's bar is that an agent asks only when it cannot fill a gap
   itself, and is never kept from working when it already has what it needs.
 - **The machine tokens stay exempt.** `Item ID: <n>` and
-  `Repo sweep: <owner/repo>` carry no brief. For a Watson or Holmes Index-mode
+  `Repo sweep: <owner/repo>` carry no brief. For a Watson or Holmes Board-mode
   run, the item's acceptance criteria, written by Lestrade at triage, are the
   Acceptance list. Lestrade's own flow does not change: it writes those criteria
   and consumes none.

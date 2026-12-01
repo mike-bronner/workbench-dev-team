@@ -1,7 +1,7 @@
 import type { VerdictLedger as Ledger } from '../../types'
 import { PLUGIN } from './spawn'
 
-export const INDEX_MODE = `${PLUGIN}:holmes-index`
+export const BOARD_MODE = `${PLUGIN}:holmes-board`
 export const LOCAL_MODE = `${PLUGIN}:holmes-local`
 export const EXTERNAL_MODE = `${PLUGIN}:holmes-external`
 

@@ -18,7 +18,7 @@ order:
 
 Cache the answer per repo for the rest of the session.
 
-To dispatch Lestrade, or Holmes in Index mode, you also need the **item ID** for
+To dispatch Lestrade, or Holmes in Board mode, you also need the **item ID** for
 the issue/PR (Holmes's Local mode needs none — it reads no board):
 `mcp__the-index__find_item(repo, issue_number)`. If that call fails or errors,
 fall back to the `list_items` scan. If the repo is governed but the item can't

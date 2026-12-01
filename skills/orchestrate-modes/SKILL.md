@@ -1,6 +1,6 @@
 ---
 name: orchestrate-modes
-description: The dev team's modes, a topic skill of orchestrate. Holds Lestrade's sweep mode, Watson's Direct and Index modes, Holmes's Local mode on a tree or a committed range, the Index-mode dispatcher, and where model and effort come from. Load it with orchestrate when a mode is in question.
+description: The dev team's modes, a topic skill of orchestrate. Holds Lestrade's sweep mode, Watson's Direct and Board modes, Holmes's Local mode on a tree or a committed range, the Board-mode dispatcher, and where model and effort come from. Load it with orchestrate when a mode is in question.
 when_to_use: Dispatching Watson or Holmes by `Item ID: <n>`, Lestrade by `Repo sweep: <owner/repo>`, or Holmes on Watson's uncommitted tree or a committed range, or when the user asks which mode, model, or effort an agent runs, how a dispatcher run is tracked, or to "find blockers" or "mark dependencies" in a repo.
 ---
 
@@ -35,7 +35,7 @@ uncommitted working tree in the brief's `Workdir:`, tracked changes and
 untracked files — against the brief's `Acceptance:` list as its rubric, and
 returns the verdict as prose. Holmes's Local mode makes no The Index call and
 no GitHub write at all, so it is safe on any repo, governed or not. Both agents
-run the off-board mode by default and switch to Index mode only on the
+run the off-board mode by default and switch to Board mode only on the
 `Item ID: <n>` token, so a brief needs no mode marker.
 
 **Holmes's Local mode also reviews a committed range.** A PR on a repo The
@@ -55,16 +55,16 @@ uncommitted tree: name the range.
 |---|---|
 | Implement, fix, refactor, add tests, edit docs | **Watson** (Index or Direct mode) |
 | Triage an item, write acceptance criteria | **Lestrade** |
-| Review a PR with a board item | **Holmes** (Index mode) |
+| Review a PR with a board item | **Holmes** (Board mode) |
 | Review a PR with no board item, or on an ungoverned repo | **Holmes** (Local mode, on the committed range) |
 | Review uncommitted local work | **Holmes** (Local mode) |
 | Find where something lives, map a codebase | `Explore` |
 | Sketch an approach before any code exists | `Plan` |
 | Answer a question that writes no file | `general-purpose` |
 
-## Watson's Index-mode dispatch
+## Watson's Board-mode dispatch
 
-**A Watson Index-mode run goes through the dispatcher.** Dispatch
+**A Watson Board-mode run goes through the dispatcher.** Dispatch
 `Item ID: <n>` to Watson as usual. The dev-team mod runs
 `~/.claude-workbench/bin/dispatch-agent.sh` in place of the Agent call,
 because only the dispatcher gives the run its pipeline flag, and returns the
@@ -77,7 +77,7 @@ The run exits 0 even when calls were refused, so check the log for
 
 ## What the dispatcher does
 
-A Watson Index-mode run ends in commits and pushes, with nobody to answer a
+A Watson Board-mode run ends in commits and pushes, with nobody to answer a
 prompt. Only the top-level loop of a `claude -p --agent` run carries
 `WORKBENCH_DEV_TEAM_PIPELINE=1`, which answers its prompts inside the
 pipeline's roots. The Agent tool can start no such run, so the dev-team mod
@@ -89,7 +89,7 @@ and exports the flag.
 budget — runs the circuit-breaker pre-flight, backgrounds the run in auto mode
 with nobody to answer a prompt, and prints the log path. The run's folder is
 made in `~/Developer/scratchpad` and deleted when the run ends. How to read its
-output and track the run: "Watson's Index-mode dispatch" above.
+output and track the run: "Watson's Board-mode dispatch" above.
 
 ## Model and effort come from the config, never from you
 

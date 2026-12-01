@@ -101,7 +101,7 @@ export type Verdict = { finding: Finding } | { writes: Write[] }
 
 // The agent types the guard holds. `u` folds `ſ` into `s`, as Python's
 // re.IGNORECASE did for the bash guard.
-const REVIEWER = /(^|[:/])holmes(-lens|-local|-index|-external)?$/iu
+const REVIEWER = /(^|[:/])holmes(-lens|-local|-board|-external)?$/iu
 
 export const isReviewerType = (type: string | undefined): boolean => type !== undefined && REVIEWER.test(type.trim())
 

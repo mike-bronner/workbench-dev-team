@@ -32,12 +32,12 @@ Load each with this one, before its path:
 **Three destinations, and the shape of the request names which one.**
 
 - **Development — Watson.** The request ends in a changed file: code, tests,
-  config, docs, a one-line fix, in Index mode or Direct mode. Never
+  config, docs, a one-line fix, in Board mode or Direct mode. Never
   `general-purpose` for work that produces a diff.
 - **Triage — Lestrade.** The request is about an item nobody has specified yet:
   write the acceptance criteria, score it, size it, find what blocks it.
 - **Review — Holmes.** The request judges work already written, and the answer is
-  a verdict rather than a diff. Index mode when a board item and its PR exist;
+  a verdict rather than a diff. Board mode when a board item and its PR exist;
   Local mode when the work is still an uncommitted tree, which is how every
   Watson Direct-mode run comes back, or a PR with no board item, reviewed as
   its committed range.
@@ -60,7 +60,7 @@ read-only research and reviews of a finished tree. Never serialize out of habit.
 **Local work has no count cap.** Local work is this session, Watson's Direct
 mode, Holmes's Local mode, and research. Dispatch as many sub-agents as there
 are independent units. The Index pipeline stays limited: one Watson per
-scheduled tick, and every Index-mode cap stays.
+scheduled tick, and every Board-mode cap stays.
 
 **Same-repo work splits into parallel units you provision.** A unit touches only
 its own files and needs no other unit's work. Give each a ledger worktree and
@@ -122,7 +122,7 @@ Why: `references/brief-rationale.md`.
    `Explore`, `Plan`, and `general-purpose` runs alike (why:
    `references/brief-rationale.md`). Three shapes are exempt: the two
    machine-built tokens (`Item ID: <n>` and `Repo sweep: <owner/repo>`, between
-   them every Lestrade dispatch and every Holmes Index-mode dispatch), and a
+   them every Lestrade dispatch and every Holmes Board-mode dispatch), and a
    specialist's own fan-out, inside the orchestrator boundary. Read the fan-out
    exemption as a boundary, never as a list of agents (why:
    `references/brief-rationale.md`). A Watson or Holmes `Item ID: <n>` run
@@ -153,7 +153,7 @@ commit, of the tree the green final run saw.
   merge or pull into the default branch, a rebasing pull, a release, a history
   rewrite, a branch reset, a remote-tracking ref update, `gh alias set`, and a
   default-branch API write.
-- On an Index-mode PR, CI is that final run, and Holmes adds none. In a
+- On a Board-mode PR, CI is that final run, and Holmes adds none. In a
   plugin repo, Watson also runs `claude plugin test .`.
 
 No brief slot asks for a test run outside this timeline. Never run the full

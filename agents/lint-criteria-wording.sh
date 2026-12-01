@@ -170,16 +170,16 @@ for where, text in ((f"{where} testability lens", lens), ("references/lestrade/s
         else:
             bad(f"{where} — lists no {kind} words")
 
-watson = section(read("agents/watson-index.md"), "## Rules — The Index mode")
-require("agents/watson-index.md Index-mode rules", watson, [
+watson = section(read("agents/watson-board.md"), "## Rules — Board mode")
+require("agents/watson-board.md Board-mode rules", watson, [
     "Read a removal-worded criterion as the coverage it describes.",
     f"An older item can carry a criterion with {MUTA}, or one that holds both a removal word and a failure word",
     "meet it with a test that covers that behavior",
     "Run no mutation testing of any kind for it",
 ])
 
-holmes = section(read("agents/holmes-index.md"), "#### 4d. Check conformance against the acceptance criteria")
-require("agents/holmes-index.md step 4d", holmes, [
+holmes = section(read("agents/holmes-board.md"), "#### 4d. Check conformance against the acceptance criteria")
+require("agents/holmes-board.md step 4d", holmes, [
     "Judge a removal-worded criterion as the coverage it describes.",
     f"An older item can carry a criterion with {MUTA}, or one that holds both a removal word and a failure word",
     "It is met when a test covers that behavior, and you judge that by reading the tests.",

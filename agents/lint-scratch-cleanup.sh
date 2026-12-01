@@ -6,11 +6,6 @@
 # none of the plugin's shell logic. tests/scratch.test.ts holds the mod that
 # carries the rule out.
 #
-#   2. No Markdown instruction under agents/ or skills/ makes scratch with a
-#      `<scratch root>` template, except the three shared clones, each of which
-#      its own step deletes: the Watson Index pipeline's, Holmes's Index-mode PR
-#      checkout, which his helpers read while his turn may have ended, and
-#      Lestrade's Item-mode clone.
 #   3. Every helper skeleton in review-phases.md carries the same validation
 #      block: run the existing tests in place, and copy nothing into scratch.
 #      One skeleton worded its own way is a helper that makes a copy again.
@@ -64,8 +59,8 @@ done
 
 # ── 2. No <scratch root> template outside the Watson pipeline's clone ──────────
 templated="$(cd "$ROOT" && grep -rn --include='*.md' 'mktemp -d <scratch root>' agents skills references \
-  | grep -v '^references/watson/index-mode-pipeline.md:' \
-  | grep -Ev '^agents/(holmes|holmes-index|lestrade|lestrade-item)\.md:[0-9]+:mktemp -d <scratch root>/(holmes|lestrade)\.XXXXXX ')"
+  | grep -v '^references/watson/board-mode-pipeline.md:' \
+  | grep -Ev '^agents/(holmes|holmes-board|lestrade|lestrade-item)\.md:[0-9]+:mktemp -d <scratch root>/(holmes|lestrade)\.XXXXXX ')"
 if [ -z "$templated" ]; then
   ok "no Markdown instruction makes scratch from a <scratch root> template outside the three shared clones"
 else

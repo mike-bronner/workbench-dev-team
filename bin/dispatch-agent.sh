@@ -477,8 +477,8 @@ STAMP=$(date +%Y%m%d-%H%M%S)
 # bin/compose-agents.sh. `--agent` resolves a type before any hooks module
 # loads, so these are agent files and never a type the dev-team mod registers.
 case "$AGENT" in
-  watson) MODE_TYPE=watson-index ;;
-  holmes) MODE_TYPE=holmes-index ;;
+  watson) MODE_TYPE=watson-board ;;
+  holmes) MODE_TYPE=holmes-board ;;
   lestrade) if [ "$SWEEP" = 1 ]; then MODE_TYPE=lestrade-sweep; else MODE_TYPE=lestrade-item; fi ;;
 esac
 [ -z "$EXTERNAL" ] || MODE_TYPE=$AGENT-external

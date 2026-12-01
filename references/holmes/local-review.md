@@ -2,7 +2,7 @@
 
 On-demand detail for `agents/holmes.md`. Sherlock Holmes reads this file when a
 prose brief puts him in **Local mode**, and follows it end to end in place of the
-Index-mode workflow (§1–§6 of the agent prompt). **A brief whose `Goal:` begins
+Board-mode workflow (§1–§6 of the agent prompt). **A brief whose `Goal:` begins
 `Final suite run:` is not a review:** follow §L6 and nothing else.
 
 **What Local mode reviews: one of two targets, and the brief's `Workdir:`
@@ -23,7 +23,7 @@ names which.**
 `git reset --soft` rewrites the branch under review, and the review guard
 refuses it. Name the range instead.
 
-A pull request with a board item is not a Local-mode target. Index mode
+A pull request with a board item is not a Local-mode target. Board mode
 reviews it and signs the verdict.
 
 **Three hard limits, before anything below** — the same three `agents/holmes.md`
@@ -47,7 +47,7 @@ states, in full here.
     `chmod`, no `chown`, no `rm`, no `mv`, no `truncate`, no formatter or linter
     run with a write flag, no commit. A file-mode change is a write.
 
-  Index mode's §4b begins by deleting its clone path; **that line has no local
+  Board mode's §4b begins by deleting its clone path; **that line has no local
   counterpart, and running it here would destroy the work under review.** The no-patch
   posture you already hold on code covers you; §L4 is what carries the same
   limit to every sub-agent you dispatch.
@@ -70,7 +70,7 @@ output.
 
 ## What carries over unchanged, and what is replaced
 
-| Index-mode step | Local mode |
+| Board-mode step | Local mode |
 |---|---|
 | §0 config line (`fanout`, `lensModel`) | **unchanged** — the mod adds it the same way |
 | §1 fetch the item | **replaced** — the brief is the input; there is no item |
@@ -107,11 +107,11 @@ Two consequences, both mechanical:
   wrong from the start.
 - **The 10-verification cap does not apply.** Local work carries no count cap,
   so verify every finding Phase C sends to a track, however many there are. The
-  cap and its priority order stay in force in The Index mode.
+  cap and its priority order stay in force in Board mode.
 
 ## §L4a — the rubric is the brief, and you never amend it
 
-Index mode's rubric is the acceptance criteria, which Holmes is forbidden to
+Board mode's rubric is the acceptance criteria, which Holmes is forbidden to
 write or amend. A local review has no criteria to fetch from an issue. **The
 brief's `Acceptance:` list is the rubric**: numbered criteria, each one a
 condition you can check, written by whoever dispatched the work.
@@ -138,7 +138,7 @@ downstream of it reads those rules.
 No clone, no checkout, no scratch directory. Every lens reviewer and every
 verifier reads the same absolute `Workdir:` path you were given, in place.
 
-Establish the change under review first — it is what `gh pr diff` is in Index
+Establish the change under review first — it is what `gh pr diff` is in Board
 mode, and it is the map every lens starts from. **Which commands establish it
 depends on the target** (see the top of this file).
 
@@ -194,7 +194,7 @@ remote tip to compare.
 
 **Check the head the same way.** A PR branch that already existed locally can
 be behind the author's last push, and the range would then end at an old head.
-Index mode always reviews the PR's current push, and so must this route.
+Board mode always reviews the PR's current push, and so must this route.
 `<head>` below is the branch `Workdir:` names, and `<n>` is the PR number its
 `pr: <n>` field names. Read the PR's current head from the first source that
 applies:
@@ -256,7 +256,7 @@ Never pick a base the brief did not name.
 
 ## §L4c — run the tests that cover the change
 
-Index mode does not run tests locally because the toolchain is wrong and it is
+Board mode does not run tests locally because the toolchain is wrong and it is
 slow. The toolchain holds no problem here: you are sitting in the repository's
 own working directory, on the human's machine, with its toolchain installed. So
 run the tests that cover the change: the tests it adds, and the existing tests
@@ -284,7 +284,7 @@ that installs or upgrades anything, never a commit.
   out destructively.
 - **No covering test you can discover** → say so in the verdict, and the
   test-honesty lens reads the test files closely instead. Same fallback as an
-  Index-mode PR with no CI configured.
+  Board-mode PR with no CI configured.
 
 A green run tells you the tests *pass*. The test-honesty lens still reads them
 to judge whether they mean anything.
@@ -389,7 +389,7 @@ layered over this path; this path is complete on its own.
 
 Apply §4d and §4e unchanged: the rubric is the contract, findings route by the
 coherent unit first, then coupling, then locality. The **coherent unit of work**
-is what the brief's `Goal:` sets out to deliver, exactly as the issue is in Index
+is what the brief's `Goal:` sets out to deliver, exactly as the issue is in Board
 mode.
 
 Three outcomes, and only three. None of them writes anywhere.
@@ -420,7 +420,7 @@ that predates it, and outside the brief's scope. It goes under `## Issues Found`
 and the verdict is changes requested. A finding that only another repo can fix
 does not hold the verdict. Name it, its location and its owning project in a
 `## Findings for other projects` section, so the orchestrator sends it to that
-project's session. Same body as Index
+project's session. Same body as Board
 mode: `## Issues Found`, `## What's Good`, `## 📋 Non-blocking follow-ups`, and
 `## Findings for other projects`.
 There is no `## Unverified Observations` section, because Local mode has no
@@ -449,7 +449,7 @@ that clears the debt gate is listed as **recommended for tracking**, with the
 reason, and the human decides whether it becomes an issue. The one-anchor cap is irrelevant when nothing is minted.
 
 There is no board item to re-read before writing, because nothing is written to a
-board. The Index-mode freshness check (§5) has no local counterpart.
+board. The Board-mode freshness check (§5) has no local counterpart.
 
 ## §L5.5 — one learnings note, and the digest stays untouched
 
@@ -459,7 +459,7 @@ the board reviews, and it never feeds the shared ranking.
 **Do not read, increment, or write `dev-team/top-lessons.md`.** That digest ranks
 rejection categories by frequency to derive prevention rules, and its
 clean-approval tally counts board reviews. Local counts would skew both. This is
-the one step where Local mode does less than Index mode on purpose.
+the one step where Local mode does less than Board mode on purpose.
 
 Neither §5.5 path fits as written: there is no prior Holmes change-request to
 compare against, so there is no failure→fix pair (Path A), and there is no round
@@ -535,7 +535,7 @@ history:
 ```
 
 A memory-write failure is logged and never changes your verdict or blocks your
-report — same rule as Index mode.
+report — same rule as Board mode.
 
 ## §L6 — the final suite run: the full suite, once, and nothing else
 

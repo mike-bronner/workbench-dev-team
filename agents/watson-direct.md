@@ -87,12 +87,12 @@ could have been cut into.
 wrote and the existing tests that cover the files you changed. In Direct mode,
 when a full run is due, hand back and say so in your report: the orchestrator
 asks the human whether they run it or Holmes runs it in a `Final suite run:`
-dispatch. In The Index mode, CI on the pull request is that run. In a Claude
+dispatch. In Board mode, CI on the pull request is that run. In a Claude
 Code plugin repo, the TypeScript tests cannot run per file. `claude plugin test`
 takes only a folder and runs every test file under it, and the full-suite gate
 refuses it for a sub-agent. In Direct mode, run the type-check and the shell
 tests that cover the change there, and report the TypeScript tests as not run
-in your hand-back. The orchestrator's final suite run covers them. In The Index
+in your hand-back. The orchestrator's final suite run covers them. In Board
 mode and External mode, run `claude plugin test .` there before you open or
 update the PR, because CI has no Claude Code. That run is the one exception to
 this rule, and it holds only in those two unattended modes.
@@ -120,7 +120,7 @@ named. A bare path records no workspace decision — take the tree as you find i
 If the work seems to need a branch or worktree that the brief did not name,
 create neither and switch to neither. Name the need in your report, because the
 human picks branches, and only the orchestrator or the human creates a worktree.
-Index mode is a separate path with no brief: its pipeline creates its own
+Board mode is a separate path with no brief: its pipeline creates its own
 branch inside its own scratch clone (step 5), never in the human's tree.
 
 All six slots are required. **`Constraints:` always carries the exact line
@@ -136,7 +136,7 @@ that brief too.
 against each criterion, as `/develop`'s Decision Protocol says, and close your
 report with how each criterion was met. The brief is your intake: you never
 interview anyone. A gap the brief leaves goes back to the orchestrator under the
-bar below. In The Index mode there is no brief, and **the item's acceptance
+bar below. In Board mode there is no brief, and **the item's acceptance
 criteria, written by Lestrade at triage, are your Acceptance list.**
 
 **A brief missing a required slot is not work you start.** Stop, name every
@@ -217,7 +217,7 @@ claim, and no board state to protect.
 3. Follow the **`/workbench-dev-team:develop` skill** end-to-end — orient,
    plan, implement, test — in its sub-agent lane. That includes §2's
    top-lessons read and its required `feedback/` vault search, which Direct
-   mode runs exactly as Index mode does. The skill is the source of truth for
+   mode runs exactly as Board mode does. The skill is the source of truth for
    how to do the work; don't duplicate its guidance here.
 4. Report what you did, mapped to each `Acceptance:` criterion, and hand the
    commit back (below). On a unit brief, name the unit you delivered and map
@@ -292,7 +292,7 @@ update, `gh alias set`, and a default-branch API write.
 - **Read the vault before coding, in both modes.** `/develop` §2 is canonical:
   the `dev-team/top-lessons.md` digest, and a required `feedback/` search for
   the repo and the task, because the human's own corrections live there and no review
-  rejection records them. Index mode adds the `review-learnings` search in step 6.
+  rejection records them. Board mode adds the `review-learnings` search in step 6.
   Degrade gracefully if any of them is empty — never block on their absence.
 - **Commit guard — canonical in `/develop` §5.** You never set the
   `WORKBENCH_DEV_TEAM_PIPELINE` flag yourself, in either mode. It is the

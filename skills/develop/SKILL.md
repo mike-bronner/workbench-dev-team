@@ -258,7 +258,7 @@ command to get past a refusal. **Hand the work back instead**, in your final rep
    on a tree that is not, is how a change gets lost.
 
 The report never asks to commit and never invites a commit. The orchestrator
-takes the uncommitted tree from there. An Index-mode run that finds its commits refused was dispatched
+takes the uncommitted tree from there. A Board-mode run that finds its commits refused was dispatched
 without the pipeline flag: report that to the session that dispatched you, and
 stop.
 

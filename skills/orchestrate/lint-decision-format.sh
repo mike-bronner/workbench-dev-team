@@ -23,8 +23,6 @@
 #   4. Watson's blocked-fork comment uses the table and a recommendation.
 #   5. The develop skill puts the recommendation after the table.
 #  8a. A sub-agent never asks to commit, and no report template invites one.
-#  8b. Index-mode development never asks, offers, or waits for approval to
-#      commit or push.
 #   9. The README names every lint script, with the right count.
 
 set -u
@@ -105,10 +103,10 @@ if [ -n "$s" ]; then
 fi
 
 # 4. Watson's blocked-fork comment in the pipeline.
-section references/watson/index-mode-pipeline.md '#### If a fork blocks you' 'Then move the item' index-mode-pipeline
+section references/watson/board-mode-pipeline.md '#### If a fork blocks you' 'Then move the item' board-mode-pipeline
 if [ -n "$s" ]; then
-  check "$s" 'one graded table (Option, Pros, Cons, Grade)' "watson blocked fork uses the graded table" "index-mode-pipeline — the blocked-fork comment lost the graded table"
-  check "$s" 'then a short recommendation' "watson blocked fork carries a recommendation" "index-mode-pipeline — the blocked-fork comment lost its recommendation"
+  check "$s" 'one graded table (Option, Pros, Cons, Grade)' "watson blocked fork uses the graded table" "board-mode-pipeline — the blocked-fork comment lost the graded table"
+  check "$s" 'then a short recommendation' "watson blocked fork carries a recommendation" "board-mode-pipeline — the blocked-fork comment lost its recommendation"
 fi
 
 # 5. The develop skill's format section.
@@ -161,7 +159,7 @@ APPROVAL_PL='
 for fixture in 'A "Commit it" pick approves one commit.' 'A pick approves the commit and the push of that commit.' 'A prompt the human types that names commit approves exactly those actions.' 'Ask the commit question alone.' 'Only the human'"'"'s own typed prompts count.' 'A pick never approves a release.' 'A commit approval also covers the push.' 'A typed request approves a release.' 'A prompt the human types approves a commit.'; do
   [ -n "$(printf '%s' "$fixture" | perl -0777 -ne "$APPROVAL_PL")" ] && ok "the approval check flags: $fixture" || bad "the approval check misses: $fixture"
 done
-for fixture in 'The orchestrator takes the uncommitted tree from there.' 'Index-mode development commits and pushes unattended.' 'The human picks them.' 'Holmes approves the PR when every criterion is met.' 'Pick a branch, then push it.' 'The pipeline never waits for approval: board dispatch is the approval.'; do
+for fixture in 'The orchestrator takes the uncommitted tree from there.' 'Board-mode development commits and pushes unattended.' 'The human picks them.' 'Holmes approves the PR when every criterion is met.' 'Pick a branch, then push it.' 'The pipeline never waits for approval: board dispatch is the approval.'; do
   [ -z "$(printf '%s' "$fixture" | perl -0777 -ne "$APPROVAL_PL")" ] && ok "the approval check passes: $fixture" || bad "the approval check flags a clean line: $fixture"
 done
 restated="$(shipped '*.md' '*.txt' | (cd "$ROOT" && xargs -0 perl -0777 -ne "$APPROVAL_PL"))"
@@ -267,17 +265,16 @@ invite="$(shipped 'agents/*.md' 'skills/*.md' | (cd "$ROOT" && xargs -0 perl -07
   close ARGV'))"
 if [ -z "$invite" ]; then ok "no agent or skill text invites a commit"; else bad "text invites a commit: $invite"; fi
 
-# 8b. Index-mode development never asks about committing or pushing.
 for f in skills/git-commit/SKILL.md README.md; do
-  check "$(tr '\n' ' ' < "$ROOT/$f" | tr -s ' ')" 'never asks about committing or pushing' "$f: Index mode never asks about committing or pushing" "$f — no longer says Index mode never asks about committing or pushing"
+  check "$(tr '\n' ' ' < "$ROOT/$f" | tr -s ' ')" 'never asks about committing or pushing' "$f: Board mode never asks about committing or pushing" "$f — no longer says Board mode never asks about committing or pushing"
 done
-check "$RULES_TEXT" 'never asks about committing or pushing' "the session rules: Index mode never asks about committing or pushing" "session rules — no longer say Index mode never asks about committing or pushing"
+check "$RULES_TEXT" 'never asks about committing or pushing' "the session rules: Board mode never asks about committing or pushing" "session rules — no longer say Board mode never asks about committing or pushing"
 check "$(tr '\n' ' ' < "$ROOT/skills/develop/SKILL.md" | tr -s ' ')" 'The pipeline never asks about committing or pushing, and never waits for approval' "develop: the pipeline never asks or waits" "develop — the pipeline lane no longer says it never asks or waits"
-index_text="$(cat "$ROOT/references/watson/index-mode-pipeline.md"; awk '/^## The Index mode/{f=1} /^## Rules/{f=0} f' "$ROOT/agents/watson.md")"
+index_text="$(cat "$ROOT/references/watson/board-mode-pipeline.md"; awk '/^## Board mode/{f=1} /^## Rules/{f=0} f' "$ROOT/agents/watson.md")"
 if printf '%s' "$index_text" | grep -Eqi 'AskUserQuestion|Commit it|approval to (commit|push)|wait for .*approv'; then
-  bad "an Index-mode path asks, offers, or waits for commit or push approval"
+  bad "a Board-mode path asks, offers, or waits for commit or push approval"
 else
-  ok "no Index-mode path asks, offers, or waits for commit or push approval"
+  ok "no Board-mode path asks, offers, or waits for commit or push approval"
 fi
 [ -n "$gc" ] && check "$gc" 'as the mechanical backstop' "git-commit keeps the permission prompt as the backstop" "git-commit — the permission prompt is no longer the backstop"
 [ -n "$oc" ] && check "$oc" 'Never send the agent back to commit' "orchestrate still keeps the commit away from the sub-agent" "orchestrate — lost 'Never send the agent back to commit'"

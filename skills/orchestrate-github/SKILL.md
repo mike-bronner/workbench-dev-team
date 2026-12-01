@@ -30,7 +30,7 @@ Two questions, in order, decide the path for a GitHub action the user asks for.
 ### 2. Is the repo governed by The Index?
 
 A repo is governed when The Index's GitHub App is installed on it. How to check,
-and how to resolve the item ID that Lestrade and Holmes's Index mode need:
+and how to resolve the item ID that Lestrade and Holmes's Board mode need:
 `skills/orchestrate/references/governed-repos.md`. A miss on the fallback scan
 is inconclusive, so ask rather than treat the repo as ungoverned. If the repo is
 governed but the item can't be resolved, **stop and report** — never fall back
@@ -45,7 +45,7 @@ case: the routing table sends it to Holmes Local mode.
 | "review what I've changed" / "review this working tree" | **Holmes** Local mode (the six-slot brief, via the Agent tool); the verdict comes back as prose | same |
 | "comment on issue/PR" (user's words) | `gh issue comment` / `gh pr comment` — the user's voice | same |
 | "create / open an issue" (user's words) | `gh issue create` — **the user's voice**, authored by you (the human); confirm repo + title first | same |
-| "implement / fix / build X" | Item exists → **Watson** Index mode, through the dispatcher (`/workbench-dev-team:orchestrate-modes`, "Watson's Index-mode dispatch"), never the Agent tool. No item → ask: file it on the board, or Watson Direct mode off-board | **Watson** Direct mode (the six-slot brief, via the Agent tool; the diff comes back uncommitted) |
+| "implement / fix / build X" | Item exists → **Watson** Board mode, through the dispatcher (`/workbench-dev-team:orchestrate-modes`, "Watson's Board-mode dispatch"), never the Agent tool. No item → ask: file it on the board, or Watson Direct mode off-board | **Watson** Direct mode (the six-slot brief, via the Agent tool; the diff comes back uncommitted) |
 | "triage / write AC" | Resolve item → **Lestrade** (`Item ID: <n>`) | Draft AC inline — no agent |
 | "merge this PR" | `gh pr merge` — **only on explicit request**, confirm repo + PR first. Never delegated: the MCP has no merge tool, and workbench-core's commit guard refuses a sub-agent's or the pipeline's `gh pr merge`. Board status follows via webhook | same |
 | "where do things stand?" | Index read tools (`list_items`, `list_review_items`, …) + the running agents | `gh pr list` / `gh issue list` + the running agents |

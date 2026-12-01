@@ -16,7 +16,7 @@ skip: ## Mode detection
 section: ## The brief contract — refuse an incomplete brief, ask about a vague one
 section: ## Working-context budget — roughly 250k tokens, self-checked
 section: ## Direct mode
-skip: ## The Index mode
+skip: ## Board mode
 skip: ### Input contract
 skip: ### Tools
 skip: ### The pipeline — read it before you touch anything
@@ -26,5 +26,5 @@ skip: ### External tools
 skip: ### External pipeline
 section: ## Rules
 section: ## Rules — Direct mode
-skip: ## Rules — The Index mode
+skip: ## Rules — Board mode
 skip: ## Rules — External mode

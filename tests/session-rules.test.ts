@@ -233,7 +233,7 @@ describe('the rules never run into the next text, under either hook nesting', ()
 
 describe('lanes: every session gets the rules but a WORKBENCH_SKIP_WARMUP=1 run', () => {
   test('a top-level --agent run gets them', async ($, on) => {
-    engine(on, { env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:watson-index' } })
+    engine(on, { env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:watson-board' } })
     expect(ours((await $.prompt.compose(COMPOSE)).sections)).toEqual([PLACED])
   })
 

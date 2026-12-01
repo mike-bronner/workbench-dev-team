@@ -20,8 +20,8 @@ describe('holmes-lens — every helper Holmes spawns runs on it', () => {
     })
   }
 
-  test('a top-level Holmes Index run is held too, by its --agent type', async ($, on) => {
-    const w = world(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('holmes-index') } })
+  test('a top-level Holmes Board run is held too, by its --agent type', async ($, on) => {
+    const w = world(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('holmes-board') } })
     await $.agent.spawn(spawnInput('general-purpose', 'lens prompt'))
     expect(w.spawned.map(s => s.subagentType)).toEqual([T('holmes-lens')])
   })
@@ -33,7 +33,7 @@ describe('holmes-lens — every helper Holmes spawns runs on it', () => {
   })
 
   test('a Holmes the mod did not start is found through $.agent.list()', async ($, on) => {
-    const w = world(on, { agents: [{ id: 'agent-h', type: T('holmes-index') }] })
+    const w = world(on, { agents: [{ id: 'agent-h', type: T('holmes-board') }] })
     await $.agent.spawn(spawnInput('general-purpose', 'lens prompt', { parentAgentId: 'agent-h' }))
     expect(w.spawned.map(s => s.subagentType)).toEqual([T('holmes-lens')])
   })
@@ -80,7 +80,7 @@ describe('holmes-lens — every helper Holmes spawns runs on it', () => {
     },
   }
   test("a plugin's own spawn under a Holmes run is not retyped", { plugins: [SPAWNER] }, async ($, on) => {
-    const w = world(on, { env: { CLAUDE_CODE_AGENT: T('holmes-index') } })
+    const w = world(on, { env: { CLAUDE_CODE_AGENT: T('holmes-board') } })
     on('prompt.submit', async () => ({ text: '' }) as never)
     await $.prompt.submit({ text: 'go', wait: false, origin: { kind: 'composer' } } as never)
     expect(w.spawned.map(s => s.prompt)).toEqual(['own helper'])
@@ -168,7 +168,7 @@ describe('the workspace check — a bare Workdir on a default branch asks for a 
 
   for (const [label, type, prompt, extra, isOn] of [
     ['Holmes Local', T('holmes'), BRIEF, {}, true],
-    ['a Watson Index token', T('watson'), 'Item ID: 4', {}, true],
+    ['a Watson Board token', T('watson'), 'Item ID: 4', {}, true],
     ["a sub-agent's Watson", T('watson'), BRIEF, { parentAgentId: 'agent-x' }, true],
     ['a Watson brief with orchestrator mode off', T('watson'), BRIEF, {}, false],
     ['a relative Workdir', T('watson'), BRIEF.replace('/tmp/repo', 'repo'), {}, true],
@@ -219,7 +219,7 @@ describe('config knobs — fanout and lensModel reach the agents that read them'
   // The plugin's /config rows, as the engine hands them to register().
   const OPTIONS = { options: { holmesFanout: true, holmesLensModel: 'sonnet', lestradeFanout: false, lestradeLensModel: 'bad model;' } }
 
-  test('Holmes Local and Holmes Index get the line at the end of the prompt', OPTIONS, async ($, on) => {
+  test('Holmes Local and Holmes Board get the line at the end of the prompt', OPTIONS, async ($, on) => {
     const w = world(on)
     await $.agent.spawn(spawnInput(T('holmes'), BRIEF))
     await $.agent.spawn(spawnInput(T('holmes'), 'Item ID: 5', { parentAgentId: 'agent-x' }))
@@ -264,7 +264,7 @@ describe('config knobs — fanout and lensModel reach the agents that read them'
   })
 
   for (const [mode, line] of [
-    ['holmes-index', 'Dev-team config: fanout on; lensModel sonnet.'],
+    ['holmes-board', 'Dev-team config: fanout on; lensModel sonnet.'],
     ['lestrade-item', 'Dev-team config: fanout off; lensModel unset.'],
     ['holmes-external', 'Dev-team config: fanout on; lensModel sonnet.'],
   ] as const) {
@@ -281,7 +281,7 @@ describe('config knobs — fanout and lensModel reach the agents that read them'
   }
 
   for (const [label, lane, agent] of [
-    ['a top-level Watson Index run', 'top-level-agent', T('watson-index')],
+    ['a top-level Watson Board run', 'top-level-agent', T('watson-board')],
     ['a top-level Watson external run', 'top-level-agent', T('watson-external')],
     ['the main session', 'main', undefined],
   ] as const) {
@@ -307,7 +307,7 @@ describe('spawn rules — the pure parts', () => {
   })
 
   test('isHolmesMode names Holmes and his modes, never his helper', () => {
-    expect([T('holmes'), T('holmes-local'), T('holmes-index'), 'holmes'].map(isHolmesMode)).toEqual([true, true, true, true])
+    expect([T('holmes'), T('holmes-local'), T('holmes-board'), 'holmes'].map(isHolmesMode)).toEqual([true, true, true, true])
     expect([T('holmes-lens'), T('watson'), undefined].map(isHolmesMode)).toEqual([false, false, false])
   })
 
@@ -748,8 +748,8 @@ describe("unitRefusalOf — the unit rule on workbench-core's count", () => {
     ['no criteria field', T('holmes-local'), brief({}), undefined],
     ['criteria 7 and no unit', T('holmes'), brief({ criteria: 7 }), undefined],
     ['criteria 7 and no unit', T('holmes-local'), brief({ criteria: 7 }), undefined],
-    ['criteria 7 and no unit', T('holmes-index'), brief({ criteria: 7 }), undefined],
-    ['criteria 7 and no unit', T('watson-index'), brief({ criteria: 7 }), undefined],
+    ['criteria 7 and no unit', T('holmes-board'), brief({ criteria: 7 }), undefined],
+    ['criteria 7 and no unit', T('watson-board'), brief({ criteria: 7 }), undefined],
     ['criteria 7 and no unit', T('watson'), brief({ criteria: 7 }), undefined],
   ] as const) {
     test(`${label} on ${type} is ${refusal === undefined ? 'let through' : refusal === 'unit' ? 'refused by the unit rule' : 'refused as a check core broke'}`, () => {

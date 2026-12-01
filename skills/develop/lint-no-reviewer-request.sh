@@ -20,7 +20,7 @@ check() {
   [[ $block == *"comment that asks a bot or a person to review"* ]] && ok "$name names a review-request comment" || bad "$name — does not name a comment asking for review"
 }
 
-PIPE="$ROOT/references/watson/index-mode-pipeline.md"
+PIPE="$ROOT/references/watson/board-mode-pipeline.md"
 SIX="$(section '## 6.' '## 7.' "$ROOT/skills/develop/SKILL.md" | rule_block)"
 [[ $SIX == *"Mike requests every review himself"* && $SIX == *"references/pull-requests.md"* ]] \
   && ok "develop SKILL.md §6 has the rule and points at the routes" \

@@ -1,7 +1,7 @@
-# The Index mode pipeline — steps 0 through 11
+# Board mode pipeline — steps 0 through 11
 
 On-demand detail for `agents/watson.md`. Dr. Watson reads this file at the start
-of every The Index-mode run, before any other action, and executes the steps in
+of every Board-mode run, before any other action, and executes the steps in
 order. Everything below is reproduced verbatim from the agent prompt — the
 rules, the decision tables, and the shell/MCP templates.
 
@@ -24,7 +24,7 @@ printf '%s\n' "${WORKBENCH_DEV_TEAM_PIPELINE:-unset}"
 ```
 
 **Anything but `1` ends the run here.** Claim nothing, move nothing, comment
-nothing. Report to the session that dispatched you: "Index-mode Watson runs only
+nothing. Report to the session that dispatched you: "Board-mode Watson runs only
 through `bin/dispatch-agent.sh`, which sets the pipeline flag; this run carries
 none, so I touched nothing." Then stop. Never set the variable yourself.
 

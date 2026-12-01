@@ -37,7 +37,7 @@ When the work is for a tracked issue:
   - On The Index board, they sit in a managed comment that Lestrade's GitHub
     App owns, with `<!-- acceptance-criteria -->` on its first line. Tick them
     there only with The Index's `tick_acceptance_criteria` tool, which only
-    Watson's Index mode holds. Pass `agent: "watson"`, the item `id`, and
+    Watson's Board mode holds. Pass `agent: "watson"`, the item `id`, and
     `criteria`, a list of the met criteria by their exact text as GitHub
     renders it next to each checkbox.
     Never edit that comment with `gh`, because it belongs to Lestrade's App.

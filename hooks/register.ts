@@ -5,11 +5,6 @@
 // this file, because the engine follows `$` into no imported function, and a
 // plugin registers each event once.
 //
-// The scheduled path never reaches agent.spawn: it starts the mode type
-// directly (`claude -p --agent workbench-dev-team:watson-index`), and
-// bin/dispatch-agent.sh passes the rows' model and effort as flags. The
-// other hooks run in that process too.
-//
 // The /config rows reach this module as its options. Claude Code reloads the
 // module when one changes, so `register` runs again with the new values.
 
@@ -77,7 +72,7 @@ import {
   CORE_CONFIG,
   DIGEST_PATH,
   EMPTY_LEDGER,
-  INDEX_MODE,
+  BOARD_MODE,
   LOCAL_DIGEST_DENY,
   LOCAL_MODE,
   EXTERNAL_MODE,
@@ -378,9 +373,6 @@ async function measure($: EngineInterface, agentId: string | undefined, usage: T
 
 // ── The Index dispatcher ─────────────────────────────────────────────────────
 
-// The Agent call's answer for a Watson Index-mode dispatch: the dispatcher's
-// first line, or a refusal. It never falls through to a spawn, which would
-// start a run without its pipeline flag.
 async function runDispatcher($: EngineInterface, itemId: string, prompt: string) {
   const home = await $.env.get('HOME').catch(() => undefined)
   if (!home) return { deny: dispatchDeny('HOME is not set, so the dispatcher cannot be found') }
@@ -499,7 +491,7 @@ async function holmesRunOf($: EngineInterface, agentId: string | undefined): Pro
     $.ui.log(VERDICT_UNKNOWN_RUN, { to: 'transcript' })
     return undefined
   })
-  return run?.type === INDEX_MODE || run?.type === LOCAL_MODE || run?.type === EXTERNAL_MODE ? run : undefined
+  return run?.type === BOARD_MODE || run?.type === LOCAL_MODE || run?.type === EXTERNAL_MODE ? run : undefined
 }
 
 async function ledgerOf($: EngineInterface, run: Run): Promise<Ledger> {
@@ -594,7 +586,7 @@ async function verdictDeny($: EngineInterface, run: Run, call: Call): Promise<st
 }
 
 async function recordVerdict($: EngineInterface, run: Run, call: Call, result: unknown): Promise<void> {
-  if (run.type !== INDEX_MODE) return
+  if (run.type !== BOARD_MODE) return
   const isError = (result as { isError?: unknown } | undefined)?.isError === true
   await updateLedger($, run, ledger => observe(ledger, call, result, isError))
 }

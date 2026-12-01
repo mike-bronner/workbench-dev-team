@@ -10,9 +10,9 @@ const bash = (command: string, extra: Record<string, unknown> = {}) => ({ tool: 
 
 const MODES = [
   ['watson-direct', T('watson'), BRIEF, {}],
-  ['watson-index', T('watson'), 'Item ID: 5', {}],
+  ['watson-board', T('watson'), 'Item ID: 5', {}],
   ['holmes-local', T('holmes'), BRIEF, {}],
-  ['holmes-index', T('holmes'), 'Item ID: 5', {}],
+  ['holmes-board', T('holmes'), 'Item ID: 5', {}],
   ['lestrade', T('lestrade'), BRIEF, {}],
   ['lestrade-item', T('lestrade'), 'Item ID: 5', {}],
   ['lestrade-sweep', T('lestrade'), 'Repo sweep: owner/repo', {}],
@@ -31,7 +31,7 @@ describe('foreground — a dev-team agent cannot start a background Bash command
     })
   }
 
-  for (const mode of ['watson-index', 'holmes-index', 'lestrade-item', 'lestrade-sweep']) {
+  for (const mode of ['watson-board', 'holmes-board', 'lestrade-item', 'lestrade-sweep']) {
     test(`the top-level loop of a ${mode} --agent run is refused too`, async ($, on) => {
       const w = world(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T(mode) } })
       const answer = (await $.tool.call(bash('npm test', { run_in_background: true }) as never)) as { deny?: string }
@@ -180,7 +180,7 @@ describe('foreground — the parent walk ends on a broken chain', () => {
 
 describe('foreground — a run that cannot be looked up', () => {
   test('a top-level dev-team run whose lane cannot be read gets the foreground text, while its foreground call still runs', async ($, on) => {
-    const w = world(on, { lane: () => new Error('lane unreadable'), env: { CLAUDE_CODE_AGENT: T('watson-index') } })
+    const w = world(on, { lane: () => new Error('lane unreadable'), env: { CLAUDE_CODE_AGENT: T('watson-board') } })
     const answer = (await $.tool.call(bash('npm test', { run_in_background: true }) as never)) as { deny?: string }
     expect(answer.deny).toBe(backgroundDeny)
     const call = bash('npm test')

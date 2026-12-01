@@ -16,8 +16,8 @@ export type Family = 'watson' | 'holmes' | 'lestrade'
 // its token, so a mode type dispatched by name still runs the mode its prompt
 // calls for.
 const FAMILIES: Readonly<Record<Family, readonly string[]>> = {
-  watson: ['watson', 'watson-direct', 'watson-index', 'watson-external'],
-  holmes: ['holmes', 'holmes-local', 'holmes-index', 'holmes-external'],
+  watson: ['watson', 'watson-direct', 'watson-board', 'watson-external'],
+  holmes: ['holmes', 'holmes-local', 'holmes-board', 'holmes-external'],
   lestrade: ['lestrade', 'lestrade-item', 'lestrade-sweep', 'lestrade-external'],
 }
 
@@ -61,10 +61,10 @@ export function modeTypeOf(family: Family, prompt: string): string {
   switch (family) {
     case 'watson':
       if (isWhole(prompt, EXTERNAL_ISSUE)) return `${PLUGIN}:watson-external`
-      return `${PLUGIN}:${isWhole(prompt, ITEM_ID, BARE_ID) ? 'watson-index' : 'watson-direct'}`
+      return `${PLUGIN}:${isWhole(prompt, ITEM_ID, BARE_ID) ? 'watson-board' : 'watson-direct'}`
     case 'holmes':
       if (isWhole(prompt, EXTERNAL_REVIEW)) return `${PLUGIN}:holmes-external`
-      return `${PLUGIN}:${isWhole(prompt, ITEM_ID, BARE_ID) ? 'holmes-index' : 'holmes-local'}`
+      return `${PLUGIN}:${isWhole(prompt, ITEM_ID, BARE_ID) ? 'holmes-board' : 'holmes-local'}`
     case 'lestrade':
       if (isWhole(prompt, ITEM_ID, BARE_INTEGER)) return `${PLUGIN}:lestrade-item`
       if (isWhole(prompt, REPO_SWEEP)) return `${PLUGIN}:lestrade-sweep`
@@ -105,7 +105,7 @@ export function knobsOf(configText: string | undefined, family: Family): Knobs {
 
 export const CONFIG_MODES: Readonly<Record<string, Family>> = {
   [`${PLUGIN}:holmes-local`]: 'holmes',
-  [`${PLUGIN}:holmes-index`]: 'holmes',
+  [`${PLUGIN}:holmes-board`]: 'holmes',
   [`${PLUGIN}:holmes-external`]: 'holmes',
   [`${PLUGIN}:lestrade-item`]: 'lestrade',
 }
@@ -149,7 +149,7 @@ export const withConfigLine = (prompt: string, line: string): string =>
 
 export const LENS_TYPE = `${PLUGIN}:holmes-lens`
 
-const HOLMES_MODE = /(^|[:/])holmes(-local|-index|-external)?$/iu
+const HOLMES_MODE = /(^|[:/])holmes(-local|-board|-external)?$/iu
 export const isHolmesMode = (type: string | undefined): boolean => type !== undefined && HOLMES_MODE.test(type.trim())
 
 // The type a Holmes spawn runs as: holmes-lens, whatever the call named, or a

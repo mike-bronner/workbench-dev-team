@@ -474,9 +474,9 @@ describe('verdict guard — wired into tool.call', () => {
     if (input.tool === 'Bash' && input.command === 'openssl rand -hex 3') return { result: { stdout: 'a1b2c3\n', stderr: '', interrupted: false } }
     return undefined
   }
-  const holmesIndex = (o: Scripts = {}) => ({
+  const holmesBoard = (o: Scripts = {}) => ({
     lane: () => 'top-level-agent' as const,
-    env: { CLAUDE_CODE_AGENT: T('holmes-index'), WORKBENCH_MEMORY_PATH: '/vault' },
+    env: { CLAUDE_CODE_AGENT: T('holmes-board'), WORKBENCH_MEMORY_PATH: '/vault' },
     roots: ['/scratch/session'],
     run: scripts(o),
     tools: answers,
@@ -492,8 +492,8 @@ describe('verdict guard — wired into tool.call', () => {
     await $.tool.call(call(MEM('search'), { query: 'parser', folder: 'feedback' }))
   }
 
-  test('the whole prescribed Index-mode run, with real answer shapes, has no step refused', async ($, on) => {
-    const w = world(on, holmesIndex())
+  test('the whole prescribed Board-mode run, with real answer shapes, has no step refused', async ($, on) => {
+    const w = world(on, holmesBoard())
     w.files.set('/vault/dev-team/top-lessons.md', DIGEST)
     const steps: [string, Record<string, unknown>][] = [
       [IDX('get_item'), { id: 7 }],
@@ -516,7 +516,7 @@ describe('verdict guard — wired into tool.call', () => {
   })
 
   test('the whole decision-request flow, answer then move, has no step refused', async ($, on) => {
-    const w = world(on, holmesIndex({ decision: 'decision-request' }))
+    const w = world(on, holmesBoard({ decision: 'decision-request' }))
     await prepare($ as never)
     expect(await denyOf($ as never, IDX('add_comment'), { id: 7, agent: 'holmes', pr_number: 9, body: '<!-- holmes-answer -->\nOption 2, because it is smaller.' })).toBeUndefined()
     expect(await denyOf($ as never, IDX('move'), { id: 7, agent: 'holmes', column: 'In Progress' })).toBeUndefined()
@@ -547,7 +547,7 @@ describe('verdict guard — wired into tool.call', () => {
     ['holmes-strike-count.sh', 'request_changes', 'could not compute the strike count'],
   ] as const) {
     test(`${script} exiting 2 refuses the verdict, with its reason`, async ($, on) => {
-      const w = world(on, holmesIndex({ failing: script }))
+      const w = world(on, holmesBoard({ failing: script }))
       await prepare($ as never)
       const deny = await denyOf($ as never, IDX('submit_review'), { id: 7, agent: 'holmes', pr_number: 9, decision, body: decision === 'approve' ? APPROVE_BODY : CHANGES_BODY })
       expect(deny).toContain(reason)
@@ -557,7 +557,7 @@ describe('verdict guard — wired into tool.call', () => {
   }
 
   test('an approve runs the policy script on the linked PR, and its person answer decides the mark', async ($, on) => {
-    const w = world(on, holmesIndex({ policy: 'person\n- src/auth/a.ts: a rule needs a person' }))
+    const w = world(on, holmesBoard({ policy: 'person\n- src/auth/a.ts: a rule needs a person' }))
     await prepare($ as never)
     const deny = await denyOf($ as never, IDX('submit_review'), { id: 7, agent: 'holmes', pr_number: 9, decision: 'approve', body: APPROVE_BODY })
     expect(deny).toContain('a person must approve (src/auth/a.ts: a rule needs a person)')
@@ -567,7 +567,7 @@ describe('verdict guard — wired into tool.call', () => {
   })
 
   test('a request-changes never runs the policy script, so its failure cannot refuse the review', async ($, on) => {
-    const w = world(on, holmesIndex({ failing: 'holmes-approval-policy.sh' }))
+    const w = world(on, holmesBoard({ failing: 'holmes-approval-policy.sh' }))
     await prepare($ as never)
     expect(await denyOf($ as never, IDX('submit_review'), { id: 7, agent: 'holmes', pr_number: 9, decision: 'request_changes', body: CHANGES_BODY })).toBeUndefined()
     expect(reached(w, IDX('submit_review'))).toBe(1)
@@ -575,7 +575,7 @@ describe('verdict guard — wired into tool.call', () => {
   })
 
   test('a policy script that fails makes the guard want the person mark', async ($, on) => {
-    const w = world(on, holmesIndex({ failing: 'holmes-approval-policy.sh' }))
+    const w = world(on, holmesBoard({ failing: 'holmes-approval-policy.sh' }))
     await prepare($ as never)
     expect(await denyOf($ as never, IDX('submit_review'), { id: 7, agent: 'holmes', pr_number: 9, decision: 'approve', body: APPROVE_BODY })).toContain('exit 2: gh: HTTP 502 in holmes-approval-policy.sh')
     expect(await denyOf($ as never, IDX('submit_review'), { id: 7, agent: 'holmes', pr_number: 9, decision: 'approve', body: PERSON_BODY })).toBeUndefined()
@@ -583,21 +583,21 @@ describe('verdict guard — wired into tool.call', () => {
   })
 
   test('with the vault down, two errored feedback searches still let the verdict through', async ($, on) => {
-    const w = world(on, { ...holmesIndex(), tools: (input: Record<string, unknown>) => (input.tool === MEM('search') ? { isError: true, result: [{ type: 'text', text: 'down' }], text: 'down' } : answers(input)) })
+    const w = world(on, { ...holmesBoard(), tools: (input: Record<string, unknown>) => (input.tool === MEM('search') ? { isError: true, result: [{ type: 'text', text: 'down' }], text: 'down' } : answers(input)) })
     await prepare($ as never)
     expect(await denyOf($ as never, IDX('submit_review'), { id: 7, agent: 'holmes', pr_number: 9, decision: 'approve', body: APPROVE_BODY })).toBeUndefined()
     expect(reached(w, IDX('submit_review'))).toBe(1)
   })
 
   test('without the two feedback searches, the review is refused and never reaches the engine', async ($, on) => {
-    const w = world(on, holmesIndex())
+    const w = world(on, holmesBoard())
     await $.tool.call(call(IDX('get_item'), { id: 7 }))
     expect(await denyOf($ as never, IDX('submit_review'), { id: 7, agent: 'holmes', pr_number: 9, decision: 'approve', body: APPROVE_BODY })).toContain('C16')
     expect(reached(w, IDX('submit_review'))).toBe(0)
   })
 
   test('a fourth round of request-changes is refused, and the strike escalation then passes', async ($, on) => {
-    const w = world(on, holmesIndex({ strikes: '3' }))
+    const w = world(on, holmesBoard({ strikes: '3' }))
     await prepare($ as never)
     expect(await denyOf($ as never, IDX('submit_review'), { id: 7, agent: 'holmes', pr_number: 9, decision: 'request_changes', body: CHANGES_BODY })).toContain('C1')
     expect(await denyOf($ as never, IDX('add_comment'), { id: 7, agent: 'holmes', pr_number: 9, body: STRIKE_BODY })).toBeUndefined()
@@ -612,7 +612,7 @@ describe('verdict guard — wired into tool.call', () => {
     ['no required checks', [], undefined],
   ] as const) {
     test(`an approve with ${label} ${refused === undefined ? 'passes' : 'is refused'}`, async ($, on) => {
-      const w = world(on, holmesIndex({ buckets: [...buckets] }))
+      const w = world(on, holmesBoard({ buckets: [...buckets] }))
       await prepare($ as never)
       const deny = await denyOf($ as never, IDX('submit_review'), { id: 7, agent: 'holmes', pr_number: 9, decision: 'approve', body: APPROVE_BODY })
       if (refused === undefined) expect(deny).toBeUndefined()
@@ -622,7 +622,7 @@ describe('verdict guard — wired into tool.call', () => {
   }
 
   test('a cancelled required check: the approve is refused, the escalation and the move pass, and no strike is counted', async ($, on) => {
-    const w = world(on, holmesIndex({ buckets: ['pass', 'cancel'] }))
+    const w = world(on, holmesBoard({ buckets: ['pass', 'cancel'] }))
     await prepare($ as never)
     expect(await denyOf($ as never, IDX('submit_review'), { id: 7, agent: 'holmes', pr_number: 9, decision: 'approve', body: APPROVE_BODY })).toContain('was cancelled (job1)')
     const body = '<!-- holmes-ci-cancelled -->\n@mikebronner The required check job1 was cancelled on PR #9. Please re-run it, then the review continues.'
@@ -633,7 +633,7 @@ describe('verdict guard — wired into tool.call', () => {
   })
 
   test('a cancelled-check escalation with no cancelled check is refused, and the move after it too', async ($, on) => {
-    const w = world(on, holmesIndex())
+    const w = world(on, holmesBoard())
     await prepare($ as never)
     const body = '<!-- holmes-ci-cancelled -->\n@mikebronner The required check job0 was cancelled. Please re-run it.'
     expect(await denyOf($ as never, IDX('add_comment'), { id: 7, agent: 'holmes', pr_number: 9, body })).toContain('no required check on PR #9 is cancelled')
@@ -642,7 +642,7 @@ describe('verdict guard — wired into tool.call', () => {
   })
 
   test('a helper spawned after the last read makes the next write wait for a fresh get_item', async ($, on) => {
-    const w = world(on, holmesIndex())
+    const w = world(on, holmesBoard())
     await prepare($ as never)
     await $.tool.call(call('Agent', { subagent_type: T('holmes-lens'), prompt: 'lens', description: 'd' }))
     expect(await denyOf($ as never, IDX('submit_review'), { id: 7, agent: 'holmes', pr_number: 9, decision: 'approve', body: APPROVE_BODY })).toContain('C8')
@@ -653,7 +653,7 @@ describe('verdict guard — wired into tool.call', () => {
 
   test('a checkout the run left open under a scratch root is removed when the run completes', async ($, on) => {
     const w = world(on, {
-      ...holmesIndex(),
+      ...holmesBoard(),
       tools: (input: Record<string, unknown>) =>
         input.tool === 'Bash' ? { result: { stdout: '/scratch/session/holmes.abc123\n', stderr: '', interrupted: false } } : answers(input),
     })
@@ -664,7 +664,7 @@ describe('verdict guard — wired into tool.call', () => {
 
   test('a recorded checkout whose parent is not a scratch root is left alone', async ($, on) => {
     const w = world(on, {
-      ...holmesIndex(),
+      ...holmesBoard(),
       tools: (input: Record<string, unknown>) =>
         input.tool === 'Bash' ? { result: { stdout: '/scratch/session/deeper/holmes.abc123\n', stderr: '', interrupted: false } } : answers(input),
     })
@@ -689,7 +689,7 @@ describe('verdict guard — wired into tool.call', () => {
   })
 
   test('when the mod cannot tell which Holmes run called, the call passes and the gap is logged', async ($, on) => {
-    const w = world(on, { lane: () => new Error('lane unknown'), env: { CLAUDE_CODE_AGENT: T('holmes-index') } })
+    const w = world(on, { lane: () => new Error('lane unknown'), env: { CLAUDE_CODE_AGENT: T('holmes-board') } })
     expect(await denyOf($ as never, MEM('search'), { query: 'x', folder: 'feedback' })).toBeUndefined()
     expect(w.shown.some(line => line.includes('could not tell which agent made a call'))).toBe(true)
   })
@@ -706,7 +706,7 @@ describe('verdict guard — wired into tool.call', () => {
   }
 
   test("another agent's board write is not judged", async ($, on) => {
-    const w = world(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('watson-index') } })
+    const w = world(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('watson-board') } })
     expect(await denyOf($ as never, IDX('move'), { id: 7, agent: 'watson', column: 'In Review' })).toBeUndefined()
     expect(reached(w, IDX('move'))).toBe(1)
   })

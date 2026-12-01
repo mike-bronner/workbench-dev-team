@@ -196,12 +196,12 @@ expect_has  "fallback takes its default when unset" "--fallback-model haiku " "$
 out=$(run "$FULL" watson 7)
 expect_has  "fallback passed"    "--fallback-model sonnet" "$out"
 expect_has  "budget passed"      "--max-budget-usd 10"     "$out"
-expect_has  "agent flag"         "--agent workbench-dev-team:watson-index " "$out"
+expect_has  "agent flag"         "--agent workbench-dev-team:watson-board " "$out"
 
 echo "— each lane starts the mode agent its token picks"
 # The run loads one mode's prompt, never the public agent's two. --agent resolves
 # a type before any hooks module loads, so each must be an agents/*.md file.
-for pair in watson:watson-index:7 holmes:holmes-index:7 lestrade:lestrade-item:7 \
+for pair in watson:watson-board:7 holmes:holmes-board:7 lestrade:lestrade-item:7 \
             lestrade:lestrade-sweep:mike-bronner/phpcs-rules; do
   IFS=: read -r lane mode target <<< "$pair"
   out=$(run "$FULL" "$lane" "$target")

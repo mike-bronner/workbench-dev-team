@@ -84,7 +84,7 @@ view "$RED"
 expect "a failed check run is watched" "$(first)" "claude -p"
 expect_has "...with a watch prompt naming the item, the PR, the reason and the comment time" "$(watch)" \
   "Watch Item ID: 5 PR #7: failing-check. Comments after: 2026-11-20T10:00:00Z"
-expect_has "...run as Index-mode Watson" "$(watch)" "--agent workbench-dev-team:watson-index"
+expect_has "...run as Board-mode Watson" "$(watch)" "--agent workbench-dev-team:watson-board"
 for c in TIMED_OUT STARTUP_FAILURE; do
   view "[{\"__typename\":\"CheckRun\",\"conclusion\":\"$c\"}]"
   expect_has "a check run that ended $c is a failing check" "$(watch)" "PR #7: failing-check"

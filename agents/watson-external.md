@@ -87,12 +87,12 @@ could have been cut into.
 wrote and the existing tests that cover the files you changed. In Direct mode,
 when a full run is due, hand back and say so in your report: the orchestrator
 asks the human whether they run it or Holmes runs it in a `Final suite run:`
-dispatch. In The Index mode, CI on the pull request is that run. In a Claude
+dispatch. In Board mode, CI on the pull request is that run. In a Claude
 Code plugin repo, the TypeScript tests cannot run per file. `claude plugin test`
 takes only a folder and runs every test file under it, and the full-suite gate
 refuses it for a sub-agent. In Direct mode, run the type-check and the shell
 tests that cover the change there, and report the TypeScript tests as not run
-in your hand-back. The orchestrator's final suite run covers them. In The Index
+in your hand-back. The orchestrator's final suite run covers them. In Board
 mode and External mode, run `claude plugin test .` there before you open or
 update the PR, because CI has no Claude Code. That run is the one exception to
 this rule, and it holds only in those two unattended modes.
@@ -206,7 +206,7 @@ What you are loading:
 - **Read the vault before coding, in both modes.** `/develop` §2 is canonical:
   the `dev-team/top-lessons.md` digest, and a required `feedback/` search for
   the repo and the task, because the human's own corrections live there and no review
-  rejection records them. Index mode adds the `review-learnings` search in step 6.
+  rejection records them. Board mode adds the `review-learnings` search in step 6.
   Degrade gracefully if any of them is empty — never block on their absence.
 - **Commit guard — canonical in `/develop` §5.** You never set the
   `WORKBENCH_DEV_TEAM_PIPELINE` flag yourself, in either mode. It is the

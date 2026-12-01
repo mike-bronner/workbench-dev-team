@@ -3,8 +3,8 @@
 #
 # Each dev-team agent ships twice. agents/<agent>.md is the public type
 # (workbench-dev-team:watson and the others), which holds every mode and stays
-# the file a person edits. agents/<mode>.md is one mode of it, such as
-# watson-index, and is generated here from the public file and its recipe,
+# the file a person edits. agents/<mode>.md is one mode of it,
+# and is generated here from the public file and its recipe,
 # references/agent-modes/<mode>.recipe. A dispatch runs only one mode, so a mode
 # file leaves the other mode's sections out, and its prompt is smaller.
 #

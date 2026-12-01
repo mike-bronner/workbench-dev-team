@@ -26,14 +26,6 @@
 #   6. The `## Working-context budget` section is present, states its figure,
 #      and states that the dev-team mod measures it and stops nothing — with
 #      both reasons nothing can stop the run.
-# Then the consumers of `Acceptance:` (Watson's and Holmes's Index-mode mapping
-# of the triage AC, and /develop's grading), Watson's mode default, and a sweep
-# over the sending docs: the template governs every handoff, that rule carries
-# its fan-out exemption in the same section, no YAML frontmatter description
-# names a stale slot, every `Workdir:`
-# template still carries the branch-or-worktree widening while a bare path stays
-# valid, and no length figure survives anywhere near the brief — the
-# working-context budget excepted, which measures the other side of the handoff.
 
 set -u
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -168,9 +160,6 @@ done
 # check above proves every agent requires the slot. It cannot prove anyone
 # grades against it, and the slot is worth nothing if no one does. So each
 # consumer is pinned where it reads the list, section-scoped like the contract:
-#   - Watson and Holmes map the item's triage AC onto the list in The Index
-#     mode, where no brief arrives. Lestrade writes those AC and reads no list,
-#     so its file is deliberately not asked for this.
 #   - /develop's Decision Protocol grades options against the criteria, and
 #     points at /workbench-core:intake instead of restating the routine. A
 #     second copy of the routine is how the old rules drifted apart.
@@ -210,12 +199,12 @@ grep -Fq '**Direct mode is the default.**' "$watson" \
   || mode_problems+=("mode detection no longer declares Direct mode the default")
 grep -Fq 'Ambiguous prose resolves to Direct mode' "$watson" \
   || mode_problems+=("ambiguous prose is no longer resolved to Direct mode")
-grep -Fq 'Default to The Index mode' "$watson" \
-  && mode_problems+=("stale wording is back: 'Default to The Index mode'")
+grep -Fq 'Default to Board mode' "$watson" \
+  && mode_problems+=("stale wording is back: 'Default to Board mode'")
 
 if [ ${#mode_problems[@]} -eq 0 ]; then
   PASS=$((PASS + 1))
-  echo "  ✅ watson — Direct mode is the default, no stale Index-mode default wording"
+  echo "  ✅ watson — Direct mode is the default, no stale Board-mode default wording"
 else
   fail_file "watson — mode default" "${mode_problems[@]}"
 fi
@@ -233,14 +222,14 @@ else
 fi
 
 suite_problems=()
-for suite_file in "$DIR/watson.md" "$DIR/watson-direct.md" "$DIR/watson-index.md" "$DIR/watson-external.md"; do
+for suite_file in "$DIR/watson.md" "$DIR/watson-direct.md" "$DIR/watson-board.md" "$DIR/watson-external.md"; do
   suite_text="$(tr '\n' ' ' < "$suite_file" | tr -s ' ')"
   for phrase in \
     "**Never run the project's full test suite, in either mode.**" \
     "In Direct mode, when a full run is due, hand back and say so in your report: the orchestrator asks the human whether they run it or Holmes runs it in a \`Final suite run:\` dispatch." \
     "In a Claude Code plugin repo, the TypeScript tests cannot run per file. \`claude plugin test\` takes only a folder and runs every test file under it, and the full-suite gate refuses it for a sub-agent." \
     "In Direct mode, run the type-check and the shell tests that cover the change there, and report the TypeScript tests as not run in your hand-back. The orchestrator's final suite run covers them." \
-    "In The Index mode and External mode, run \`claude plugin test .\` there before you open or update the PR, because CI has no Claude Code. That run is the one exception to this rule, and it holds only in those two unattended modes."; do
+    "In Board mode and External mode, run \`claude plugin test .\` there before you open or update the PR, because CI has no Claude Code. That run is the one exception to this rule, and it holds only in those two unattended modes."; do
     printf '%s' "$suite_text" | grep -Fq -- "$phrase" \
       || suite_problems+=("$(basename "$suite_file") — the full-suite rule lost: $phrase")
   done
@@ -257,7 +246,7 @@ fi
 plugin_problems=()
 holmes_local_clause="If the brief's \`Context:\` says the dispatching Watson ran \`claude plugin test .\` on this range, cite that run and its result. Otherwise report the TypeScript tests as not run and leave them to the final suite run. An external review has no final suite run, and External mode step 4 says what it does instead."
 holmes_external_clause="No final suite run covers a Claude Code plugin's TypeScript tests here. Name them as not run in the review body you write to the result file. Neither run them nor point at a final run."
-for plugin_file in "$DIR/holmes.md" "$DIR/holmes-local.md" "$DIR/holmes-index.md" "$DIR/holmes-external.md"; do
+for plugin_file in "$DIR/holmes.md" "$DIR/holmes-local.md" "$DIR/holmes-board.md" "$DIR/holmes-external.md"; do
   plugin_text="$(tr '\n' ' ' < "$plugin_file" | tr -s ' ')"
   printf '%s' "$plugin_text" | grep -Fq -- "$holmes_local_clause" \
     || plugin_problems+=("$(basename "$plugin_file") — the plugin-test clause of the Local-mode review is gone")

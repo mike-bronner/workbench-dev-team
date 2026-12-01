@@ -23,7 +23,7 @@ text: type: change nothing, and report that `workbench-dev-team:watson` takes th
 text: brief.
 section: ## Working-context budget — roughly 250k tokens, self-checked
 skip: ## Direct mode
-skip: ## The Index mode
+skip: ## Board mode
 skip: ### Input contract
 skip: ### Tools
 skip: ### The pipeline — read it before you touch anything
@@ -33,5 +33,5 @@ section: ### External tools
 section: ### External pipeline
 section: ## Rules
 skip: ## Rules — Direct mode
-skip: ## Rules — The Index mode
+skip: ## Rules — Board mode
 section: ## Rules — External mode

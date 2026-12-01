@@ -194,7 +194,7 @@ which `/develop` tells it to refuse rather than guess.
   review and opens no PR, so a Direct-mode or research brief ends at the tests
   that cover the change green and the work reported back, never at a
   full-suite run (the test timeline); "a PR is open" belongs only to an
-  Index-mode run.
+  Board-mode run.
 - **The reasoning, in `Context:`** — the measurement, the incident, the argument
   that settled a fork, the reason this outcome is wanted over the obvious one.
   A constraint with its reason survives contact with a surprise in the repo; a

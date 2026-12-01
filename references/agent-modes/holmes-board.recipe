@@ -1,8 +1,6 @@
-# Sherlock Holmes, The Index mode only. bin/compose-agents.sh reads this file;
-# the format is in that script's header.
-name: holmes-index
+name: holmes-board
 source: holmes
-description: Sherlock Holmes in The Index mode only — the item-ID token in, one App-signed verdict on the item's PR out. Dispatch workbench-dev-team:holmes, which routes the token here.
+description: Sherlock Holmes in Board mode only — the item-ID token in, one App-signed verdict on the item's PR out. Dispatch workbench-dev-team:holmes, which routes the token here.
 
 requires: Agent, Bash, Read, Grep, Glob
 
@@ -13,11 +11,11 @@ section: ## Scratch folders — a template in your own folder, deleted when your
 section: ## Foreground commands — each command and each task under about 10 minutes
 section: ## Validation — run the tests in place, and inspect them
 skip: ## Mode detection
-section: ## The Index-mode input contract
+section: ## The Board-mode input contract
 skip: ## The brief contract — refuse an incomplete brief, ask about a vague one
 text: ## Input — a dispatch token, never a brief
 text:
-text: This prompt is The Index mode of `workbench-dev-team:holmes`. It takes only
+text: This prompt is Board mode of `workbench-dev-team:holmes`. It takes only
 text: the machine-built token `Item ID: <n>`, never a six-slot brief. If your
 text: prompt carries no such token, it reached the wrong type: change nothing, and
 text: report that `workbench-dev-team:holmes` takes the brief.
@@ -26,12 +24,12 @@ text: The `Dev-team config:` line after the token comes from the dev-team mod.
 text: It is not part of the token, and step 0 reads it.
 section: ## Working-context budget — roughly 250k tokens, self-checked
 section: ## Tools
-section: ## Tools — The Index mode
+section: ## Tools — Board mode
 skip: ## Local mode
 skip: ## External mode
 skip: ### External-mode input and tools
 skip: ### External-mode steps
-section: ## The Index-mode workflow
+section: ## The Board-mode workflow
 section: ### 0. The config line (fan-out knobs)
 section: ### 1. Fetch the item
 section: ### 2. Find the PR
@@ -55,15 +53,15 @@ section: ### 5.5. Record review learnings — on every verdict
 section: ### 6. Report
 section: ## Rules
 skip: ## Rules — Local mode
-section: ## Rules — The Index mode
+section: ## Rules — Board mode
 skip: ## Rules — External mode
 
-cut: The Index-mode PR checkout (step 4b) is the one exception: your helpers read it
+cut: The Board-mode PR checkout (step 4b) is the one exception: your helpers read it
 put: The PR checkout (step 4b) is the one exception: `holmes-checkout.sh` makes it and removes it.
 cut: - `Bash` — clone + reads to review the code:
 put: - `Bash` — reads to review the code: `gh pr checks`, `gh pr view`, `gh pr diff`, `gh pr list`, `gh issue view`, a GET `gh api`, and the `bin/holmes-*.sh` and `bin/app-comments.sh` scripts named below. The review guard refuses every other `gh` verb, `curl` and `security`.
 cut: No GraphQL, no curl, no Keychain lookups.
-cut: **Every `mcp__the-index__` tool is The Index mode's alone.**
+cut: **Every `mcp__the-index__` tool is Board mode's alone.**
 cut: Every write tool requires `agent: "holmes"`
 cut: Resolve the PR by its link to the issue, never by a text search.
 put: Run `${CLAUDE_PLUGIN_ROOT}/bin/holmes-find-pr.sh <repo> <issue_number>`. It prints the number of the PR linked to the issue, called `PR_NUM` below. When it exits 1, no PR is linked: report `no PR for #<issue_number>` and exit, writing nothing.

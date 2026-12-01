@@ -32,7 +32,7 @@ async function dispatch($: Engine, w: World, call: Record<string, unknown>): Pro
 
 type Answer = { deny?: string; result?: { status?: string; content?: { text: string }[] }; context?: string[] }
 
-describe('Index-mode Watson — the dispatcher runs in place of the Agent call', () => {
+describe('Board-mode Watson — the dispatcher runs in place of the Agent call', () => {
   for (const [line, label] of [
     ['dispatched watson pid=4242 log=/Users/tester/.claude-workbench/dev-team-logs/watson-42-x.log', 'dispatched'],
     ['SKIP\ta run dispatched on this item is still alive (pid 7)', 'SKIP'],
@@ -54,7 +54,7 @@ describe('Index-mode Watson — the dispatcher runs in place of the Agent call',
 
   test('a mode type named directly, and blank lines around the token, dispatch too', async ($, on) => {
     const w = world(on, { run: () => ({ exitCode: 0, stdout: 'SKIP\tx\n', stderr: '' }) })
-    await $.tool.call(agentCall(T('watson-index'), '\n  Item ID: 7  \n'))
+    await $.tool.call(agentCall(T('watson-board'), '\n  Item ID: 7  \n'))
     await $.tool.call(agentCall(T('watson-direct'), 'Item ID: 8'))
     expect(w.runs).toEqual([
       ['bash', DISPATCHER, 'watson', '7'],
@@ -260,7 +260,7 @@ describe('dispatch — the pure rules', () => {
   })
 })
 
-describe('Holmes Index-mode spawn — the digest ceiling check runs first', () => {
+describe('Holmes Board-mode spawn — the digest ceiling check runs first', () => {
   const isDigestRun = (argv: readonly string[]) => argv[2] === '--compact-digest'
   const digestRuns = (w: { runs: string[][] }) => w.runs.filter(isDigestRun)
   const WARNING = '⚠️ /v/dev-team/top-lessons.md is 16000 bytes, over its 15000-byte ceiling, and compaction cannot bring it under.'
@@ -270,7 +270,7 @@ describe('Holmes Index-mode spawn — the digest ceiling check runs first', () =
     const w = world(on)
     await $.agent.spawn(spawnInput(T('holmes'), 'Item ID: 5'))
     expect(digestRuns(w)).toHaveLength(1)
-    expect(w.spawned.map(s => s.subagentType)).toEqual([T('holmes-index')])
+    expect(w.spawned.map(s => s.subagentType)).toEqual([T('holmes-board')])
     expect(promptOf(w)).not.toContain(DIGEST_LABEL)
   })
 
@@ -289,14 +289,14 @@ describe('Holmes Index-mode spawn — the digest ceiling check runs first', () =
     const w = world(on, { isHomeUnset: true })
     await $.agent.spawn(spawnInput(T('holmes'), 'Item ID: 5'))
     expect(digestRuns(w)).toEqual([])
-    expect(w.spawned.map(s => s.subagentType)).toEqual([T('holmes-index')])
+    expect(w.spawned.map(s => s.subagentType)).toEqual([T('holmes-board')])
     expect(promptOf(w)).toContain(`${DIGEST_LABEL} ⚠️ the top-lessons digest ceiling check could not run (no process)`)
   })
 
   test('a digest that cannot come under puts its warning in the prompt, and the run still starts', async ($, on) => {
     const w = world(on, { run: argv => (argv[2] === '--compact-digest' ? { exitCode: 1, stdout: `DIGEST\t${WARNING}\n`, stderr: '' } : undefined) })
     await $.agent.spawn(spawnInput(T('holmes'), 'Item ID: 5'))
-    expect(w.spawned.map(s => s.subagentType)).toEqual([T('holmes-index')])
+    expect(w.spawned.map(s => s.subagentType)).toEqual([T('holmes-board')])
     expect(promptOf(w).startsWith('Item ID: 5\n\n')).toBe(true)
     expect(promptOf(w)).toContain(`${DIGEST_LABEL} ${WARNING} Quote this line in your report.`)
     expect(promptOf(w)).not.toContain('DIGEST\t')

@@ -67,9 +67,9 @@ describe('scratch — a bare mktemp is refused, and the refusal names the folder
   })
 
   test('the top-level loop of a dev-team --agent run is refused too', async ($, on) => {
-    world(on, { roots: ROOTS, lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('watson-index') } })
+    world(on, { roots: ROOTS, lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('watson-board') } })
     const answer = (await $.tool.call(bash('mktemp -d'))) as { deny?: string }
-    expect(answer.deny).toBe(mktempDeny('/scratch/session/watson-index.abc123'))
+    expect(answer.deny).toBe(mktempDeny('/scratch/session/watson-board.abc123'))
   })
 
   test('with no session scratchpad the folder goes in ~/Developer/scratchpad, never in ~/.claude/plans', async ($, on) => {
@@ -184,15 +184,15 @@ describe('scratch — each dev-team agent gets its folder at its start', () => {
   })
 
   test('a top-level dev-team run gets its folder as context on its prompt', async ($, on) => {
-    const w = world(on, { roots: ROOTS, lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('watson-index') } })
+    const w = world(on, { roots: ROOTS, lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('watson-board') } })
     const seen: { context?: string[] }[] = []
     on('prompt.submit', async ($, e) => {
       seen.push(e as never)
       return { text: '' } as never
     })
     await $.prompt.submit(submit)
-    expect(seen[0]?.context).toEqual([scratchContextOf('/scratch/session/watson-index.abc123')])
-    expect(w.made.has('/scratch/session/watson-index.abc123')).toBe(true)
+    expect(seen[0]?.context).toEqual([scratchContextOf('/scratch/session/watson-board.abc123')])
+    expect(w.made.has('/scratch/session/watson-board.abc123')).toBe(true)
   })
 
   test('the main session gets no scratch context on its prompt, and no folder', async ($, on) => {
@@ -341,10 +341,10 @@ describe('scratch — the folder is deleted when the run completes', () => {
   })
 
   test("the top-level run's folder goes when its turn completes", async ($, on) => {
-    const w = world(on, { roots: ROOTS, lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('holmes-index') } })
+    const w = world(on, { roots: ROOTS, lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('holmes-board') } })
     await $.tool.call(bash('mktemp -d'))
     await complete($ as never)
-    expect(w.runs.filter(argv => argv[0] === 'rm')).toEqual([['rm', '-rf', '--', '/scratch/session/holmes-index.abc123']])
+    expect(w.runs.filter(argv => argv[0] === 'rm')).toEqual([['rm', '-rf', '--', '/scratch/session/holmes-board.abc123']])
   })
 
   test('a folder that is no longer inside a root is not deleted', async ($, on) => {
@@ -413,17 +413,17 @@ describe('scratch — no folder is deleted while a child of its run is live', ()
 
   test('a top-level run keeps its folder while a sub-agent it spawned is live', async ($, on) => {
     const agents: Listed[] = [{ id: 'lens-1', type: T('holmes-lens'), status: 'running' }]
-    const w = world(on, { roots: ROOTS, agents, lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('holmes-index') } })
+    const w = world(on, { roots: ROOTS, agents, lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('holmes-board') } })
     await $.tool.call(bash('mktemp -d'))
     await complete($ as never)
     expect(rms(w)).toEqual([])
     agents[0] = { ...agents[0]!, status: 'completed' }
     await complete($ as never)
-    expect(rms(w)).toEqual([['rm', '-rf', '--', '/scratch/session/holmes-index.abc123']])
+    expect(rms(w)).toEqual([['rm', '-rf', '--', '/scratch/session/holmes-board.abc123']])
   })
 
   test('an agent list that cannot be read keeps the folder', async ($, on) => {
-    const w = world(on, { roots: ROOTS, agents: new Error('list failed'), lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('watson-index') } })
+    const w = world(on, { roots: ROOTS, agents: new Error('list failed'), lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('watson-board') } })
     await $.tool.call(bash('mktemp -d'))
     await complete($ as never)
     expect(rms(w)).toEqual([])
@@ -490,12 +490,12 @@ describe('scratch — the session end deletes every folder still recorded', () =
 
   test("the top-level run's folder, kept for a live sub-agent, goes at the end of a -p run", async ($, on) => {
     const agents: Listed[] = [{ id: 'lens-1', type: T('holmes-lens'), status: 'running' }]
-    const w = world(on, { roots: ROOTS, agents, lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('holmes-index') } })
+    const w = world(on, { roots: ROOTS, agents, lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('holmes-board') } })
     await $.tool.call(bash('mktemp -d'))
     await complete($ as never)
     expect(rms(w)).toEqual([])
     await endSession($ as never)
-    expect(rms(w)).toEqual([['rm', '-rf', '--', '/scratch/session/holmes-index.abc123']])
+    expect(rms(w)).toEqual([['rm', '-rf', '--', '/scratch/session/holmes-board.abc123']])
   })
 
   test('a recorded folder no longer under a scratch root is never deleted', async ($, on) => {

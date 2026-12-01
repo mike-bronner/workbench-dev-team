@@ -14,7 +14,7 @@ section: ## Scratch folders — a template in your own folder, deleted when your
 section: ## Foreground commands — each command and each task under about 10 minutes
 section: ## Validation — run the tests in place, and inspect them
 skip: ## Mode detection
-skip: ## The Index-mode input contract
+skip: ## The Board-mode input contract
 skip: ## The brief contract — refuse an incomplete brief, ask about a vague one
 text: ## Input — a dispatch token, never a brief
 text:
@@ -28,17 +28,17 @@ text: The `Dev-team config:` line after the token comes from the dev-team mod.
 text: It is not part of the token, and §0 reads it.
 section: ## Working-context budget — roughly 250k tokens, self-checked
 skip: ## Tools
-skip: ## Tools — The Index mode
+skip: ## Tools — Board mode
 skip: ## Local mode
 section: ## External mode
 section: ### External-mode input and tools
 section: ### External-mode steps
-skip: ## The Index-mode workflow
+skip: ## The Board-mode workflow
 text: ## The steps external mode shares with the other modes
 text:
-text: `references/holmes/local-review.md` names each step below by its Index-mode
+text: `references/holmes/local-review.md` names each step below by its Board-mode
 text: number and says how it applies to a review of a committed range. The other
-text: Index-mode steps are not yours.
+text: Board-mode steps are not yours.
 section: ### 0. The config line (fan-out knobs)
 skip: ### 1. Fetch the item
 skip: ### 2. Find the PR
@@ -62,5 +62,5 @@ skip: ### 5.5. Record review learnings — on every verdict
 skip: ### 6. Report
 skip: ## Rules
 skip: ## Rules — Local mode
-skip: ## Rules — The Index mode
+skip: ## Rules — Board mode
 section: ## Rules — External mode
