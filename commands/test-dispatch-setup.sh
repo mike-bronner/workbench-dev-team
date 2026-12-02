@@ -24,7 +24,8 @@ command -v zsh >/dev/null 2>&1 && SHELLS="bash zsh"
 
 fake_src() {
   local root="$WORK/src-$1-${2:-pass}-${3:-whole}" f
-  mkdir -p "$root/bin"
+  mkdir -p "$root/bin" "$root/.claude-plugin"
+  printf '{}' > "$root/.claude-plugin/plugin.json"
   printf '%s dispatcher\n' "$1" > "$root/bin/dispatch-agent.sh"
   printf '%s trusted\n' "$1" > "$root/bin/trusted-comments.sh"
   for f in test-dispatch-agent.sh test-circuit-breaker.sh test-pr-watch.sh; do
@@ -36,24 +37,30 @@ fake_src() {
 install_run() { ( HOME="$2" SRC_ROOT="$3" "$1" "$WORK/dispatcher-install.sh" 2>&1 ); }
 installed() { cat "$1/.claude-workbench/bin/dispatch-agent.sh" 2>/dev/null; }
 installed_trusted() { cat "$1/.claude-workbench/bin/trusted-comments.sh" 2>/dev/null; }
+installed_root() { cat "$1/.claude-workbench/bin/plugin-root" 2>/dev/null; }
+real() { (cd "$1" && pwd -P); }
 mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 
 for sh in $SHELLS; do
   echo "Testing setup's dispatcher-install, under $sh:"
   home="$WORK/home-install-$sh"; mkdir -p "$home"
 
-  out=$(install_run "$sh" "$home" "$(fake_src v1)"); rc=$?
+  src=$(fake_src v1)
+  out=$(install_run "$sh" "$home" "$src"); rc=$?
   expect_eq "a first install exits 0" 0 "$rc"
+  expect_eq "and records the plugin root it installs from, as an absolute path" "$(real "$src")" "$(installed_root "$home")"
   expect_eq "and installs the dispatcher" "v1 dispatcher" "$(installed "$home")"
   expect_eq "as an executable" 755 "$(mode_of "$home/.claude-workbench/bin/dispatch-agent.sh")"
   expect_eq "and installs trusted-comments.sh beside it" "v1 trusted" "$(installed_trusted "$home")"
   expect_eq "as an executable too" 755 "$(mode_of "$home/.claude-workbench/bin/trusted-comments.sh")"
-  expect_eq "and leaves no staged copy" no "$([ -e "$home/.claude-workbench/bin/dispatch-agent.sh.new" ] || [ -e "$home/.claude-workbench/bin/trusted-comments.sh.new" ] && echo yes || echo no)"
+  expect_eq "and leaves no staged copy" no "$([ -e "$home/.claude-workbench/bin/dispatch-agent.sh.new" ] || [ -e "$home/.claude-workbench/bin/trusted-comments.sh.new" ] || [ -e "$home/.claude-workbench/bin/plugin-root.new" ] && echo yes || echo no)"
   expect_has "and says so" "Dispatcher installed and self-tested" "$out"
 
-  out=$(install_run "$sh" "$home" "$(fake_src v2)"); rc=$?
+  v2=$(fake_src v2)
+  out=$(install_run "$sh" "$home" "$v2"); rc=$?
   expect_eq "a re-run exits 0" 0 "$rc"
   expect_eq "and replaces the dispatcher" "v2 dispatcher" "$(installed "$home")"
+  expect_eq "and the recorded plugin root" "$(real "$v2")" "$(installed_root "$home")"
   expect_eq "and trusted-comments.sh" "v2 trusted" "$(installed_trusted "$home")"
 
   for suite in test-dispatch-agent.sh test-circuit-breaker.sh test-pr-watch.sh; do
@@ -63,7 +70,17 @@ for sh in $SHELLS; do
     expect_has "and says nothing changed" "Nothing changed" "$out"
     expect_eq "and the installed dispatcher stays" "v2 dispatcher" "$(installed "$home")"
     expect_eq "and so does trusted-comments.sh" "v2 trusted" "$(installed_trusted "$home")"
+    expect_eq "and the recorded plugin root" "$(real "$v2")" "$(installed_root "$home")"
   done
+
+  nomanifest=$(fake_src v3 "" nomanifest)
+  rm -rf "$nomanifest/.claude-plugin"
+  out=$(install_run "$sh" "$home" "$nomanifest"); rc=$?
+  expect_eq "a source with no .claude-plugin/plugin.json exits 1" 1 "$rc"
+  expect_has "and says why" "holds no .claude-plugin/plugin.json" "$out"
+  expect_eq "and the installed dispatcher stays" "v2 dispatcher" "$(installed "$home")"
+  expect_eq "and so does trusted-comments.sh" "v2 trusted" "$(installed_trusted "$home")"
+  expect_eq "and the recorded plugin root stays" "$(real "$v2")" "$(installed_root "$home")"
 
   for missing in dispatch-agent.sh trusted-comments.sh test-dispatch-agent.sh test-circuit-breaker.sh test-pr-watch.sh; do
     out=$(install_run "$sh" "$home" "$(fake_src v3 "" "$missing")"); rc=$?
@@ -89,6 +106,7 @@ home="$WORK/home-shipped"; mkdir -p "$home"
 out=$(install_run bash "$home" "$REPO"); rc=$?
 expect_eq "the shipped suites pass, so it exits 0" 0 "$rc"
 expect_eq "and installs the shipped dispatcher" yes "$(cmp -s "$REPO/bin/dispatch-agent.sh" "$home/.claude-workbench/bin/dispatch-agent.sh" && echo yes || echo no)"
+expect_eq "and records the checkout as its plugin root" "$(real "$REPO")" "$(installed_root "$home")"
 expect_eq "and the shipped trusted-comments.sh" yes "$(cmp -s "$REPO/bin/trusted-comments.sh" "$home/.claude-workbench/bin/trusted-comments.sh" && echo yes || echo no)"
 
 allow_run() { ( HOME="$2" WORKBENCH_SETTINGS_FILE="$3" "$1" "$WORK/dispatcher-allow.sh" 2>&1 ); }

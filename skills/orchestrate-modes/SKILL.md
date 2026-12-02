@@ -87,7 +87,11 @@ and exports the flag.
 
 `bin/dispatch-agent.sh` reads the same config — model, effort, fallback,
 budget — runs the circuit-breaker pre-flight, backgrounds the run in auto mode
-with nobody to answer a prompt, and prints the log path. The run's folder is
+with nobody to answer a prompt, and prints the log path. It starts the run with
+`--plugin-dir` set to its own plugin root: the root setup recorded for the
+installed copy, or the folder above `bin/` for a checkout. It refuses and
+spawns nothing when that root is missing, relative, empty or holds no
+`.claude-plugin/plugin.json`. The run's folder is
 made in `~/Developer/scratchpad` and deleted when the run ends. How to read its
 output and track the run: "Watson's Board-mode dispatch" above.
 

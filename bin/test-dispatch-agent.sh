@@ -10,6 +10,7 @@ set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 SCRIPT="$HERE/dispatch-agent.sh"
+PLUGIN_ROOT=$(cd "$HERE/.." && pwd -P)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
@@ -223,6 +224,7 @@ for pair in watson:watson-board:o/r#7 holmes:holmes-board:o/r#7 lestrade:lestrad
   out=$(run "$FULL" "$lane" "$target")
   expect_has   "$lane $target starts $mode" "--agent workbench-dev-team:$mode " "$out"
   expect_lacks "$lane $target never starts the public type" "--agent workbench-dev-team:$lane " "$out"
+  expect_has   "$lane $target loads the dispatcher's own plugin root" "claude -p --plugin-dir $PLUGIN_ROOT --agent " "$out"
   if [ -f "$HERE/../agents/$mode.md" ]; then
     echo "  ok   — agents/$mode.md ships"; pass=$((pass+1))
   else
@@ -233,6 +235,7 @@ for pair in issue:watson-external review:holmes-external; do
   IFS=: read -r kind mode <<< "$pair"
   out=$(DISPATCH_SETTINGS="$FULL" LOGDIR="$WORK/logs" DISPATCH_DRY_RUN=1 bash "$SCRIPT" external "$kind" acme/shop#5 2>&1)
   expect_has "external $kind starts $mode" "--agent workbench-dev-team:$mode " "$out"
+  expect_has "external $kind loads the dispatcher's own plugin root" "claude -p --plugin-dir $PLUGIN_ROOT --agent " "$out"
   if [ -f "$HERE/../agents/$mode.md" ]; then
     echo "  ok   — agents/$mode.md ships"; pass=$((pass+1))
   else
@@ -406,6 +409,8 @@ expect_eq "...with nobody to answer a prompt" "none" \
 expect_eq "...and without the bypass flag" "0" \
   "$(grep -c -- '--dangerously-skip-permissions' "$WORK/stub-9.args" 2>/dev/null)"
 expect_eq "...and the prompt is the last argument" "Item ID: o/r#9" "$(tail -1 "$WORK/stub-9.args" 2>/dev/null)"
+expect_eq "the spawned run loads the dispatcher's own plugin root" "$PLUGIN_ROOT" \
+  "$(awk 'p{print; exit} $0=="--plugin-dir"{p=1}' "$WORK/stub-9.args" 2>/dev/null)"
 spawn 10 >/dev/null; wait_for "$WORK/stub-10"
 second=$(sed -n 1p "$WORK/stub-10" 2>/dev/null)
 if [ -n "$second" ] && [ "$second" != "$started" ]; then echo "  ok   — each run gets its own folder"; pass=$((pass+1))
@@ -621,6 +626,8 @@ expect_eq "the run is told where its result file is" "$result" "$(sed -n 6p "$WO
 expect_eq "the run is told its target" "acme/shop#30" "$(sed -n 8p "$WORK/stub-30" 2>/dev/null)"
 expect_eq "the run is still the pipeline" "1" "$(sed -n 4p "$WORK/stub-30" 2>/dev/null)"
 expect_eq "the run gets the issue token" "External issue: acme/shop#30" "$(tail -1 "$WORK/stub-30.args" 2>/dev/null)"
+expect_eq "the external run loads the dispatcher's own plugin root" "$PLUGIN_ROOT" \
+  "$(awk 'p{print; exit} $0=="--plugin-dir"{p=1}' "$WORK/stub-30.args" 2>/dev/null)"
 pid30=$(cat "$CALLER/logs/watson-acme+shop+30.lock" 2>/dev/null)
 expect_has "the lock holds the spawned PID" "pid=$pid30 " "$out"
 expect_has "a --check on the live run skips it" "SKIP" "$(cd "$CALLER" && LOGDIR=logs bash "$SCRIPT" --check external issue acme/shop#30)"
@@ -692,6 +699,79 @@ expect_eq "an inherited external flag does not reach a board run" "unset" "$(sed
 expect_eq "...nor an inherited result path" "unset" "$(sed -n 6p "$WORK/stub-36" 2>/dev/null)"
 expect_eq "...nor an inherited target" "unset" "$(sed -n 8p "$WORK/stub-36" 2>/dev/null)"
 wait_dead "$(cat "$CALLER/logs/watson-o+r+36.lock" 2>/dev/null)"
+
+echo "— the plugin root every run loads"
+REAL_WORK=$(cd "$WORK" && pwd -P)
+copy_to() {
+  mkdir -p "$1/bin"; cp "$SCRIPT" "$1/bin/dispatch-agent.sh"
+  [ $# -lt 2 ] || printf '%s\n' "$2" > "$1/bin/plugin-root"
+}
+manifest_in() { mkdir -p "$1/.claude-plugin"; printf '{"name":"workbench-dev-team"}' > "$1/.claude-plugin/plugin.json"; }
+rooted() { local s="$1"; shift; (cd "$CALLER" && DISPATCH_SETTINGS="$FULL" LOGDIR="$WORK/logs" DISPATCH_DRY_RUN=1 bash "$s" "$@" 2>&1); }
+rooted_rc() { rooted "$@" >/dev/null; printf '%s' "$?"; }
+plugin_dir_of() { printf '%s\n' "$1" | sed -n 's/^claude -p --plugin-dir \([^ ]*\) --agent .*/\1/p'; }
+
+manifest_in "$WORK/checkout"; copy_to "$WORK/checkout"
+out=$(cd "$WORK" && DISPATCH_SETTINGS="$FULL" LOGDIR="$WORK/logs" DISPATCH_DRY_RUN=1 bash checkout/bin/dispatch-agent.sh watson o/r#40 2>&1)
+expect_eq "a checkout run by a relative path loads the folder above its bin/, as an absolute path" "$REAL_WORK/checkout" "$(plugin_dir_of "$out")"
+mkdir -p "$WORK/cdpath/checkout/bin"
+out=$(cd "$WORK" && CDPATH="$WORK/cdpath" DISPATCH_SETTINGS="$FULL" LOGDIR="$WORK/logs" DISPATCH_DRY_RUN=1 bash checkout/bin/dispatch-agent.sh watson o/r#40 2>&1)
+expect_eq "...even with CDPATH exported and naming another checkout/bin" "$REAL_WORK/checkout" "$(plugin_dir_of "$out")"
+
+manifest_in "$WORK/released"; ln -s "$WORK/released" "$WORK/released-link"
+manifest_in "$WORK/installed"; copy_to "$WORK/installed" "$WORK/released-link"
+INSTALLED="$WORK/installed/bin/dispatch-agent.sh"
+expect_eq "the installed copy loads its recorded root, not the folder above its bin/" "$REAL_WORK/released" "$(plugin_dir_of "$(rooted "$INSTALLED" watson o/r#41)")"
+for args in "holmes o/r#41" "lestrade o/r#41" "lestrade o/r" "external issue acme/shop#41" "external review acme/shop#41"; do
+  # shellcheck disable=SC2086
+  expect_eq "...in a $args dispatch too" "$REAL_WORK/released" "$(plugin_dir_of "$(rooted "$INSTALLED" $args)")"
+done
+
+while IFS='|' read -r label recorded reason; do
+  dir="$WORK/refuse-$label"
+  manifest_in "$dir"; copy_to "$dir" "$recorded"
+  out=$(rooted "$dir/bin/dispatch-agent.sh" watson o/r#42)
+  expect_eq  "a recorded root that $label exits 1" "1" "$(rooted_rc "$dir/bin/dispatch-agent.sh" watson o/r#42)"
+  expect_has "...and names the reason" "$reason" "$out"
+  expect_has "...and says to run setup again" "Run /workbench-dev-team:setup again; nothing dispatched" "$out"
+  expect_lacks "...and never falls back to the folder above its bin/" "claude -p" "$out"
+done <<CASES
+is-missing|$WORK/gone|the recorded plugin root $WORK/gone is missing
+holds-no-manifest|$WORK|the recorded plugin root $REAL_WORK holds no .claude-plugin/plugin.json
+is-relative|released|is not an absolute path
+is-empty||is not an absolute path
+CASES
+
+manifest_in "$WORK/dangling"; copy_to "$WORK/dangling"; ln -s "$WORK/no-such-file" "$WORK/dangling/bin/plugin-root"
+out=$(rooted "$WORK/dangling/bin/dispatch-agent.sh" watson o/r#46)
+expect_eq  "a plugin-root symlink to a missing file exits 1" "1" "$(rooted_rc "$WORK/dangling/bin/dispatch-agent.sh" watson o/r#46)"
+expect_has "...and says to run setup again" "Run /workbench-dev-team:setup again; nothing dispatched" "$out"
+expect_lacks "...and never falls back to the folder above its bin/" "claude -p" "$out"
+
+copy_to "$WORK/bare"
+out=$(rooted "$WORK/bare/bin/dispatch-agent.sh" watson o/r#43)
+expect_eq  "a copy with no recorded root and no manifest above its bin/ exits 1" "1" "$(rooted_rc "$WORK/bare/bin/dispatch-agent.sh" watson o/r#43)"
+expect_has "...and says why" "$REAL_WORK/bare holds no .claude-plugin/plugin.json and no plugin root is recorded" "$out"
+expect_lacks "...and prints no command" "claude -p" "$out"
+
+out=$(cd "$CALLER" && env -u WORKBENCH_DEV_TEAM_PIPELINE PATH="$STUB:$PATH" STUB_OUT="$WORK/stub-44" \
+  DISPATCH_SETTINGS="$FULL" LOGDIR=logs RUNROOT="$WORK/scratch/refused" \
+  bash "$WORK/refuse-is-missing/bin/dispatch-agent.sh" watson o/r#44 2>&1); code=$?
+sleep 0.5
+expect_eq  "a real dispatch with a missing recorded root exits 1" "1" "$code"
+expect_eq  "...and runs no agent" "absent" "$([ -e "$WORK/stub-44" ] && echo present || echo absent)"
+expect_eq  "...and takes no lock" "absent" "$([ -e "$CALLER/logs/watson-o+r+44.lock" ] && echo present || echo absent)"
+expect_eq  "...and makes no run folder" "absent" "$([ -e "$WORK/scratch/refused" ] && echo present || echo absent)"
+
+out=$(cd "$CALLER" && env -u WORKBENCH_DEV_TEAM_PIPELINE -u WORKBENCH_DEV_TEAM_EXTERNAL PATH="$STUB:$PATH" STUB_OUT="$WORK/stub-45" \
+  DISPATCH_SETTINGS="$FULL" LOGDIR=logs RUNROOT="$WORK/scratch/refused" \
+  bash "$WORK/refuse-is-missing/bin/dispatch-agent.sh" external issue acme/shop#45 2>&1); code=$?
+sleep 0.5
+leftover=absent; for f in "$CALLER/logs/"*shop+45*.result.json; do [ -e "$f" ] && leftover=present; done
+expect_eq  "a real external dispatch with a missing recorded root exits 1" "1" "$code"
+expect_eq  "...and writes no result file" "absent" "$leftover"
+expect_eq  "...and takes no lock" "absent" "$([ -e "$CALLER/logs/watson-acme+shop+45.lock" ] && echo present || echo absent)"
+expect_eq  "...and runs no agent" "absent" "$([ -e "$WORK/stub-45" ] && echo present || echo absent)"
 
 echo
 echo "passed: $pass  failed: $fail"

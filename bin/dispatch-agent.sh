@@ -9,9 +9,7 @@
 #   WORKBENCH_DEV_TEAM_PIPELINE=1   tells the plugin's hooks this run is the
 #                                   autonomous pipeline. See the export below.
 #
-# Exits non-zero on bad arguments, and when the run's folder cannot be made
-# empty and outside every git repository. That check comes before any log or
-# lock is written. A malformed or absent setting never blocks a dispatch — every
+# A malformed or absent setting never blocks a dispatch — every
 # knob falls back to its default,
 # and a knob with no default (model, effort) is left off, so the agent
 # definition's own pin applies where it has one and Claude Code's default
@@ -542,7 +540,33 @@ fi
 # --disallowedTools and --allowedTools take variadic lists. Each goes in as one
 # comma-joined value, and an option always follows it, so neither can swallow
 # the prompt.
-set -- --agent "workbench-dev-team:${MODE_TYPE}" \
+plugin_root() {
+  local here recorded root
+  here=$(CDPATH='' cd "$(dirname "$0")" && pwd -P) || { printf 'the folder of %s could not be read' "$0"; return 1; }
+  if [ -e "$here/plugin-root" ] || [ -L "$here/plugin-root" ]; then
+    recorded=$(cat "$here/plugin-root" 2>/dev/null)
+    case "$recorded" in
+      /*) ;;
+      *) printf 'the plugin root recorded in %s is not an absolute path. Run /workbench-dev-team:setup again' "$here/plugin-root"; return 1 ;;
+    esac
+    root=$(CDPATH='' cd "$recorded" 2>/dev/null && pwd -P) \
+      || { printf 'the recorded plugin root %s is missing. Run /workbench-dev-team:setup again' "$recorded"; return 1; }
+    [ -f "$root/.claude-plugin/plugin.json" ] \
+      || { printf 'the recorded plugin root %s holds no .claude-plugin/plugin.json. Run /workbench-dev-team:setup again' "$root"; return 1; }
+  else
+    root=$(CDPATH='' cd "$here/.." && pwd -P)
+    [ -f "$root/.claude-plugin/plugin.json" ] \
+      || { printf '%s holds no .claude-plugin/plugin.json and no plugin root is recorded in %s/plugin-root' "$root" "$here"; return 1; }
+  fi
+  printf '%s' "$root"
+}
+
+if ! PLUGIN_ROOT=$(plugin_root); then
+  echo "$(basename "$0"): $PLUGIN_ROOT; nothing dispatched" >&2
+  exit 1
+fi
+
+set -- --plugin-dir "$PLUGIN_ROOT" --agent "workbench-dev-team:${MODE_TYPE}" \
   --disallowedTools "$(IFS=,; printf '%s' "${DENIED_TOOLS[*]}")" \
   --allowedTools "$(IFS=,; printf '%s' "${ALLOWED_TOOLS[*]}")"
 [ -n "$MODEL" ]    && set -- "$@" --model "$MODEL"

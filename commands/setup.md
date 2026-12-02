@@ -1125,6 +1125,11 @@ block exits non-zero, stop Step 7 entirely, so the task is not written either.
 # >>> dispatcher-install >>>  (markers used by commands/test-dispatch-setup.sh — keep them)
 DI_SRC="${SRC_ROOT:-}/bin"
 DI_BIN="$HOME/.claude-workbench/bin"
+DI_ROOT=$(cd "${SRC_ROOT:-/nonexistent}" 2>/dev/null && pwd -P)
+if [ -z "$DI_ROOT" ] || [ ! -f "$DI_ROOT/.claude-plugin/plugin.json" ]; then
+  echo "❌ ${SRC_ROOT:-The plugin source} holds no .claude-plugin/plugin.json, so the dispatcher was not installed. Nothing changed."
+  exit 1
+fi
 for DI_F in dispatch-agent.sh trusted-comments.sh test-dispatch-agent.sh test-circuit-breaker.sh test-pr-watch.sh; do
   if [ ! -f "$DI_SRC/$DI_F" ]; then
     echo "❌ $DI_SRC/$DI_F is missing, so the dispatcher was not installed. Nothing changed."
@@ -1140,12 +1145,14 @@ done
 if ! { mkdir -p "$DI_BIN" \
     && install -m 755 "$DI_SRC/trusted-comments.sh" "$DI_BIN/trusted-comments.sh.new" \
     && install -m 755 "$DI_SRC/dispatch-agent.sh" "$DI_BIN/dispatch-agent.sh.new" \
+    && printf '%s\n' "$DI_ROOT" > "$DI_BIN/plugin-root.new" \
     && mv -f "$DI_BIN/trusted-comments.sh.new" "$DI_BIN/trusted-comments.sh" \
+    && mv -f "$DI_BIN/plugin-root.new" "$DI_BIN/plugin-root" \
     && mv -f "$DI_BIN/dispatch-agent.sh.new" "$DI_BIN/dispatch-agent.sh"; }; then
-  echo "❌ Could not write $DI_BIN/dispatch-agent.sh and trusted-comments.sh. The dispatcher installed before, if any, still runs."
+  echo "❌ Could not write $DI_BIN/dispatch-agent.sh, trusted-comments.sh and plugin-root. The dispatcher installed before, if any, still runs."
   exit 1
 fi
-echo "✅ Dispatcher installed and self-tested: $DI_BIN/dispatch-agent.sh"
+echo "✅ Dispatcher installed and self-tested: $DI_BIN/dispatch-agent.sh, loading the plugin at $DI_ROOT"
 # <<< dispatcher-install <<<
 ```
 
@@ -1154,6 +1161,21 @@ reprieve multiple, the defaults that apply when a `/config` row is unset, the
 circuit-breaker pre-flight with its one-shot reprieve marker, and the PR watch.
 The PR watch judges comments with `trusted-comments.sh`, so it is installed
 beside the dispatcher.
+
+The block also writes `~/.claude-workbench/bin/plugin-root`, the absolute path
+of the plugin it installs from. The installed dispatcher starts every agent with
+`--plugin-dir` set to that root, so its agents always come from the same plugin
+version as the dispatcher. A dispatcher run from a checkout or the plugin cache
+has no `plugin-root` file beside it, and loads the plugin folder above its own
+`bin/`. The dispatcher refuses every dispatch, and spawns nothing, when:
+
+- the recorded root is missing,
+- the recorded root is relative or empty,
+- the recorded root holds no `.claude-plugin/plugin.json`, or
+- no root is recorded and the folder above `bin/` holds no
+  `.claude-plugin/plugin.json`.
+
+For a recorded root, it says to run setup again.
 
 **If this block exits non-zero, read its last line to the human, go on to 7c,
 and skip 7e.** The Dispatch task keeps running the dispatcher and the prompt it
