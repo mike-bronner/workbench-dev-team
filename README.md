@@ -528,3 +528,7 @@ An earlier iteration targeted Anthropic's cloud-hosted routines (`/fire` endpoin
 2. **Added operational surface.** Fire-token storage, a The Index-side webhook dispatcher, per-transition idempotency — a lot of moving parts to event-drive what a 20-minute poll handles just as well.
 
 A local 20-minute poll has higher worst-case latency but zero per-fire cost, simpler failure modes, and no token rotation burden. Given that Watson can run for hours, 20-minute dispatch latency is noise.
+
+## License
+
+This plugin is released under the MIT License. The full text is in [LICENSE](LICENSE).
