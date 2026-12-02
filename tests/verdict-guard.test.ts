@@ -430,7 +430,7 @@ describe('verdict guard — learning notes (C2)', () => {
 })
 
 describe('verdict guard — the top-lessons digest (C15)', () => {
-  const digest = (counts: [string, number][], approvals = 100, meta = 'Fixing the instance is not the class.') =>
+  const digest = (counts: [string, number | string][], approvals = 100, meta = 'Fixing the instance is not the class.') =>
     [
       '# Top Review Lessons — read before coding or triaging',
       '',
@@ -478,6 +478,19 @@ describe('verdict guard — the top-lessons digest (C15)', () => {
   test('a count-bump edit that keeps the ranking passes, and one that breaks it is refused', () => {
     expect(judgeDigestEdit('## 2. nitpick — 4 events', '## 2. nitpick — 5 events', CURRENT)).toBeUndefined()
     expect(judgeDigestEdit('## 2. nitpick — 4 events', '## 2. nitpick — 11 events', CURRENT)).toContain('C15')
+  })
+
+  test('a count-bump edit below an approximate ~N heading passes when the ranking holds, and is refused when it breaks', () => {
+    const approx = `---\nname: Dev-Team Top Review Lessons\n---\n\n${digest([['correctness', '~108'], ['test-honesty', 89], ['nitpick', 13]])}`
+    expect(judgeDigestEdit('## 2. test-honesty — 89 events', '## 2. test-honesty — 90 events', approx)).toBeUndefined()
+    expect(judgeDigestEdit('## 2. test-honesty — 89 events', '## 2. test-honesty — 109 events', approx)).toContain('test-honesty (109) ranks below correctness (108)')
+    expect(judgeDigestEdit('## 1. correctness — ~108 events', '## 1. correctness — ~88 events', approx)).toContain('test-honesty (89) ranks below correctness (88)')
+  })
+
+  test('a ranked write with an approximate ~N heading passes, and one out of rank order is refused', () => {
+    const approx = digest([['correctness', '~108'], ['nitpick', 4]])
+    expect(judgeDigestWrite(digest([['correctness', '~108'], ['nitpick', 5]]).replace('- a rule for nitpick', '- a rule for nitpick\n- a new rule'), approx)).toBeUndefined()
+    expect(judgeDigestWrite(digest([['nitpick', 4], ['correctness', '~108']]), approx)).toContain('correctness (108) ranks below nitpick (4)')
   })
 
   test('an edit of a digest the guard could not read is refused', () => {

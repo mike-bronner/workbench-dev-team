@@ -325,7 +325,7 @@ export function judgeBoard(ledger: Ledger, call: Call, facts: Facts): string | u
   return undefined
 }
 
-const DIGEST_HEADING = /^## ([0-9]+)\. (\S+) — ([0-9]+) events?$/gmu
+const DIGEST_HEADING = /^## ([0-9]+)\. (\S+) — ~?([0-9]+) events?$/gmu
 
 export const bodyOfNote = (text: string): string => text.replace(/^---\n[\s\S]*?\n---\n+/u, '')
 
