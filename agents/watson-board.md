@@ -163,7 +163,8 @@ The token in your prompt is the whole test of which mode you are in. **Whether
 you can finish a Board run is a second test, and it comes before the claim.**
 A Board run commits and pushes unattended, and the board dispatch is its only
 approval. Only `bin/dispatch-agent.sh` starts such a run, and it exports
-`WORKBENCH_DEV_TEAM_PIPELINE=1`. The dev-team mod runs that script in place of
+`WORKBENCH_DEV_TEAM_PIPELINE=1`, with `CLAUDE_PLUGIN_ROOT` set to the plugin
+root it loads. The dev-team mod runs that script in place of
 a main-session Agent call with your token, so a token that still reached you
 through the Agent tool came some other way and carries no flag. No guard stops
 that run's commits. It would claim the item and commit with no dispatch behind

@@ -72,12 +72,12 @@ expect_lacks() {
 }
 
 # expect_eq <name> <expected> <actual>
-root_of() { printf '%s\n' "$1" | sed -n 's/^plugin_root=//p'; }
-
 expect_eq() {
   if [ "$2" = "$3" ]; then echo "  ok   — $1"; pass=$((pass+1))
   else echo "  FAIL — $1: expected '$2' got '$3'"; fail=$((fail+1)); fi
 }
+
+root_of() { printf '%s\n' "$1" | sed -n 's/^plugin_root=//p'; }
 
 echo "Testing dispatch-agent.sh ($SCRIPT):"
 
