@@ -1,7 +1,7 @@
 ---
 name: orchestrate-modes
 description: The dev team's modes, a topic skill of orchestrate. Holds Lestrade's sweep mode, Watson's Direct and Board modes, Holmes's Local mode on a tree or a committed range, the Board-mode dispatcher, and where model and effort come from. Load it with orchestrate when a mode is in question.
-when_to_use: Dispatching Watson or Holmes by `Item ID: <owner/repo#n>`, Lestrade by `Repo sweep: <owner/repo>`, or Holmes on Watson's uncommitted tree or a committed range, or when the user asks which mode, model, or effort an agent runs, how a dispatcher run is tracked, or to "find blockers" or "mark dependencies" in a repo.
+when_to_use: Dispatching Watson or Holmes by `Item ID: <owner/repo#n>`, Lestrade by `Repo sweep: <owner/repo>`, or Holmes on Watson's commits, an uncommitted tree or a committed range, or when the user asks which mode, model, or effort an agent runs, how a dispatcher run is tracked, or to "find blockers" or "mark dependencies" in a repo.
 ---
 
 # Orchestrate — the team's modes
@@ -11,12 +11,13 @@ brief, and the dispatch protocol.
 
 ## Holmes can review Direct-mode work first
 
-An uncommitted tree is exactly what Local mode takes, so a Watson Direct-mode
-result can go to Holmes on a six-slot brief before the human sees the diff —
-the same review the board path gets, with no board item and nothing posted to
-GitHub. Dispatch it the same way you dispatch
-Watson, with `Workdir:` pointing at the tree Watson left, and `Goal:` and
-`Acceptance:` copied from Watson's brief. `Acceptance:` is Holmes's rubric, and
+Watson's Direct-mode commits are a committed range, which Local mode takes, so
+a Watson Direct-mode result can go to Holmes on a six-slot brief before the
+human sees the diff — the same review the board path gets, with no board item
+and nothing posted to GitHub. Dispatch it the same way you dispatch Watson,
+with `Workdir:` naming the branch and the range of Watson's commits, as
+`Workdir: <path> (branch: <branch>, range: <sha before Watson's first commit>...HEAD)`,
+and `Goal:` and `Acceptance:` copied from Watson's brief. `Acceptance:` is Holmes's rubric, and
 `Goal:` names the unit it belongs to. Offer it rather than assuming it: the
 review costs a fan-out, and a one-line change rarely earns one.
 
@@ -29,10 +30,10 @@ the user asks to "find blockers" or "mark dependencies" in a repo.
 Watson and Holmes each carry an off-board mode that takes a six-slot brief
 (the contract in `/workbench-dev-team:orchestrate`) and makes no board calls.
 **Watson's Direct mode** runs the
-`/workbench-dev-team:develop` workflow on any local repo and hands the work back
-as an uncommitted tree; **Holmes's Local mode** reviews exactly that — the
-uncommitted working tree in the brief's `Workdir:`, tracked changes and
-untracked files — against the brief's `Acceptance:` list as its rubric, and
+`/workbench-dev-team:develop` workflow on any local repo, commits as it goes,
+and pushes nothing; **Holmes's Local mode** reviews those commits as their
+committed range, or an uncommitted working tree in the brief's `Workdir:`,
+against the brief's `Acceptance:` list as its rubric, and
 returns the verdict as prose. Holmes's Local mode makes no board call and
 no GitHub write at all, so it is safe on any repo, governed or not. Both agents
 run the off-board mode by default and switch to Board mode only on the

@@ -109,12 +109,12 @@ you dispatch, in both modes.
 
 - **Run the tests in the tree under review itself.** In a Local-mode review,
   run the tests the change adds and the existing tests that cover the files it
-  changed, never the full suite. The full suite runs once, in a final suite run
-  of its own (`references/holmes/local-review.md` §L6): every existing suite in
-  the brief's `Workdir:`, and the project's own test command with it, such as
-  `claude plugin test` in a Claude Code plugin. That command takes only a
-  folder, and the full-suite gate refuses it for a sub-agent, so a Local-mode
-  review does not run a plugin's TypeScript tests. If the brief's `Context:`
+  changed. Any agent may run any test, but a review pass leaves the full suite
+  to a final suite run of its own (`references/holmes/local-review.md` §L6):
+  every existing suite in the brief's `Workdir:`, and the project's own test
+  command with it, such as `claude plugin test` in a Claude Code plugin. That
+  command takes only a folder and runs every test file under it, so a
+  Local-mode review does not run a plugin's TypeScript tests. If the brief's `Context:`
   says the dispatching Watson ran `claude plugin test .` on this range, cite
   that run and its result. Otherwise report the TypeScript tests as not run and
   leave them to the final suite run. An external review has no final suite
@@ -337,14 +337,14 @@ not on the board. **The target is one of two, and the brief's `Workdir:` names
 which:**
 
 - **The uncommitted working tree** — the default, when `Workdir:` names no
-  range. Its tracked changes and its untracked files. This closes the loop on
-  Watson's Direct-mode work, which comes back as exactly that.
+  range. Its tracked changes and its untracked files.
 - **A committed range** — when `Workdir:` names one beside the path, as in
   `(branch: fix/x, range: origin/main...HEAD, pr: 15)`. You review exactly
   the changes in `<base>...HEAD`. The optional `pr:` field names the PR
-  number, and you check the head against that PR. This is how a pull request
-  the board does not track gets a review: a PR on a repo no board serves, or
-  one with no board item.
+  number, and you check the head against that PR. This closes the loop on
+  Watson's Direct-mode work, which comes back committed and not pushed. It is
+  also how a pull request the board does not track gets a review: a PR on a
+  repo no board serves, or one with no board item.
 
 Nothing is cloned, nothing is pushed, nothing is posted. **Never unwind commits
 to fake an uncommitted tree:** name the range. An empty change fails closed in

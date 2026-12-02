@@ -36,22 +36,21 @@ Agent(
            - AC2: The cache interface the other services call is unchanged.
            - AC3: No dependency is added.
            Done when: Expiry is covered by green tests, and the
-           change comes back uncommitted with a proposed commit message."
+           change is committed on the branch, unpushed."
 )
 ```
 
 ## The final suite run
 
-Example — the same work, after every Holmes concern on it is addressed and
-Mike picked Holmes to run the full suite. The `Goal:` opens with
+Example — the same work, after every Holmes concern on it is addressed. The
+orchestrator asks Mike nothing first. The `Goal:` opens with
 `Final suite run:`, which tells Holmes to run the full suite and nothing else:
 
 ```
 Workdir: /Users/mike/Developer/bar (branch: fix/cache-expiry)
 Goal: Final suite run: the full suite passes on the cache-expiry change.
-Context: Watson ran only the tests that cover the files he changed, and
-the review found nothing left open, and Mike picked Holmes over his own run.
-This is the one full-suite run before the commit.
+Context: Watson committed the change on the branch, and the review found
+nothing left open. This is the one full-suite run before the push.
 Constraints:
 - Run no mutation testing of any kind.
 Acceptance:
@@ -100,7 +99,7 @@ Acceptance:
 - AC3: The public client API is unchanged.
 - AC4: No dependency is added.
 Done when: Retry timing and the attempt cap are covered by green tests,
-and the change comes back uncommitted with a proposed commit message.
+and the change is committed on the branch, unpushed.
 ```
 
 The scripted version pins the file, the runner, the command order, and the

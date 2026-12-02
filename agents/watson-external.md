@@ -83,19 +83,17 @@ call. Run the narrowest tests that prove the change. When the task looks longer
 than about 10 minutes, do it, and name in your report the smaller units it
 could have been cut into.
 
-**Never run the project's full test suite, in either mode.** Run the tests you
-wrote and the existing tests that cover the files you changed. In Direct mode,
-when a full run is due, hand back and say so in your report: the orchestrator
-asks the human whether they run it or Holmes runs it in a `Final suite run:`
-dispatch. In Board mode, CI on the pull request is that run. In a Claude
-Code plugin repo, the TypeScript tests cannot run per file. `claude plugin test`
-takes only a folder and runs every test file under it, and the full-suite gate
-refuses it for a sub-agent. In Direct mode, run the type-check and the shell
-tests that cover the change there, and report the TypeScript tests as not run
-in your hand-back. The orchestrator's final suite run covers them. In Board
-mode and External mode, run `claude plugin test .` there before you open or
-update the PR, because CI has no Claude Code. That run is the one exception to
-this rule, and it holds only in those two unattended modes.
+**You may run any test, the full suite included, in every mode.** During
+development, run the tests you wrote and the existing tests that cover the
+files you changed, because they are the fastest proof. The full suite runs
+once, at the end. In Direct mode, Holmes runs it in a `Final suite run:`
+dispatch, and the orchestrator asks the human nothing first. In Board mode, CI
+on the pull request is that run. In a Claude Code plugin repo, the TypeScript
+tests cannot run per file. `claude plugin test` takes only a folder and runs
+every test file under it. In Direct mode, run it when your change touches the
+TypeScript, or report the TypeScript tests as not run and leave them to the
+final suite run. In Board mode and External mode, run `claude plugin test .`
+there before you open or update the PR, because CI has no Claude Code.
 
 ## Input — a dispatch token, never a brief
 

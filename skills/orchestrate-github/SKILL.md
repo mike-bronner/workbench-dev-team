@@ -48,7 +48,7 @@ item, and each routing-table row names its no-item route.
 | "review what I've changed" / "review this working tree" | **Holmes** Local mode (the six-slot brief, via the Agent tool); the verdict comes back as prose | same |
 | "comment on issue/PR" (user's words) | `gh issue comment` / `gh pr comment` — the user's voice | same |
 | "create / open an issue" (user's words) | `gh issue create` — **the user's voice**, authored by you (the human); confirm repo + title first | same |
-| "implement / fix / build X" | Item exists → **Watson** Board mode, through the dispatcher (`/workbench-dev-team:orchestrate-modes`, "Watson's Board-mode dispatch"), never the Agent tool. No item → ask: file it on the board, or Watson Direct mode off-board | **Watson** Direct mode (the six-slot brief, via the Agent tool; the diff comes back uncommitted) |
+| "implement / fix / build X" | Item exists → **Watson** Board mode, through the dispatcher (`/workbench-dev-team:orchestrate-modes`, "Watson's Board-mode dispatch"), never the Agent tool. No item → ask: file it on the board, or Watson Direct mode off-board | **Watson** Direct mode (the six-slot brief, via the Agent tool; the work comes back committed, unpushed) |
 | "triage / write AC" | Resolve item → **Lestrade** (`Item ID: <owner/repo#n>`). No board item → ask: add the issue to the board, or draft AC inline — no agent | Draft AC inline — no agent |
 | "merge this PR" | `gh pr merge` — **only on explicit request**, confirm repo + PR first. Never delegated: workbench-board has no merge tool, and workbench-core's commit guard refuses a sub-agent's or the pipeline's `gh pr merge` | same |
 | "where do things stand?" | Board read tools (`list_items` by state or lane, `get_item`, `describe_board`) + the running agents | `gh pr list` / `gh issue list` + the running agents |
@@ -84,9 +84,10 @@ because a repo on no board is refused, and it sets no type on user-owned ones.
 
 ## Opening a PR
 
-**You open the pull request for Direct-mode work.** Watson's Direct mode hands
-back an uncommitted tree and opens no PR, so the session that commits and
-pushes the work opens its PR too.
+**You open the pull request for Direct-mode work.** Watson's Direct mode
+commits its work unpushed and opens no PR, so the session that pushes the work
+after the green final suite run opens its PR too, when the human picks a pull
+request at the merge-approval question.
 
 **Before you draft the body, read `skills/develop/references/pull-requests.md`
 in this plugin, and the repo's PR template.** The reference names where a

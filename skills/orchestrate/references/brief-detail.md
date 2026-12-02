@@ -52,8 +52,8 @@ reasoning: `references/brief-rationale.md`.
 
 **`Done when:` is an observable finish line** — a state you could check without
 asking the agent what it meant. It is where the task stops, such as the change
-handed back uncommitted, which is a different thing from what the result must
-satisfy.
+committed and handed back, which is a different thing from what the result
+must satisfy.
 
 **`Constraints:` may read "none" in a brief to Lestrade or another agent, never
 in a Watson or Holmes brief, which carries the no-mutation line (below).
@@ -190,10 +190,10 @@ which `/develop` tells it to refuse rather than guess.
 - **The acceptance criteria, in `Acceptance:`**: what must be true of the result
   for it to count.
 - **The definition of done**: the state that ends the task, and one the agent's
-  lane can reach. A Direct-mode sub-agent hands its tree back uncommitted for
-  review and opens no PR, so a Direct-mode or research brief ends at the tests
-  that cover the change green and the work reported back, never at a
-  full-suite run (the test timeline); "a PR is open" belongs only to an
+  lane can reach. A Direct-mode sub-agent commits its work unpushed and opens
+  no PR, so a Direct-mode or research brief ends at the tests that cover the
+  change green and the work committed or reported back. The final full-suite
+  run is its own brief (the test timeline); "a PR is open" belongs only to a
   Board-mode run.
 - **The reasoning, in `Context:`** — the measurement, the incident, the argument
   that settled a fork, the reason this outcome is wanted over the obvious one.

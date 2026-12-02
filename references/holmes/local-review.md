@@ -10,12 +10,12 @@ names which.**
 
 - **The uncommitted working tree** — the default, when `Workdir:` names no
   range. The tracked changes plus the untracked files git would not ignore.
-  This is how Watson's Direct-mode work comes back.
 - **A committed range** — when `Workdir:` names one beside the path, as in
   `Workdir: /repo (branch: fix/x, range: origin/main...HEAD, pr: 15)`. The
   `pr:` field names the PR number, which §L4b uses to check the head. The
   range is `<base>...HEAD`: every commit on the checked-out branch since it
-  left the base. This is how a pull request the board does not track gets a
+  left the base. This is how Watson's Direct-mode work comes back, committed
+  and not pushed, and how a pull request the board does not track gets a
   review: a PR on a repo no board serves, or a PR with no board item.
 
 **Never unwind commits to make a committed branch look uncommitted.** A
@@ -230,6 +230,19 @@ external Watson sends exactly this brief, before his first push. When only one
 of the two reads prints something, the branch is half-configured: stop, as the
 last bullet below says.
 
+**Unpushed local commits are their own head.** Watson's Direct-mode work is
+committed on the branch and pushed only after the final suite run, so its
+`HEAD` runs ahead of the remote tip. When `Workdir:` names no `pr:`, check
+whether the remote tip, the SHA `ls-remote` printed, is an ancestor of `HEAD`:
+
+```bash
+git -C <workdir> merge-base --is-ancestor <remote-tip> HEAD   # exit 0: HEAD is ahead
+```
+
+On exit 0, the branch holds only commits that are not pushed yet, and its
+`HEAD` is the head. Skip the rest of the head check, say so in the verdict, and
+go on. On any other exit, compare the two SHAs as below.
+
 - **The two SHAs match:** the head is current. Go on.
 - **They differ:** stop. Report a stale head with both SHAs. Ask the sender to
   bring the local branch to the PR's current head, such as by running
@@ -264,9 +277,10 @@ run the tests that cover the change: the tests it adds, and the existing tests
 that cover the files it changed, such as a test that imports, sources, or names
 a changed file.
 
-**Never run the full suite in a review pass.** A review can take several rounds,
-and a full run in each one is the slow run this rule removes. The full suite
-runs once, in the final suite run (§L6), after every concern a review raised is
+**A review pass runs the covering tests, and leaves the full suite to §L6.**
+Any agent may run any test, but a review can take several rounds, and a full
+run in each one is the slow run the test timeline removes. The full suite runs
+once, in the final suite run (§L6), after every concern a review raised is
 addressed.
 
 Discover the runner from the repo the same way any agent does — its
@@ -540,13 +554,12 @@ report — same rule as Board mode.
 
 ## §L6 — the final suite run: the full suite, once, and nothing else
 
-The full suite runs once per unit of work, as the last step before the commit
-and the push. The gate records a green run here. The orchestrator sends it only
-after every concern a review raised is addressed, and only when the human
-picked Holmes over their own run, on a six-slot brief whose `Goal:` begins
-`Final suite run:`. Neither
-Watson's loop nor a review pass runs the full suite, so this run is the only
-one.
+The full suite runs once per unit of work, as the last step before the one
+push. The work is already committed. The orchestrator sends this run after
+every concern a review raised is addressed, with no question to the human
+first, on a six-slot brief whose `Goal:` begins `Final suite run:`. A green
+run is followed by the push, and a red run by a bounded fix from Watson and
+this run again.
 
 The three hard limits and the brief contract still bind. Nothing else from the
 review path runs: no §0 fan-out, no `feedback/` search, no lens, no

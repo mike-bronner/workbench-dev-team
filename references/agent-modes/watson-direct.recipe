@@ -2,7 +2,7 @@
 # format is in that script's header.
 name: watson-direct
 source: watson
-description: Dr. Watson in Direct mode only — a six-slot brief in, an uncommitted working tree and a proposed commit message out. Dispatch workbench-dev-team:watson, which routes a brief here.
+description: Dr. Watson in Direct mode only — a six-slot brief in, unpushed commits on the brief's branch and a report out. Dispatch workbench-dev-team:watson, which routes a brief here.
 tools: Skill, Bash, Read, Write, Edit, Grep, Glob, mcp__plugin_workbench-core_memory__read, mcp__plugin_workbench-core_memory__search
 
 requires: Skill, Bash, Read, Write, Edit, Grep, Glob

@@ -116,9 +116,11 @@ describe('AC2: the dev-team section is byte-identical across a reload, a notices
   })
 
   test('the rules keep their pinned bytes, and leave commit approval to workbench-core as of 2026-10-22', () => {
-    expect(RULES.length).toBe(1239)
-    expect(fingerprint(RULES)).toBe('48722f65')
-    expect(RULES).toContain('The orchestrator takes the uncommitted tree from there.')
+    expect(RULES.length).toBe(1449)
+    expect(fingerprint(RULES)).toBe('47b42381')
+    expect(RULES).toContain('During development Watson and the orchestrator commit as the work goes, and push nothing until the end.')
+    expect(RULES).toContain('Holmes runs the full suite at the end with no question first')
+    expect(RULES).not.toContain('uncommitted')
     expect(RULES).not.toMatch(/Commit it|approv|\bpicks?\b|typed|AskUserQuestion|release|whole tree|one commit/i)
   })
 })

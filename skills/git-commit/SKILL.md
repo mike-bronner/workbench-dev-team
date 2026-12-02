@@ -54,11 +54,11 @@ Fixes: #790
 ## Committing and pushing
 
 **No lane asks before a plain commit or an ordinary push.** A sub-agent may
-commit and push, and never asks to. In Direct mode Watson still leaves the tree
-uncommitted and hands the diff summary, the full `git status` list, and this
-message back in its report, because Holmes reviews that tree and the task gets
-its commit after the green final suite run. The report does not invite a
-commit. The orchestrator takes the uncommitted tree from there. The scheduled
+commit and push, and never asks to. During development Watson and the
+orchestrator commit as the work goes, and push nothing until the end. In
+Direct mode Watson hands back his commits, the diff summary, and the full
+`git status` list, and Holmes reviews those commits. The report does not
+invite a commit. The scheduled
 Board pipeline (`WORKBENCH_DEV_TEAM_PIPELINE=1`, set by `bin/dispatch-agent.sh`)
 commits and pushes unattended from the dispatcher's top-level run, and never
 asks about committing or pushing. How Watson splits that work into commits is
@@ -68,8 +68,9 @@ his own judgment.
 commit and every ordinary push runs with no question, on any branch, the
 default branch included. So does a local merge, or a pull that does not
 rebase, onto a branch other than the default branch, a parallel unit's landing
-included. Commit only after the green final suite run, make no edit after the
-run, and commit as one plain line. Then push the branch.
+included. Commit as one plain line, as often as the work calls for. Push the
+branch once, after the green final suite run, and make no edit between that
+run and the push.
 
 These still ask the human:
 

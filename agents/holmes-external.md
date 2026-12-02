@@ -110,12 +110,12 @@ you dispatch, in both modes.
 
 - **Run the tests in the tree under review itself.** In a Local-mode review,
   run the tests the change adds and the existing tests that cover the files it
-  changed, never the full suite. The full suite runs once, in a final suite run
-  of its own (`references/holmes/local-review.md` §L6): every existing suite in
-  the brief's `Workdir:`, and the project's own test command with it, such as
-  `claude plugin test` in a Claude Code plugin. That command takes only a
-  folder, and the full-suite gate refuses it for a sub-agent, so a Local-mode
-  review does not run a plugin's TypeScript tests. If the brief's `Context:`
+  changed. Any agent may run any test, but a review pass leaves the full suite
+  to a final suite run of its own (`references/holmes/local-review.md` §L6):
+  every existing suite in the brief's `Workdir:`, and the project's own test
+  command with it, such as `claude plugin test` in a Claude Code plugin. That
+  command takes only a folder and runs every test file under it, so a
+  Local-mode review does not run a plugin's TypeScript tests. If the brief's `Context:`
   says the dispatching Watson ran `claude plugin test .` on this range, cite
   that run and its result. Otherwise report the TypeScript tests as not run and
   leave them to the final suite run. An external review has no final suite

@@ -721,8 +721,7 @@ symbol or claim you changed. These are the top review-rejection categories —
 catching them here is a bounce round you don't pay for later.
 
 In a Claude Code plugin repo, CI has no Claude Code, so run
-`claude plugin test .` here, before you push and mark the PR ready. That run
-is the one exception to the full-suite rule.
+`claude plugin test .` here, before you push and mark the PR ready.
 
 This is also where you catch
 the **coherent-unit** findings Holmes would otherwise bounce for (holmes.md §4e):

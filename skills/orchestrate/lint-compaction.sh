@@ -164,7 +164,7 @@ section|orchestrate|## Agent choice
 section|orchestrate|## Dispatch in parallel
 section|orchestrate|## Check the workspace before you dispatch
 section|orchestrate|## Dispatch protocol
-section|orchestrate|### Direct-mode work comes back uncommitted
+section|orchestrate|### Direct-mode work comes back committed
 section|orchestrate|## The brief
 section|orchestrate|### Must omit
 section|orchestrate|### When a brief comes back
@@ -184,7 +184,7 @@ section|orchestrate-modes|## Watson's Board-mode dispatch
 section|orchestrate-modes|## What the dispatcher does
 section|orchestrate-modes|## Model and effort come from the config, never from you
 phrase|orchestrate|Units that share files run one at a time, the short unit first.
-phrase|orchestrate|unasked, land each after review with `git merge --squash` into the feature tree, never `--no-ff`, cherry-pick, rebase or reset. One commit follows the green final run. Only then remove each worktree, branch and database.
+phrase|orchestrate|unasked, land each after review with `git merge --squash` into the feature tree, never `--no-ff`, cherry-pick, rebase or reset. Commit each landing right away. Only then remove each worktree, branch and database.
 phrase|orchestrate|Catch up or sync unasked, never while units are out.
 phrase|orchestrate|To sync a branch with its own remote, run `git fetch --all`, then `git pull`, then `git push`, never a rebase or a hand-run merge.
 phrase|orchestrate|A plain commit and an ordinary push run with no question, on any branch.
@@ -204,15 +204,15 @@ phrase|orchestrate-modes|means nothing was spawned: relay it to the human rather
 phrase|orchestrate-modes|Track a spawned run from its log rather than from a completion notification
 phrase|orchestrate-modes|check the log for `Permission denied:` lines
 phrase|orchestrate|**The full suite runs once, last.**
-phrase|orchestrate|No sub-agent runs the full suite: it hands back.
-phrase|orchestrate|ask the human through `AskUserQuestion` whether they run the full suite or Holmes does. On the Holmes pick, dispatch Holmes on a brief whose `Goal:` begins `Final suite run:`.
+phrase|orchestrate|**Commit as the work goes, and push nothing until the end.**
+phrase|orchestrate|Any agent may run any test, the full suite included.
+phrase|orchestrate|dispatch Holmes on a brief whose `Goal:` begins `Final suite run:`. Ask the human nothing first.
+phrase|orchestrate|A red run goes to Watson as a bounded fix, and the final run repeats.
+phrase|orchestrate|**After a green run, push once, unasked.**
+phrase|orchestrate|Then ask the human whether the branch lands through a pull request or a local merge: the merge-approval question.
 phrase|orchestrate|On a Board-mode PR, CI is that final run, and Holmes adds none.
 phrase|orchestrate|In a plugin repo, Watson also runs `claude plugin test .`.
 phrase|orchestrate|No brief slot asks for a test run outside this timeline
-phrase|orchestrate|Never run the full suite yourself.
-phrase|orchestrate|workbench-core's Full-suite gate enforces this rule
-phrase|orchestrate|Do not route around it: ask the human who runs it.
-phrase|orchestrate|A deny from the gate means the rule worked.
 phrase|orchestrate|minus any that asks for a test run outside the test timeline
 phrase|orchestrate-github|body in a quoted heredoc or a file
 phrase|orchestrate-github|Never write a multi-line body in double quotes
@@ -226,8 +226,8 @@ phrase|orchestrate-github|**Holmes** Local mode on the PR branch's committed ran
 phrase|orchestrate-github|range: origin/<base>...HEAD, pr: <n>)`. First check out the PR at its current head, as `gh pr checkout <n>` does, and bring `origin/<base>` up to date, asking the user as the gates require
 phrase|orchestrate-github|Holmes moves no ref, checks the head against PR `<n>`, and stops on a stale base or head. The verdict comes back as prose
 phrase|orchestrate-github|Never unwind commits to fake an uncommitted tree
-phrase|develop|the existing tests that cover the files you changed, never the full suite.**
-phrase|develop|A sub-agent hands back when one is due. In a Claude Code plugin repo, `claude plugin test` takes only a folder: a sub-agent reports its tests as not run, and the pipeline runs it whole.
+phrase|develop|the existing tests that cover the files you changed.** Any agent may run any test, the full suite included.
+phrase|develop|**Sub-agent → commit as you go, push nothing, and never merge.**
 phrase|develop|**Run no mutation testing of any kind.**
 phrase|orchestrate|The dev-team mod's no-mutation gate refuses one without it.
 phrase|orchestrate|A CI-only failure's brief rules out Docker, a VM or a CI-like local environment, and never asks for a local reproduction on another platform.
@@ -238,6 +238,11 @@ EOF
 for gone in 'also through a script' 'One test file, a filter, or one case still runs'; do
   for f in "${FAMILY[@]}"; do
     [ "$(phrase_end "$f" "$gone")" = -1 ] || survive+=("$(skill_name "$f"): '$gone' restates the Full-suite gate's scope, which the skill names rather than restates")
+  done
+done
+for gone in 'Full-suite gate' 'No sub-agent runs the full suite' 'ask the human who runs it' 'whether they run the full suite or Holmes does' 'One commit follows the green final run' 'comes back uncommitted'; do
+  for f in "${FAMILY[@]}" "$DEVELOP"; do
+    [ "$(phrase_end "$f" "$gone")" = -1 ] || survive+=("$(skill_name "$f"): '$gone' states the retired flow, where any agent now runs any test and Holmes runs the final suite unasked")
   done
 done
 report "survive — every orchestrate skill and develop fit inside the line whole, and each pinned section and phrase is in its skill" ${survive[@]+"${survive[@]}"}
@@ -289,7 +294,7 @@ section="$(awk '/^## Dispatch in parallel/{f=1;next} f && /^## /{exit} f' "$SKIL
 for phrase in 'Dispatch every independent unit at once' 'Never serialize out of habit' \
               'Local work has no count cap' 'one Watson per' 'every Board-mode cap stays' \
               'Only for units you dispatched' 'git merge --squash' \
-              'Only then remove each worktree, branch and database' 'One commit follows the green final run'; do
+              'Only then remove each worktree, branch and database' 'Commit each landing right away'; do
   printf '%s' "$section" | grep -Fq "$phrase" || parallel+=("the parallel rule no longer says '$phrase'")
 done
 report "parallel — independent units go out at once, local work has no count cap" ${parallel[@]+"${parallel[@]}"}

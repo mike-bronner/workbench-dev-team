@@ -23,9 +23,9 @@ behaviour, which is why removing any one of them would not have fixed it:
 1. **Both worked examples** ended their `Done when:` slot with "and a PR is
    open". A PR needs a branch, so every example a reader copied taught
    PR-and-branch as the default finish line. Both examples are Watson
-   Direct-mode briefs, and a sub-agent can neither commit nor open a PR, so
-   that finish line was unreachable as well as leading. They now end with the
-   change handed back uncommitted. The check still supplies what they never
+   Direct-mode briefs, and a Direct-mode sub-agent opens no PR, so that finish
+   line was unreachable as well as leading. They now end with the change
+   committed on the branch, unpushed. The check still supplies what they never
    stated: *which* branch the foreground session commits to.
 2. **Worktree isolation for two Watsons on one repo** was stated as a standing
    rule with no counterweight saying when not to reach for it.
@@ -64,10 +64,8 @@ rules for the flow:
   dispatched.
 - Each unit gets its own test database, or its test runs queue behind the
   other units' runs.
-- A sub-agent leaves its unit uncommitted for review. So the orchestrator
-  commits each unit on its own unit branch, after Holmes's review, only to
-  carry it to the landing. No
-  other agent writes in that tree, so the commit holds that unit's work and
+- Watson commits each unit on its own unit branch as the work goes. No
+  other agent writes in that tree, so its commits hold that unit's work and
   nothing else.
 - A unit lands with no question. On 2026-11-16 a landing asked Mike, after
   eleven units had once landed on a shared feature branch with no question.
@@ -78,19 +76,20 @@ rules for the flow:
   feature branch run free. On 2026-11-30 Mike removed the commit and push
   questions in every lane, because asking before each one had proved tedious
   and useless.
-- The task gets one commit. Mike chose this on 2026-11-27: each unit lands in
-  the feature branch's working tree with `git merge --squash`, which makes no
-  commit, a fix after a red final run goes in the same tree, and the main
-  session commits once after the green final run. Merge commits per unit had
-  cluttered the history. Mike forbids cherry-pick, rebase and reset, because
-  he never rewrites history and always adds on top.
+- Each unit lands as one commit. On 2026-11-27 Mike chose to land each unit
+  with `git merge --squash`, because merge commits per unit had cluttered the
+  history. Later he moved every commit into the work itself: agents
+  commit as they go and push only after the green final run. So the main
+  session commits each squash landing right away. Mike forbids cherry-pick,
+  rebase and reset, because he never rewrites history and always adds on top.
 - The session tears down what it made without asking. Mike's rule is that
   anything an agent creates without asking, it also removes without asking.
-  The teardown waits for the task commit, for every unit at once. Until then
-  a unit's work after its squash lives only uncommitted in the project tree,
-  and its unit branch is the one ref that keeps its commit. Core's Holmes
-  found that an earlier teardown leaves that commit on no ref when the tree is
-  thrown away after a red run, and only `git fsck` can find it until gc runs.
+  The teardown waits for every landing commit, for every unit at once. Until
+  a landing is committed, the unit's work lives only uncommitted in the
+  project tree, and its unit branch is the one ref that keeps its commits.
+  Core's Holmes found that an earlier teardown leaves those commits on no ref
+  when the tree is thrown away, and only `git fsck` can find them until gc
+  runs.
   A squash-landed branch is not merged in git's sense, so the teardown
   deletes it with `git branch -D`, and only when a mechanical check proves
   that the committed HEAD holds the unit's version of each path the unit
@@ -143,42 +142,33 @@ pipeline is limited.
 ## Why the full suite runs once, last
 
 In the same incident, every investigation step ran the full serial suite, 6 to
-15 minutes each. So Watson runs only the tests he wrote and the existing tests
-that cover the files he changed.
+15 minutes each. So during development Watson runs the tests that prove his
+change, not the full suite each step.
 
-Direct-mode work reaches no CI before a commit, so that left nobody running the
+Direct-mode work reaches no CI before the push, so that left nobody running the
 full suite on it. A full run inside Holmes's review would come back on every
 review round. So the full suite runs once, after every review concern is
-addressed, and before the commit and the push. The gate records a green
-Holmes run on the exact tree, so the run must be one the gate can record.
+addressed, and before the one push.
 
-No sub-agent picks that run on its own. On 2026-11-18 a Watson run on
-workbench-core ran all 4,668 tests, though the timeline already said Watson
-never runs the full suite. Mike's rule since then: a sub-agent that finds a full
-run due hands back, and the orchestrator asks him through `AskUserQuestion`
-whether he runs it himself or Holmes runs it on a brief whose `Goal:` begins
-`Final suite run:`. Holmes's final run happens only on that pick.
+On 2026-11-18 Mike ruled that no sub-agent runs the full suite, and that the
+orchestrator asks him who runs it. Later he reversed both: any agent may
+run any test, the full suite included, and Holmes runs the final suite with no
+question to him first. The commits are already on the branch, so a green run
+is followed by one push and then the merge-approval question. A red run goes
+to Watson as a bounded fix, and the final run repeats.
 
 A Board-mode pull request gets no such Holmes run. CI already runs the full
 suite on the pull request, in the repo's own toolchain, and Holmes's step 4c
 reads its result. A Holmes run there would duplicate CI in a scratch clone whose
 toolchain may not match. CI has no Claude Code, so in a Claude Code plugin repo
 the unattended Watson runs `claude plugin test .` before he opens or updates
-the PR. Mike made that the one exception to Watson's full-suite rule, for
-Board mode and External mode only.
+the PR.
 
-The agents' own rules limit their runs, but the orchestrator writes the briefs.
-A brief that asks for "the suite passes", or an orchestrator that runs the full
-suite to check a criterion, puts the slow run back. A vault note from
+The orchestrator writes the briefs. A brief that asks for "the suite passes"
+in every round puts the slow run back into each review. A vault note from
 2026-08-01 already said not to pad briefs with full-suite runs, and it did not
 hold. So the timeline lives in the skill the orchestrator reads before each
 dispatch, and it filters the criteria copied from intake too.
-
-The skill's prose alone did not hold either. It failed again in dev-team
-0.57.0, and on 2026-11-10 an orchestrator ran the full suite wrapped in a
-script. So workbench-core 0.57.0 added the Full-suite gate, which refuses that
-call in the main session, and the skill names the gate rather than restating
-its rules.
 
 ## Why development goes to a specialist
 
@@ -332,7 +322,7 @@ The slot is how the criteria cross a handoff. Before it, a brief said what to do
 (`Goal:`) and when the task was over (`Done when:`), but not what "good" meant in
 between, so the receiver guessed at every fork. `Done when:` could not carry the
 criteria: it is the state that ends the task in the receiver's lane, such as a
-tree handed back uncommitted, and folding the criteria into it would bury them
+change committed and handed back, and folding the criteria into it would bury them
 again. So the criteria got a slot, and paid the cost of a release of both plugins
 together, which the `Workdir:` widening above could avoid.
 

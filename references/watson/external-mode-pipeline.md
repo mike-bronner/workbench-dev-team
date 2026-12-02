@@ -155,11 +155,10 @@ git -C <clone path> add -A
 git -C <clone path> commit -m 'feat: ✨ <subject>.' -m '<body>'
 ```
 
-Run the tests that cover the change, never the full suite. CI on the draft PR is
-the full run, where the repo runs CI on drafts. In a Claude Code plugin repo,
-CI has no Claude Code, so run `claude plugin test .` here, before each Holmes
-review in step 5 and so before you open or update the PR. That run is the one
-exception to the full-suite rule.
+Run the tests that cover the change. CI on the draft PR is the full run, where
+the repo runs CI on drafts. In a Claude Code plugin repo, CI has no Claude
+Code, so run `claude plugin test .` here, before each Holmes review in step 5
+and so before you open or update the PR.
 
 ### 5. Holmes reviews the branch locally
 

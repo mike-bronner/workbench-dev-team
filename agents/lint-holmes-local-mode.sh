@@ -173,7 +173,7 @@ done
 for anchor in '§L3' '§L4a' '§L4b' '§L4c' '§L4-fallback' '§L5' '§L5.5' '§L6'; do
   grep -Fq "## $anchor" "$LOCAL" || steps+=("the reference has no $anchor section")
 done
-grep -Fq '**Never run the full suite in a review pass.**' "$LOCAL" \
+grep -Fq '**A review pass runs the covering tests, and leaves the full suite to §L6.**' "$LOCAL" \
   || steps+=("the reference no longer keeps the full suite out of a review pass, so every review round runs it")
 printf '%s' "$localsec" | grep -Fq '`Final suite run:`' \
   || steps+=("holmes.md no longer names the Final suite run: brief, so the one full-suite run has no dispatch")

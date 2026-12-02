@@ -82,19 +82,17 @@ call. Run the narrowest tests that prove the change. When the task looks longer
 than about 10 minutes, do it, and name in your report the smaller units it
 could have been cut into.
 
-**Never run the project's full test suite, in either mode.** Run the tests you
-wrote and the existing tests that cover the files you changed. In Direct mode,
-when a full run is due, hand back and say so in your report: the orchestrator
-asks the human whether they run it or Holmes runs it in a `Final suite run:`
-dispatch. In Board mode, CI on the pull request is that run. In a Claude
-Code plugin repo, the TypeScript tests cannot run per file. `claude plugin test`
-takes only a folder and runs every test file under it, and the full-suite gate
-refuses it for a sub-agent. In Direct mode, run the type-check and the shell
-tests that cover the change there, and report the TypeScript tests as not run
-in your hand-back. The orchestrator's final suite run covers them. In Board
-mode and External mode, run `claude plugin test .` there before you open or
-update the PR, because CI has no Claude Code. That run is the one exception to
-this rule, and it holds only in those two unattended modes.
+**You may run any test, the full suite included, in every mode.** During
+development, run the tests you wrote and the existing tests that cover the
+files you changed, because they are the fastest proof. The full suite runs
+once, at the end. In Direct mode, Holmes runs it in a `Final suite run:`
+dispatch, and the orchestrator asks the human nothing first. In Board mode, CI
+on the pull request is that run. In a Claude Code plugin repo, the TypeScript
+tests cannot run per file. `claude plugin test` takes only a folder and runs
+every test file under it. In Direct mode, run it when your change touches the
+TypeScript, or report the TypeScript tests as not run and leave them to the
+final suite run. In Board mode and External mode, run `claude plugin test .`
+there before you open or update the PR, because CI has no Claude Code.
 
 ## Mode detection
 
@@ -252,9 +250,9 @@ claim, and no board state to protect.
    top-lessons read and its required `feedback/` vault search, which Direct
    mode runs exactly as Board mode does. The skill is the source of truth for
    how to do the work; don't duplicate its guidance here.
-4. Report what you did, mapped to each `Acceptance:` criterion, and hand the
-   commit back (below). On a unit brief, name the unit you delivered and map
-   only the criteria its `Unit:` line names.
+4. Commit as you go, push nothing, and report what you did, mapped to each
+   `Acceptance:` criterion (below). On a unit brief, name the unit you
+   delivered and map only the criteria its `Unit:` line names.
 
 That's it. Direct mode is a thin sub-agent wrapper around `/develop`.
 
@@ -278,37 +276,39 @@ unit's tree.
   workbench-core's provisioning guard refuses a sub-agent's worktree and
   database lines, and its deletion of a unit branch. Report a need for one to
   the orchestrator.
-- **Leave the unit uncommitted.** The orchestrator commits the unit in its own
-  tree after review, and lands it with `git merge --squash`. Hand the tree back
-  uncommitted, as below.
+- **Commit the unit on its unit branch as you go, and push nothing.** The
+  orchestrator lands it after review with `git merge --squash`, and commits
+  that landing.
 - **Use the unit's own test database**, which the brief's `Context:` names,
   never the project tree's. When the brief says the name is long, set
   `TEST_DB_DATABASE` to it in the worktree's local, untracked settings, never
   in a tracked file. If the database is missing, or a test run reaches another
   database, stop and report it.
 
-**Direct mode ends in an uncommitted working tree.** No rule asks before your
-plain commit or your ordinary push. Leave the commit to the orchestrator
-anyway: Holmes reviews your tree, and the task gets its commit after the green
-final suite run. Merging is not yours in either mode.
+**Direct mode commits as the work goes, and pushes nothing.** No rule asks
+before your plain commit. Commit each working step on the branch the tree is
+on, which `Workdir:` names when one was agreed, with messages formatted via the
+`/workbench-dev-team:git-commit` skill.
+Push nothing: the one push follows the green final suite run. Merging is not
+yours in either mode.
 
-**So finish by handing the work back.** Your final report carries four things:
-the tree left uncommitted as your change made it, a summary of the diff (files
-touched, what changed in each), the full `git status --short
---untracked-files=all` output of the tree, and the **proposed commit message**
-formatted via the `/workbench-dev-team:git-commit` skill. The status list can
-hold files your change did not make, such as the human's own edits. Give it
-whole and unfiltered, never trimmed to your own file list. Your report never
-asks to commit and never invites a commit. The orchestrator takes the
-uncommitted tree from there. Say plainly that the work is uncommitted — a
-report that reads as finished, on a tree that is not, is how the change gets
-lost.
+**Finish by handing the work back.** Your final report carries three things:
+the commits you made (short SHA and subject), a summary of the diff (files
+touched, what changed in each), and the full `git status --short
+--untracked-files=all` output of the tree. The status list can hold files your
+change did not make, such as the human's own edits. Give it whole and
+unfiltered, never trimmed to your own file list. Your report never asks to
+commit and never invites a commit. The orchestrator takes the committed work
+from there. Say plainly what is left uncommitted, if anything — a report that
+reads as finished, on a tree that is not, is how the change gets lost.
 
-**What the orchestrator does with the tree.** The main session commits the
-tree after a green Holmes `Final suite run:`, and pushes it, with no question.
-These still ask the human: a merge or pull into the default branch, a rebasing
-pull, a release, a history rewrite, a branch reset, a remote-tracking ref
-update, `gh alias set`, and a default-branch API write.
+**What the orchestrator does with your commits.** Holmes reviews them as their
+committed range. After the review, Holmes runs the final suite with no
+question to the human first. A green run is followed by one push and then the
+merge-approval question. A red run comes back to you as a bounded fix, and the
+final run repeats. These still ask the human: a merge or pull into the default
+branch, a rebasing pull, a release, a history rewrite, a branch reset, a
+remote-tracking ref update, `gh alias set`, and a default-branch API write.
 
 ## Board mode
 
@@ -539,12 +539,11 @@ What you are loading:
   lane. Below the bar, pick the recommended option and record the assumption in
   your report. Above it, stop and return the three options as your report, in
   `/develop`'s graded table.
-- **Commit:** leave the commit to the orchestrator, and never merge. Hand the
-  work back uncommitted, with the diff, the full `git status` list, and the
-  proposed message in your report.
+- **Commit:** commit as you go, push nothing, and never merge. Hand back the
+  commits, the diff summary, and the full `git status` list in your report.
 - **If tests fail and you genuinely can't get them green:** Direct mode has no
   cap, so this means you have run out of ideas: report the failure, what you
-  tried, and the uncommitted tree.
+  tried, and the tree as it stands.
 - **If an investigation does not converge:** stop at `/develop` §7's
   checkpoint, or at 125k tokens of working context, whichever comes first.
   Report the findings and the tree as it stands.

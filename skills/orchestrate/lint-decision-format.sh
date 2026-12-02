@@ -147,7 +147,7 @@ fi
 
 section skills/git-commit/SKILL.md '## Committing and pushing' '**Run it as a plain git line' git-commit
 gc="$s"
-section skills/orchestrate/SKILL.md '### Direct-mode work comes back uncommitted' '## The brief' orchestrate
+section skills/orchestrate/SKILL.md '### Direct-mode work comes back committed' '## The brief' orchestrate
 oc="$s"
 APPROVAL_PL='
   next if $ARGV =~ m{/testdata/};
@@ -170,14 +170,16 @@ for f in agents/watson.md agents/watson-direct.md; do
   joined="$(tr '\n' ' ' < "$ROOT/$f" | tr -s ' ')"
   check "$joined" 'the full `git status --short --untracked-files=all` output of the tree' "$f hands back the whole status list" "$f — the hand-back no longer carries the full git status list"
   check "$joined" 'never trimmed to your own file list' "$f hands back the status list untrimmed" "$f — no longer says the status list is never trimmed to its own file list"
-  check "$joined" 'The orchestrator takes the uncommitted tree from there.' "$f leaves the tree to the orchestrator" "$f — no longer says the orchestrator takes the uncommitted tree"
-  check "$joined" 'The main session commits the tree after a green Holmes `Final suite run:`, and pushes it, with no question. These still ask the human: a merge or pull into the default branch, a rebasing pull, a release, a history rewrite, a branch reset, a remote-tracking ref update, `gh alias set`, and a default-branch API write.' "$f states the auto commit and push rule" "$f — no longer states which commit and push run with no question and which still ask"
+  check "$joined" '**Direct mode commits as the work goes, and pushes nothing.**' "$f commits as the work goes and pushes nothing" "$f — no longer says Direct mode commits as the work goes and pushes nothing"
+  check "$joined" 'The orchestrator takes the committed work from there.' "$f leaves the committed work to the orchestrator" "$f — no longer says the orchestrator takes the committed work"
+  check "$joined" 'A green run is followed by one push and then the merge-approval question. A red run comes back to you as a bounded fix, and the final run repeats. These still ask the human: a merge or pull into the default branch, a rebasing pull, a release, a history rewrite, a branch reset, a remote-tracking ref update, `gh alias set`, and a default-branch API write.' "$f states the push after a green run and what still asks" "$f — no longer states the one push after a green run and which actions still ask"
+  [[ $joined == *'The orchestrator takes the uncommitted tree from there.'* ]] && bad "$f — still leaves an uncommitted tree to the orchestrator" || ok "$f leaves no uncommitted tree to the orchestrator"
 done
 [ -n "$gc" ] && check "$gc" 'Every main-session commit and every ordinary push runs with no question, on any branch, the default branch included.' "git-commit states the auto commit and push rule" "git-commit — no longer says every main-session commit and ordinary push runs with no question"
 [ -n "$gc" ] && check "$gc" 'onto a branch other than the default branch, a parallel unit'"'"'s landing included.' "git-commit lets a feature-branch merge run with no question" "git-commit — no longer says a merge onto a non-default branch runs with no question"
 [ -n "$gc" ] && check "$gc" 'These still ask the human: - a merge or pull into the default branch - a pull that rebases, which asks as a history rewrite - a release, a history rewrite and a branch reset - a remote-tracking ref update, `gh alias set`, and a write to the default branch through the GitHub API' "git-commit keeps core's still-asking list" "git-commit — the still-asking list no longer matches core's"
 [ -n "$oc" ] && check "$oc" "read the tree itself, never only the report's file list" "orchestrate reads the tree, not the report's file list" "orchestrate — no longer reads the tree itself rather than the report's file list"
-check "$RULES_TEXT" 'The orchestrator takes the uncommitted tree from there.' "the session rules leave the tree to the orchestrator" "session rules — no longer say the orchestrator takes the uncommitted tree"
+check "$RULES_TEXT" 'During development Watson and the orchestrator commit as the work goes, and push nothing until the end.' "the session rules commit as the work goes and push at the end" "session rules — no longer say Watson and the orchestrator commit as the work goes and push nothing until the end"
 
 GC_ALL="$(tr '\n' ' ' < "$ROOT/skills/git-commit/SKILL.md" | tr -s ' ')"
 check "$GC_ALL" 'A push that forces or deletes remote refs (`--force`, `-f`, a `+` refspec, `--mirror`, `--delete`, `-d`, a `:branch` refspec, `--prune`) is refused outright.' "git-commit keeps force push blocked in every lane" "git-commit — lost the rule that a push that forces or deletes is refused outright"
@@ -202,13 +204,13 @@ gated="$(shipped '*.md' '*.txt' | (cd "$ROOT" && xargs -0 perl -0777 -ne "$GATE_
 gated="$gated$(printf '%s' "$RULES_TEXT" | perl -0777 -ne "$GATE_PL" | sed 's|^-: |session rules: |')"
 if [ -z "$gated" ]; then ok "no shipped text or session rule asks before, or refuses, a plain commit or an ordinary push"; else bad "a plain commit or push is still gated in: $gated"; fi
 check "$PU_ALL" 'run `git merge --squash <unit branch>`. It stages the unit'"'"'s changes in the feature branch'"'"'s working tree and makes no commit.' "parallel-units lands a unit with git merge --squash" "parallel-units — a unit no longer lands with git merge --squash <unit branch>"
-check "$PU_ALL" '**The task gets one commit.**' "parallel-units gives the task one commit" "parallel-units — lost 'The task gets one commit'"
-if [[ $PU_ALL == *'**Commit the task once the run comes back green.**'*'**Tear every unit down after the task commit, unasked.**'*'`git diff --no-renames --name-only HEAD...<unit branch>`'*'`git diff --quiet <unit branch> HEAD -- <those paths>`'*'`git branch -D <unit branch>`'* ]]; then
-  ok "parallel-units tears units down after the task commit, checking the committed HEAD with a --no-renames name list before git branch -D"
+check "$PU_ALL" '**Each unit lands as one commit.**' "parallel-units lands each unit as one commit" "parallel-units — lost 'Each unit lands as one commit'"
+if [[ $PU_ALL == *'**Commit each landing right away.**'*'**Tear each unit down after its landing commit, unasked.**'*'`git diff --no-renames --name-only HEAD...<unit branch>`'*'`git diff --quiet <unit branch> HEAD -- <those paths>`'*'`git branch -D <unit branch>`'*'**Push once the run comes back green.**'* ]]; then
+  ok "parallel-units tears each unit down after its landing commit, checking the committed HEAD with a --no-renames name list before git branch -D, and pushes once after the green run"
 else
-  bad "parallel-units — teardown no longer follows the task commit, or the --no-renames name list and the committed-HEAD check no longer come before git branch -D"
+  bad "parallel-units — teardown no longer follows the landing commit, the --no-renames name list and the committed-HEAD check no longer come before git branch -D, or the one push no longer follows the green run"
 fi
-check "$PU_ALL" 'keep every worktree, unit branch and database until the task commit has landed.' "parallel-units keeps each unit until the task commit" "parallel-units — no longer keeps each unit until the task commit"
+check "$PU_ALL" 'So keep its worktree, unit branch and database until its landing commit exists.' "parallel-units keeps each unit until its landing commit" "parallel-units — no longer keeps each unit until its landing commit"
 check "$PU_ALL" 'Run `-D` only when the check above exits 0, with no exception.' "parallel-units deletes a unit branch only on a clean check" "parallel-units — git branch -D no longer depends only on the check exiting 0"
 check "$PU_ALL" '**On any difference, keep the unit branch.** Report it in one line that names the branch and the differing paths.' "parallel-units keeps the branch on any difference" "parallel-units — no longer keeps the unit branch on any difference"
 if [[ $PU_ALL == *'is expected'* ]]; then bad "parallel-units — calls a difference expected again, which reads as license to run -D"; else ok "parallel-units calls no check difference expected"; fi
@@ -277,7 +279,7 @@ else
   ok "no Board-mode path asks, offers, or waits for commit or push approval"
 fi
 [ -n "$gc" ] && check "$gc" 'as the mechanical backstop' "git-commit keeps the permission prompt as the backstop" "git-commit — the permission prompt is no longer the backstop"
-[ -n "$oc" ] && check "$oc" 'Never send the agent back to commit' "orchestrate still keeps the commit away from the sub-agent" "orchestrate — lost 'Never send the agent back to commit'"
+[ -n "$oc" ] && check "$oc" 'Watson commits his Direct-mode work on the brief'"'"'s branch' "orchestrate has Watson commit his Direct-mode work" "orchestrate — no longer says Watson commits his Direct-mode work on the brief's branch"
 
 # 9. The README names every lint script, with the right count.
 lints=()

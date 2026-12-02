@@ -38,9 +38,9 @@ Load each with this one, before its path:
   write the acceptance criteria, score it, size it, find what blocks it.
 - **Review — Holmes.** The request judges work already written, and the answer is
   a verdict rather than a diff. Board mode when a board item and its PR exist;
-  Local mode when the work is still an uncommitted tree, which is how every
-  Watson Direct-mode run comes back, or a PR with no board item, reviewed as
-  its committed range.
+  Local mode for Watson's Direct-mode commits, reviewed as their committed
+  range, for an uncommitted tree, or a PR with no board item, reviewed as its
+  committed range.
 
 `/develop` §1 holds the discovery rule. Never restate or pre-decide it in a
 prompt. Why: `references/brief-rationale.md`.
@@ -71,7 +71,7 @@ brief: the short one then waits behind the long one. How:
 
 **Only for units you dispatched,** unasked, land each after review with
 `git merge --squash` into the feature tree, never `--no-ff`, cherry-pick,
-rebase or reset. One commit follows the green final run. Only then remove each
+rebase or reset. Commit each landing right away. Only then remove each
 worktree, branch and database. Catch up or sync unasked, never while units
 are out. To sync a branch with its own remote, run `git fetch --all`, then
 `git pull`, then `git push`, never a rebase or a hand-run merge.
@@ -129,37 +129,33 @@ Why: `references/brief-rationale.md`.
    needs no `Acceptance:` slot: the item's acceptance criteria, written by
    Lestrade at triage, are its Acceptance list.
 
-### Direct-mode work comes back uncommitted
+### Direct-mode work comes back committed
 
-**Watson's Direct mode ends in an uncommitted tree, a diff summary, the full
-`git status` list, and a proposed message.** You take the uncommitted tree from
-there. The status list can hold files Watson did not make, such as the human's
-own edits, so read the tree itself, never only the report's file list. Never
-send the agent back to commit: Holmes reviews the tree, and the task gets one
-commit, of the tree the green final run saw.
+**Commit as the work goes, and push nothing until the end.** Watson commits
+his Direct-mode work on the brief's branch, and hands back the commits, a diff
+summary, and the full `git status` list. Commit your own changes the same way.
+The status list can hold files Watson did not make, such as the human's own
+edits, so read the tree itself, never only the report's file list. Holmes
+reviews the commits as their committed range.
 
-**The full suite runs once, last.** This is the one test timeline:
+**The full suite runs once, last.** Any agent may run any test, the full suite
+included. This is the one test timeline:
 
-- Watson runs the tests he wrote and the existing tests that cover the files
-  he changed. No sub-agent runs the full suite: it hands back.
-- A Holmes review pass runs only the tests that cover the change.
-- When every Holmes concern is fixed, or no review ran, ask the human through
-  `AskUserQuestion` whether they run the full suite or Holmes does. On the
-  Holmes pick, dispatch Holmes on a brief whose `Goal:` begins
-  `Final suite run:`. A red run goes to Watson as a bounded fix, and the
-  question repeats.
-- **Commit and push after a green run, unasked.** A plain commit and an
-  ordinary push run with no question, on any branch. These always ask: a
-  merge or pull into the default branch, a rebasing pull, a release, a history
-  rewrite, a branch reset, a remote-tracking ref update, `gh alias set`, and a
-  default-branch API write.
+- Watson runs the tests that prove his change.
+- A Holmes review pass runs the tests that cover the change.
+- When every Holmes concern is fixed, or no review ran, dispatch Holmes on a
+  brief whose `Goal:` begins `Final suite run:`. Ask the human nothing first.
+- A red run goes to Watson as a bounded fix, and the final run repeats.
+- **After a green run, push once, unasked.** A plain commit and an ordinary
+  push run with no question, on any branch. Then ask the human whether the
+  branch lands through a pull request or a local merge: the merge-approval
+  question. These always ask: a merge or pull into the default branch, a
+  rebasing pull, a release, a history rewrite, a branch reset, a
+  remote-tracking ref update, `gh alias set`, and a default-branch API write.
 - On a Board-mode PR, CI is that final run, and Holmes adds none. In a
   plugin repo, Watson also runs `claude plugin test .`.
 
-No brief slot asks for a test run outside this timeline. Never run the full
-suite yourself. workbench-core's Full-suite gate enforces this rule. A deny
-from the gate means the rule worked. Do not route around it: ask the human who
-runs it.
+No brief slot asks for a test run outside this timeline.
 Why: `references/brief-rationale.md`.
 
 ## The brief — six slots, on every handoff
@@ -214,8 +210,8 @@ Each slot's full rule, and what a brief must carry:
 - **`Unit:`** — optional, never a slot:
   `Unit: 2 of 4, the focus ring. Meets AC3, AC4.` The full criteria list may
   stay in `Acceptance:` for context.
-- **`Done when:`** — where the task stops, such as the change handed back
-  uncommitted, not what the result must satisfy.
+- **`Done when:`** — where the task stops, such as the change committed and
+  handed back, not what the result must satisfy.
 
 Every slot is required, and every dev-team agent refuses a brief that drops one.
 **There is no length limit on the reasoning in `Context:`:** write it at

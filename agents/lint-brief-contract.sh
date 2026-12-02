@@ -233,22 +233,24 @@ suite_problems=()
 for suite_file in "$DIR/watson.md" "$DIR/watson-direct.md" "$DIR/watson-board.md" "$DIR/watson-external.md"; do
   suite_text="$(tr '\n' ' ' < "$suite_file" | tr -s ' ')"
   for phrase in \
-    "**Never run the project's full test suite, in either mode.**" \
-    "In Direct mode, when a full run is due, hand back and say so in your report: the orchestrator asks the human whether they run it or Holmes runs it in a \`Final suite run:\` dispatch." \
-    "In a Claude Code plugin repo, the TypeScript tests cannot run per file. \`claude plugin test\` takes only a folder and runs every test file under it, and the full-suite gate refuses it for a sub-agent." \
-    "In Direct mode, run the type-check and the shell tests that cover the change there, and report the TypeScript tests as not run in your hand-back. The orchestrator's final suite run covers them." \
-    "In Board mode and External mode, run \`claude plugin test .\` there before you open or update the PR, because CI has no Claude Code. That run is the one exception to this rule, and it holds only in those two unattended modes."; do
+    "**You may run any test, the full suite included, in every mode.**" \
+    "The full suite runs once, at the end. In Direct mode, Holmes runs it in a \`Final suite run:\` dispatch, and the orchestrator asks the human nothing first." \
+    "In a Claude Code plugin repo, the TypeScript tests cannot run per file. \`claude plugin test\` takes only a folder and runs every test file under it." \
+    "In Direct mode, run it when your change touches the TypeScript, or report the TypeScript tests as not run and leave them to the final suite run." \
+    "In Board mode and External mode, run \`claude plugin test .\` there before you open or update the PR, because CI has no Claude Code."; do
     printf '%s' "$suite_text" | grep -Fq -- "$phrase" \
-      || suite_problems+=("$(basename "$suite_file") — the full-suite rule lost: $phrase")
+      || suite_problems+=("$(basename "$suite_file") — the test rule lost: $phrase")
   done
-  printf '%s' "$suite_text" | grep -Fq -- "names its test files to \`claude plugin test\`" \
-    && suite_problems+=("$(basename "$suite_file") — still tells Watson to name test files to claude plugin test, which takes only a folder")
+  for gone in "names its test files to \`claude plugin test\`" "full-suite gate" "Never run the project's full test suite" "when a full run is due, hand back"; do
+    printf '%s' "$suite_text" | grep -Fq -- "$gone" \
+      && suite_problems+=("$(basename "$suite_file") — still says: $gone")
+  done
 done
 if [ ${#suite_problems[@]} -eq 0 ]; then
   PASS=$((PASS + 1))
-  echo "  ✅ watson — never runs the full suite, hands back when one is due, reports a plugin's TypeScript tests as not run in Direct mode, and runs them in the unattended modes"
+  echo "  ✅ watson — may run any test, leaves the final suite run to Holmes in Direct mode, and runs a plugin's TypeScript tests in the unattended modes"
 else
-  fail_file "watson — the full-suite rule is gone" "${suite_problems[@]}"
+  fail_file "watson — the test rule is gone" "${suite_problems[@]}"
 fi
 
 plugin_problems=()

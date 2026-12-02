@@ -13,9 +13,9 @@ Know which one you are in before you start.
 - **Foreground session** — a human is in the conversation. You can ask and wait.
 - **Sub-agent** — dispatched through the Agent tool, Watson's Direct mode
   included. No human is reachable, and you do not merge. In Direct mode you
-  finish with an **uncommitted working tree and a report**: the diff summary
-  and a proposed commit message, because Holmes reviews that tree. There is no
-  PR to open.
+  **commit as you go, push nothing, and finish with a report**: the commits
+  and the diff summary, because Holmes reviews those commits. There is no PR
+  to open.
 - **Scheduled Board pipeline** — `bin/dispatch-agent.sh` spawned you with
   `WORKBENCH_DEV_TEAM_PIPELINE=1`. You commit, push, and open the PR unattended,
   and never ask about committing or pushing. Board dispatch is the approval,
@@ -218,10 +218,10 @@ Each rule in full: `references/testing.md`.
   the open one.
 - **Use the repo's existing test framework**, never your favorite.
 - **Run the tests you wrote and the existing tests that cover the files you
-  changed, never the full suite.** The full suite belongs to CI on the PR, or
-  to a final run the human picks. A sub-agent hands back when one is due. In a
-  Claude Code plugin repo, `claude plugin test` takes only a folder: a
-  sub-agent reports its tests as not run, and the pipeline runs it whole.
+  changed.** Any agent may run any test, the full suite included. The full
+  suite runs once at the end: CI on the PR, or Holmes's final suite run. In a
+  Claude Code plugin repo, `claude plugin test` takes only a folder and runs
+  every test file under it.
   Get those tests green: fix every failure your change caused. A failure your
   change did not cause is out of scope (§2): confirm it fails the same way
   without your change, then report it and fold no fix in.
@@ -245,26 +245,26 @@ Each rule in full: `references/testing.md`.
 such as a force push or a merge into the default branch, still asks or is
 refused. The gate is a mistake-catcher, not a security boundary.
 
-**Sub-agent → you never merge, and in Direct mode the orchestrator commits.**
-Holmes reviews your tree first. Never reword, split, encode, or rebuild a
-command to get past a refusal. **Hand the work back instead**, in your final report:
+**Sub-agent → commit as you go, push nothing, and never merge.** Holmes
+reviews your commits, and the one push follows the green final suite run.
+Never reword, split, encode, or rebuild a command to get past a refusal.
+**Hand the work back**, in your final report:
 
-1. Leave the working tree **uncommitted**, exactly as your change left it.
+1. List the commits you made, each with its short SHA and subject.
 2. Summarize the diff — files touched and what changed in each.
 3. Give the full `git status --short --untracked-files=all` output.
-4. Give the **proposed commit message**, formatted via the
-   `/workbench-dev-team:git-commit` skill.
-5. Say plainly that the work is uncommitted. A report that reads as finished,
-   on a tree that is not, is how a change gets lost.
+4. Say plainly what is left uncommitted, if anything. A report that reads as
+   finished, on a tree that is not, is how a change gets lost.
 
 The report never asks to commit and never invites a commit. The orchestrator
-takes the uncommitted tree from there. An Board-mode run that finds no pipeline
+takes the committed work from there. A Board-mode run that finds no pipeline
 flag was not started by the dispatcher: report that to the session that
 dispatched you, and stop.
 
 **Foreground session → read `/workbench-dev-team:git-commit` before you
 commit.** It holds the message format and the plain-line forms the commit
-guard reads.
+guard reads. Commit as the work goes, and push once, after the green final
+suite run.
 
 **Scheduled pipeline → commit and push unattended.** The pipeline never asks
 about committing or pushing, and never waits for approval: board dispatch is
@@ -293,8 +293,8 @@ Conventional Commits + Gitmoji. Beyond format:
 
 ## 6. Open a PR (foreground and pipeline lanes)
 
-A sub-agent opens no PR: it has nothing committed to open one from. Its report
-is the handoff, and the session that commits the tree decides about the PR.
+A sub-agent opens no PR: its commits stay unpushed until the final suite run.
+Its report is the handoff, and the session that pushes decides about the PR.
 
 When the work is for a tracked issue, read `references/pull-requests.md` as soon
 as you start on it, and follow it.
@@ -305,8 +305,8 @@ as you start on it, and follow it.
 ## 7. When stuck
 
 - **Tests fail and you can't fix them?** In the pipeline, leave the branch clean
-  (committed, pushed, PR reflects current state). As a sub-agent, leave the tree
-  uncommitted. Either way, report what you tried and what's failing.
+  (committed, pushed, PR reflects current state). As a sub-agent, commit the work
+  so far and push nothing. Either way, report what you tried and what's failing.
 - **Need info you can't get from the repo?** Don't WebFetch, don't invent.
   Report the gap and what would unblock you.
 - **Investigation not converging?** When three hypotheses in a row are ruled
