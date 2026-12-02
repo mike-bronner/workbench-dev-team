@@ -566,9 +566,7 @@ set -- "$@" --permission-mode auto --permission-prompts none \
 # stays inside the roots: all
 # of $TMPDIR, so another run's clone is in scope too, and the scratch roots.
 # Nobody is at the keyboard, and `--permission-prompts none` denies every prompt
-# the hook does not allow. An ask rule is matched before the classifier, so the
-# commit and push ask rules prompt, and without the flag every scheduled run
-# would die at its first commit. The approval chain here is board dispatch,
+# the hook does not allow. The approval chain here is board dispatch,
 # Holmes review, and the human's own PR merge.
 #
 # The dispatcher sets it, never the agent. It reaches exactly the process this
