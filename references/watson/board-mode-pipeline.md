@@ -25,7 +25,9 @@ approval. Only `bin/dispatch-agent.sh` starts such a run, and it spawns it with
 the dev-team mod runs the script in place of a main-session Agent call. No
 guard stops the commits of a run without the flag. It would claim the item,
 move it to `development`, and commit with no dispatch behind it, and without
-the dispatcher's run log, budget cap, and circuit breaker.
+the dispatcher's run log, budget cap, and circuit breaker. The script also
+exports `CLAUDE_PLUGIN_ROOT` as the plugin root it loads, so each
+`${CLAUDE_PLUGIN_ROOT}/bin/...` line below runs that root's scripts.
 
 ```bash
 printf '%s\n' "${WORKBENCH_DEV_TEAM_PIPELINE:-unset}"

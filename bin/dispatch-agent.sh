@@ -5,10 +5,6 @@
 #   DISPATCH_DRY_RUN=1  print the command that would run; spawn nothing, consume nothing
 #   LOGDIR, DISPATCH_SETTINGS, DISPATCH_PLUGIN_KEY, RUNROOT  test overrides
 #
-# Environment set on the child:
-#   WORKBENCH_DEV_TEAM_PIPELINE=1   tells the plugin's hooks this run is the
-#                                   autonomous pipeline. See the export below.
-#
 # A malformed or absent setting never blocks a dispatch — every
 # knob falls back to its default,
 # and a knob with no default (model, effort) is left off, so the agent
@@ -597,6 +593,7 @@ set -- "$@" --permission-mode auto --permission-prompts none \
 # script spawns and its children, so an interactive session on the same machine
 # is untouched — the property the old host-wide /tmp/watson.lock could not offer.
 export WORKBENCH_DEV_TEAM_PIPELINE=1
+export CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT"
 
 RESULT=
 if [ -n "$EXTERNAL" ]; then
@@ -639,6 +636,7 @@ if [ "${DISPATCH_DRY_RUN:-0}" = 1 ]; then
   # Read back the exported variable rather than restating the literal, so the
   # dry run cannot claim a carve-out the real invocation does not set.
   printf 'pipeline=%s\n' "${WORKBENCH_DEV_TEAM_PIPELINE:-unset}"
+  printf 'plugin_root=%s\n' "${CLAUDE_PLUGIN_ROOT:-unset}"
   [ -z "$EXTERNAL" ] || printf 'external=%s\nresult=%s\ntarget=%s\n' "${WORKBENCH_DEV_TEAM_EXTERNAL:-unset}" "$WORKBENCH_DEV_TEAM_RESULT" "$WORKBENCH_DEV_TEAM_EXTERNAL_TARGET"
   exit 0
 fi

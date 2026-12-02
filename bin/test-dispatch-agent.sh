@@ -72,6 +72,8 @@ expect_lacks() {
 }
 
 # expect_eq <name> <expected> <actual>
+root_of() { printf '%s\n' "$1" | sed -n 's/^plugin_root=//p'; }
+
 expect_eq() {
   if [ "$2" = "$3" ]; then echo "  ok   — $1"; pass=$((pass+1))
   else echo "  FAIL — $1: expected '$2' got '$3'"; fail=$((fail+1)); fi
@@ -134,6 +136,9 @@ expect_has "sweep dispatch is flagged as pipeline" "pipeline=1" \
 out=$(DISPATCH_SETTINGS="$FULL" LOGDIR="$WORK/logs" DISPATCH_DRY_RUN=1 \
   WORKBENCH_DEV_TEAM_PIPELINE=0 bash "$SCRIPT" watson o/r#7 2>&1)
 expect_has "an inherited 0 cannot disarm the carve-out" "pipeline=1" "$out"
+out=$(DISPATCH_SETTINGS="$FULL" LOGDIR="$WORK/logs" DISPATCH_DRY_RUN=1 \
+  CLAUDE_PLUGIN_ROOT="$WORK/stale-root" bash "$SCRIPT" watson o/r#7 2>&1)
+expect_eq "an inherited CLAUDE_PLUGIN_ROOT gives way to the dispatcher's root" "$PLUGIN_ROOT" "$(root_of "$out")"
 
 echo "— denied tools"
 # The 24 deny rules pipeline runs inherited from this repo's
@@ -225,6 +230,7 @@ for pair in watson:watson-board:o/r#7 holmes:holmes-board:o/r#7 lestrade:lestrad
   expect_has   "$lane $target starts $mode" "--agent workbench-dev-team:$mode " "$out"
   expect_lacks "$lane $target never starts the public type" "--agent workbench-dev-team:$lane " "$out"
   expect_has   "$lane $target loads the dispatcher's own plugin root" "claude -p --plugin-dir $PLUGIN_ROOT --agent " "$out"
+  expect_eq    "$lane $target sets CLAUDE_PLUGIN_ROOT to that root" "$PLUGIN_ROOT" "$(root_of "$out")"
   if [ -f "$HERE/../agents/$mode.md" ]; then
     echo "  ok   — agents/$mode.md ships"; pass=$((pass+1))
   else
@@ -236,6 +242,7 @@ for pair in issue:watson-external review:holmes-external; do
   out=$(DISPATCH_SETTINGS="$FULL" LOGDIR="$WORK/logs" DISPATCH_DRY_RUN=1 bash "$SCRIPT" external "$kind" acme/shop#5 2>&1)
   expect_has "external $kind starts $mode" "--agent workbench-dev-team:$mode " "$out"
   expect_has "external $kind loads the dispatcher's own plugin root" "claude -p --plugin-dir $PLUGIN_ROOT --agent " "$out"
+  expect_eq "external $kind sets CLAUDE_PLUGIN_ROOT to that root" "$PLUGIN_ROOT" "$(root_of "$out")"
   if [ -f "$HERE/../agents/$mode.md" ]; then
     echo "  ok   — agents/$mode.md ships"; pass=$((pass+1))
   else
@@ -360,7 +367,7 @@ printf '#!/bin/sh\nexit 1\n' > "$STUB/security"
 printf '#!/bin/sh\nexit 1\n' > "$FAILSTUB/mktemp"
 printf '%s\n' '#!/bin/sh' \
   'printf "%s\n" "$@" > "$STUB_OUT.args"' \
-  '{ pwd -P; ls -A | wc -l | tr -d " "; echo "${CLAUDE_PROJECT_DIR-unset}"; echo "${WORKBENCH_DEV_TEAM_PIPELINE-unset}"; echo "${WORKBENCH_DEV_TEAM_EXTERNAL-unset}"; echo "${WORKBENCH_DEV_TEAM_RESULT-unset}"; jq -r .state "${WORKBENCH_DEV_TEAM_RESULT:-/nonexistent}" 2>/dev/null || echo none; echo "${WORKBENCH_DEV_TEAM_EXTERNAL_TARGET-unset}"; } > "$STUB_OUT.part"' \
+  '{ pwd -P; ls -A | wc -l | tr -d " "; echo "${CLAUDE_PROJECT_DIR-unset}"; echo "${WORKBENCH_DEV_TEAM_PIPELINE-unset}"; echo "${WORKBENCH_DEV_TEAM_EXTERNAL-unset}"; echo "${WORKBENCH_DEV_TEAM_RESULT-unset}"; jq -r .state "${WORKBENCH_DEV_TEAM_RESULT:-/nonexistent}" 2>/dev/null || echo none; echo "${WORKBENCH_DEV_TEAM_EXTERNAL_TARGET-unset}"; echo "${CLAUDE_PLUGIN_ROOT-unset}"; } > "$STUB_OUT.part"' \
   'mv "$STUB_OUT.part" "$STUB_OUT"' \
   ': > left-by-the-run' \
   'if [ -n "${STUB_HOLD:-}" ]; then while [ ! -e "$STUB_HOLD" ]; do sleep 0.1; done; fi' \
@@ -372,7 +379,7 @@ chmod +x "$STUB/security" "$STUB/claude" "$FAILSTUB/mktemp"
 # spawn <item> [extra PATH prefix] -> echoes the script's output. SPAWN_AGENT
 # picks the lane, and RUNROOT the scratch root, when a case needs another.
 spawn() {
-  (cd "$CALLER" && env -u WORKBENCH_DEV_TEAM_PIPELINE PATH="${2:+$2:}$STUB:$PATH" STUB_OUT="$WORK/stub-$1" \
+  (cd "$CALLER" && env -u WORKBENCH_DEV_TEAM_PIPELINE PATH="${2:+$2:}$STUB:$PATH" STUB_OUT="$WORK/stub-$1" CLAUDE_PLUGIN_ROOT="$WORK/stale-root" \
     CLAUDE_PROJECT_DIR="$CALLER" DISPATCH_SETTINGS="$FULL" LOGDIR=logs RUNROOT="${RUNROOT_OVERRIDE:-$RUNS}" \
     bash "$SCRIPT" "${SPAWN_AGENT:-watson}" "o/r#$1" 2>&1)
 }
@@ -411,6 +418,7 @@ expect_eq "...and without the bypass flag" "0" \
 expect_eq "...and the prompt is the last argument" "Item ID: o/r#9" "$(tail -1 "$WORK/stub-9.args" 2>/dev/null)"
 expect_eq "the spawned run loads the dispatcher's own plugin root" "$PLUGIN_ROOT" \
   "$(awk 'p{print; exit} $0=="--plugin-dir"{p=1}' "$WORK/stub-9.args" 2>/dev/null)"
+expect_eq "...and sees CLAUDE_PLUGIN_ROOT set to it, not the inherited one" "$PLUGIN_ROOT" "$(sed -n 9p "$WORK/stub-9" 2>/dev/null)"
 spawn 10 >/dev/null; wait_for "$WORK/stub-10"
 second=$(sed -n 1p "$WORK/stub-10" 2>/dev/null)
 if [ -n "$second" ] && [ "$second" != "$started" ]; then echo "  ok   — each run gets its own folder"; pass=$((pass+1))
@@ -516,6 +524,7 @@ printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","id"
   '{"type":"result","subtype":"error_max_budget_usd","is_error":true,"permission_denials":[]}' > "$WORK/kill.jsonl"
 STUB_STREAM="$WORK/kill.jsonl" SPAWN_AGENT=holmes spawn 18 >/dev/null; wait_for "$WORK/stub-18"; wait_gone "$(sed -n 1p "$WORK/stub-18" 2>/dev/null)"
 expect_eq "a budget kill renders as the text-mode line" "Error: Exceeded USD budget" "$(tail -1 "$(logof holmes 18)" 2>/dev/null)"
+expect_eq "a holmes run sees CLAUDE_PLUGIN_ROOT set to the dispatcher's root" "$PLUGIN_ROOT" "$(sed -n 9p "$WORK/stub-18" 2>/dev/null)"
 verdict=$(cd "$CALLER" && LOGDIR=logs bash "$SCRIPT" --check holmes o/r#18)
 expect_has "...which the breaker escalates" "ESCALATE" "$verdict"
 
@@ -605,7 +614,7 @@ done
 
 # spawn_ext <stub name> <kind> <target> -> the script's output, from a real spawn.
 spawn_ext() {
-  (cd "$CALLER" && env -u WORKBENCH_DEV_TEAM_PIPELINE -u WORKBENCH_DEV_TEAM_EXTERNAL PATH="${PATH_PREFIX:+$PATH_PREFIX:}$STUB:$PATH" \
+  (cd "$CALLER" && env -u WORKBENCH_DEV_TEAM_PIPELINE -u WORKBENCH_DEV_TEAM_EXTERNAL PATH="${PATH_PREFIX:+$PATH_PREFIX:}$STUB:$PATH" CLAUDE_PLUGIN_ROOT="$WORK/stale-root" \
     STUB_OUT="$WORK/stub-$1" CLAUDE_PROJECT_DIR="$CALLER" DISPATCH_SETTINGS="$FULL" LOGDIR=logs RUNROOT="$RUNS" \
     bash "$SCRIPT" external "$2" "$3" 2>&1)
 }
@@ -628,6 +637,7 @@ expect_eq "the run is still the pipeline" "1" "$(sed -n 4p "$WORK/stub-30" 2>/de
 expect_eq "the run gets the issue token" "External issue: acme/shop#30" "$(tail -1 "$WORK/stub-30.args" 2>/dev/null)"
 expect_eq "the external run loads the dispatcher's own plugin root" "$PLUGIN_ROOT" \
   "$(awk 'p{print; exit} $0=="--plugin-dir"{p=1}' "$WORK/stub-30.args" 2>/dev/null)"
+expect_eq "...and sees CLAUDE_PLUGIN_ROOT set to it, not the inherited one" "$PLUGIN_ROOT" "$(sed -n 9p "$WORK/stub-30" 2>/dev/null)"
 pid30=$(cat "$CALLER/logs/watson-acme+shop+30.lock" 2>/dev/null)
 expect_has "the lock holds the spawned PID" "pid=$pid30 " "$out"
 expect_has "a --check on the live run skips it" "SKIP" "$(cd "$CALLER" && LOGDIR=logs bash "$SCRIPT" --check external issue acme/shop#30)"
@@ -645,6 +655,8 @@ out=$(STUB_RESULT="$final" spawn_ext 31 issue acme/shop#31); wait_for "$WORK/stu
 result=$(printf '%s' "$out" | sed -n 's/.* result=//p')
 wait_dead "$(cat "$CALLER/logs/watson-acme+shop+31.lock" 2>/dev/null)"
 expect_eq "a final state the run wrote is kept as it wrote it" "$final" "$(jq -c . "$result" 2>/dev/null)"
+expect_eq "an external review run sees CLAUDE_PLUGIN_ROOT set to the dispatcher's root" "$PLUGIN_ROOT" "$(STUB_RESULT="$final" spawn_ext 38 review acme/shop#38 >/dev/null; wait_for "$WORK/stub-38"; sed -n 9p "$WORK/stub-38" 2>/dev/null)"
+wait_dead "$(cat "$CALLER/logs/holmes-acme+shop+38.lock" 2>/dev/null)"
 for final in '{"state":"review_drafted","prUrl":null,"review":{"event":"REQUEST_CHANGES","body":"## Issues Found","comments":[{"path":"a","line":1,"body":"b"}]},"error":null}' \
              '{"state":"needs_mike","prUrl":null,"review":null,"error":"The issue touches stored data."}'; do
   out=$(STUB_RESULT="$final" spawn_ext 37 review acme/shop#37); wait_for "$WORK/stub-37"
@@ -722,9 +734,12 @@ manifest_in "$WORK/released"; ln -s "$WORK/released" "$WORK/released-link"
 manifest_in "$WORK/installed"; copy_to "$WORK/installed" "$WORK/released-link"
 INSTALLED="$WORK/installed/bin/dispatch-agent.sh"
 expect_eq "the installed copy loads its recorded root, not the folder above its bin/" "$REAL_WORK/released" "$(plugin_dir_of "$(rooted "$INSTALLED" watson o/r#41)")"
+expect_eq "...and sets CLAUDE_PLUGIN_ROOT to it" "$REAL_WORK/released" "$(root_of "$(rooted "$INSTALLED" watson o/r#41)")"
 for args in "holmes o/r#41" "lestrade o/r#41" "lestrade o/r" "external issue acme/shop#41" "external review acme/shop#41"; do
   # shellcheck disable=SC2086
   expect_eq "...in a $args dispatch too" "$REAL_WORK/released" "$(plugin_dir_of "$(rooted "$INSTALLED" $args)")"
+  # shellcheck disable=SC2086
+  expect_eq "...and sets CLAUDE_PLUGIN_ROOT to it in a $args dispatch" "$REAL_WORK/released" "$(root_of "$(rooted "$INSTALLED" $args)")"
 done
 
 while IFS='|' read -r label recorded reason; do

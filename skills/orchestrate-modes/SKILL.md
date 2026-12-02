@@ -85,7 +85,9 @@ prompt. Only the top-level loop of a `claude -p --agent` run carries
 pipeline's roots. The Agent tool can start no such run, so the dev-team mod
 runs `bin/dispatch-agent.sh` in
 place of a main-session Watson `Item ID: <owner/repo#n>` call. The script starts the run
-and exports the flag.
+and exports the flag. It also exports `CLAUDE_PLUGIN_ROOT` as the root it passes
+as `--plugin-dir`, so each `${CLAUDE_PLUGIN_ROOT}/bin/...` line runs that
+root's scripts.
 
 `bin/dispatch-agent.sh` reads the same config — model, effort, fallback,
 budget — runs the circuit-breaker pre-flight, backgrounds the run in auto mode

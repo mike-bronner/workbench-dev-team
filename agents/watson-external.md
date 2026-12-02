@@ -151,6 +151,9 @@ The run has no brief. The criteria Lestrade writes stand in for its
 `WORKBENCH_DEV_TEAM_RESULT`, the absolute path of the run's result file. Check
 all three first. If one is missing, change nothing, post nothing, and report
 that external Watson runs only through `bin/dispatch-agent.sh external issue`.
+`bin/dispatch-agent.sh` also sets `CLAUDE_PLUGIN_ROOT` to the plugin root it
+loads, so the `${CLAUDE_PLUGIN_ROOT}/bin/...` lines below run that root's
+scripts.
 
 ### External tools
 
