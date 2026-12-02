@@ -94,7 +94,7 @@ async function reviewRefusal(call, options = {}) {
   const context = { cwd: 'cwd' in options ? options.cwd : `${SB}/repo`, home: `${SB}/home` }
   let verdict
   if (call.tool === 'Bash') {
-    const parse = parseShell(call.command)
+    const parse = call.parse ?? parseShell(call.command)
     verdict = reviewBash(parse, context)
   } else verdict = reviewEdit(call.tool, call.path ?? '', context)
   if ('finding' in verdict) return refusalOf(verdict.finding, roots)
@@ -145,6 +145,15 @@ check((await reviewRefusal(bash(`touch ${SB}/tmp/probe`), { roots: [] }))?.inclu
 check((await reviewRefusal(bash(`echo x >! ${SB}/repo/README.md`), { cwd: `${SB}/tmp` }))?.includes('outside the scratch roots'), "zsh's >! takes the next word as its target")
 check((await reviewRefusal(bash(`echo x >>!${SB}/repo/README.md`), { cwd: `${SB}/tmp` }))?.includes('outside the scratch roots'), "zsh's >>! writes outside scratch")
 check((await reviewRefusal(bash(`echo x >!${SB}/tmp/probe`), { cwd: `${SB}/tmp` })) === undefined, "zsh's >! into scratch passes")
+const oldCoreClobber = target => {
+  const parse = parseShell(`echo x > ${SB}/tmp/placeholder`)
+  const [s] = parse.statements
+  return { tool: 'Bash', parse: { ...parse, statements: [{ ...s, redirects: s.redirects.map(r => ({ ...r, target })) }] } }
+}
+check(oldCoreClobber('!').parse.statements[0].redirects.some(r => r.isReal && r.op === '>'), "the old-core parse holds a real > redirect")
+check((await reviewRefusal(oldCoreClobber('!'), { cwd: `${SB}/tmp` })) !== undefined, "an old core's write to a file named ! is refused")
+check((await reviewRefusal(oldCoreClobber(`!${SB}/repo/README.md`), { cwd: `${SB}/tmp` }))?.includes('outside the scratch roots'), "an old core's !<path> outside scratch is refused")
+check((await reviewRefusal(oldCoreClobber(`!${SB}/tmp/probe`), { cwd: `${SB}/tmp` })) === undefined, "an old core's !<path> into scratch passes")
 check((await reviewRefusal(bash('touch x'), { cwd: undefined }))?.includes('cannot be resolved'), 'with no working directory, a relative path is refused')
 const named = (await reviewRefusal(bash(`chmod 644 ${SB}/repo/README.md`))) ?? ''
 check(named.includes(`\`${SB}/home/Developer/scratchpad\`, \`${SB}/tmp\``), 'the refusal names the roots')
