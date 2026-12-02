@@ -326,6 +326,12 @@ export function judgeBoard(ledger: Ledger, call: Call, facts: Facts): string | u
 }
 
 const DIGEST_HEADING = /^## ([0-9]+)\. (\S+) — ~?([0-9]+) events?$/gmu
+const ONE_HEADING = new RegExp(DIGEST_HEADING.source, 'u')
+
+const malformedHeading = (body: string): string | undefined =>
+  body.match(/^## [0-9]+\. .*$/gmu)?.find(line => !ONE_HEADING.test(line))
+const malformedDeny = (heading: string): string =>
+  deny('C15', `the digest heading "${heading}" is malformed.`, 'Write each ranked heading as ## <k>. <category> — <n> events, with an optional ~ before the count.')
 
 export const bodyOfNote = (text: string): string => text.replace(/^---\n[\s\S]*?\n---\n+/u, '')
 
@@ -349,6 +355,8 @@ const countsHidden = (body: string): string =>
   body.replace(DIGEST_HEADING, '## $1. $2 — # events').replace(/^.*\*\*Compacted out\*\*.*$/mu, line => line.replace(/[0-9]+/gu, '#'))
 
 export function judgeDigestWrite(content: string, current: string | undefined): string | undefined {
+  const malformed = malformedHeading(content)
+  if (malformed !== undefined) return malformedDeny(malformed)
   const rank = rankFault(content)
   if (rank !== undefined) return deny('C15', `the digest would not be ranked: ${rank}.`, 'Order the categories by count, numbered from 1.')
   if (current === undefined) return undefined
@@ -372,6 +380,8 @@ export function judgeDigestEdit(oldText: string, newText: string, current: strin
   const was = bodyOfNote(current)
   if (!was.includes(oldText) || oldText === '') return undefined
   const after = was.replace(oldText, newText)
+  const malformed = malformedHeading(after)
+  if (malformed !== undefined) return malformedDeny(malformed)
   const rank = rankFault(after)
   if (rank !== undefined) return deny('C15', `the edit would break the ranking: ${rank}.`, 'When a bump changes the ranking, rewrite the digest with write, ranked again.')
   if (metaOf(was) !== metaOf(after) || maintainingOf(was) !== maintainingOf(after))

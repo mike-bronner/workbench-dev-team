@@ -493,6 +493,17 @@ describe('verdict guard — the top-lessons digest (C15)', () => {
     expect(judgeDigestWrite(digest([['nitpick', 4], ['correctness', '~108']]), approx)).toContain('correctness (108) ranks below nitpick (4)')
   })
 
+  test('a heading whose count the guard cannot read is refused by name, not as a ranking break', () => {
+    const odd = `---\nname: Dev-Team Top Review Lessons\n---\n\n${digest([['correctness', 'about 108'], ['test-honesty', 89]])}`
+    const edit = judgeDigestEdit('## 2. test-honesty — 89 events', '## 2. test-honesty — 90 events', odd)
+    expect(edit).toContain('the digest heading "## 1. correctness — about 108 events" is malformed')
+    expect(edit).not.toContain('would break the ranking')
+    const write = judgeDigestWrite(digest([['correctness', 11], ['nitpick', '4ish']]), CURRENT)
+    expect(write).toContain('the digest heading "## 2. nitpick — 4ish events" is malformed')
+    expect(write).not.toContain('would not be ranked')
+    expect(judgeDigestEdit('## 2. nitpick — 4 events', '## 2. nitpick — four events', CURRENT)).toContain('"## 2. nitpick — four events" is malformed')
+  })
+
   test('an edit of a digest the guard could not read is refused', () => {
     expect(judgeDigestEdit('a', 'b', undefined)).toContain('C15')
   })
