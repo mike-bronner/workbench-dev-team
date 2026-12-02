@@ -474,20 +474,21 @@ final=()
 for f in "$HOLMES" "$DIR/holmes-local.md" "$DIR/holmes-board.md" "$DIR/holmes-external.md"; do
   flat="$(tr '\n' ' ' < "$f" | tr -s ' ')"
   for want in \
-    'The gate records green only from plain foreground lines: one command per call, with no assignment, pipe, redirect, `;`, `cd`, subshell or heredoc.' \
-    '**The repository declares parts in `.workbench/suite-parts.json`.** Run each declared part as its own plain foreground line, all in this one final run, with no edit, assignment, pipe or redirect between them.' \
-    '**No such declaration.** Run the project'"'"'s whole-suite entry point once, as one plain line, when it finishes within 180 s.' \
-    'say in the hand-back that the gate cannot record this run as green.'; do
+    'A `Final suite run:` brief asks for every suite, and the project'"'"'s own test command with it.' \
+    'Run each suite'"'"'s entry point once, in the foreground, when it finishes within 600000 ms. Report each command you ran and its pass count.'; do
     printf '%s' "$flat" | grep -Fq -- "$want" || final+=("$(basename "$f") lost: $want")
   done
+  printf '%s' "$flat" | grep -Eiq 'gate (can |cannot )?records?|suite-parts' \
+    && final+=("$(basename "$f") still ties the final run to a gate record")
 done
 for want in \
-  'run each declared part as its own plain foreground line, all in this one run, with no edit, assignment, pipe or redirect between them.' \
-  'With no such declaration, run the project'"'"'s whole-suite entry point once, as one plain line, when it finishes within 180 s.' \
-  'Say in the report that the gate cannot record this run as green.'; do
+  'Run each suite'"'"'s entry point once, in the foreground, when it finishes within 600000 ms.' \
+  '- <each command run, and its pass count>'; do
   printf '%s' "$l6_flat" | grep -Fq -- "$want" || final+=("§L6 lost: $want")
 done
-report "final run — Holmes runs the final suite in plain lines the commit gate can record" ${final[@]+"${final[@]}"}
+printf '%s' "$l6_flat" | grep -Eiq 'gate (can |cannot )?records?|suite-parts|push will ask' \
+  && final+=("§L6 still ties the final run or a push to a gate record")
+report "final run — Holmes runs every suite once and reports each pass count" ${final[@]+"${final[@]}"}
 
 echo
 echo "$PASS passed, $FAIL failed"
