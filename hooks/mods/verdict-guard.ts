@@ -138,6 +138,17 @@ export function observe(ledger: Ledger, call: Call, result: unknown, isError: bo
     return next
   }
   if (board === 'move_item') return { ...next, moved: str(call.to) }
+  if (board === 'describe_board') {
+    const repo = str(call.repo)
+    const boards = jsonOf(textOf(result))?.boards
+    const roles = Array.isArray(boards) ? (boards[0] as { roles?: unknown } | undefined)?.roles : undefined
+    if (repo === undefined || !Array.isArray(roles)) return next
+    const pairs = roles.flatMap(role => {
+      const { name, login } = (role ?? {}) as { name?: unknown; login?: unknown }
+      return typeof name === 'string' && typeof login === 'string' ? [[name, login] as const] : []
+    })
+    return { ...next, logins: { repo, roles: Object.fromEntries(pairs) } }
+  }
   if (call.tool === 'Bash') {
     const command = (str(call.command) ?? '').trim()
     const out = (stdoutOf(result) ?? '').trim()
@@ -428,11 +439,30 @@ export function checksDeny(facts: Facts): string | undefined {
   }
 }
 
-export const whyOf = (run: { exitCode: number; stdout: string; stderr: string } | undefined): string =>
-  run === undefined ? 'the script did not run' : `exit ${run.exitCode}${run.stderr.trim() === '' ? '' : `: ${run.stderr.trim().split('\n')[0]}`}`
+export const whyOf = (run: { exitCode: number; stdout: string; stderr: string } | { missing: string } | undefined): string =>
+  run === undefined ? 'the script did not run' : 'missing' in run ? run.missing : `exit ${run.exitCode}${run.stderr.trim() === '' ? '' : `: ${run.stderr.trim().split('\n')[0]}`}`
 
-export function factOf(run: { exitCode: number; stdout: string } | undefined): string | null | undefined {
-  if (run === undefined) return undefined
+export type FactScript = 'holmes-find-pr.sh' | 'holmes-decision-request.sh' | 'holmes-strike-count.sh' | 'holmes-approval-policy.sh'
+
+const ROLES_OF: Readonly<Record<FactScript, readonly string[]>> = {
+  'holmes-find-pr.sh': [],
+  'holmes-decision-request.sh': ['lestrade', 'watson', 'holmes'],
+  'holmes-strike-count.sh': ['holmes'],
+  'holmes-approval-policy.sh': [],
+}
+
+export function factArgs(script: FactScript, repo: string, number: number, ledger: Ledger): { args: string[] } | { missing: string } {
+  const isDescribed = ledger.logins?.repo.toLowerCase() === repo.toLowerCase()
+  const roles = isDescribed ? (ledger.logins?.roles ?? {}) : {}
+  const missing = ROLES_OF[script].filter(role => roles[role] === undefined)
+  if (missing.length > 0)
+    return { missing: `the ${missing.join(', ')} login${missing.length > 1 ? 's are' : ' is'} missing, because ${isDescribed ? `describe_board for ${repo} named none` : `no describe_board for ${repo} answered in this run`}` }
+  const paired = script === 'holmes-decision-request.sh'
+  return { args: [repo, String(number), ...ROLES_OF[script].map(role => (paired ? `${role}=${roles[role]}` : String(roles[role])))] }
+}
+
+export function factOf(run: { exitCode: number; stdout: string } | { missing: string } | undefined): string | null | undefined {
+  if (run === undefined || 'missing' in run) return undefined
   if (run.exitCode === 1) return null
   return run.exitCode === 0 ? run.stdout.trim() : undefined
 }

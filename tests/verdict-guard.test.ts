@@ -10,6 +10,7 @@ import {
   bodyFault,
   checksOf,
   disputeFault,
+  factArgs,
   factOf,
   isBoardWrite,
   isWatched,
@@ -20,6 +21,7 @@ import {
   observe,
   vaultOf,
   verdictFailed,
+  whyOf,
 } from '../hooks/mods/verdict-guard'
 import { complete, world } from './world'
 
@@ -33,6 +35,15 @@ const BOARD = (name: string) => `mcp__plugin_workbench-dev-team_workbench-board_
 const MEM = (name: string) => `mcp__plugin_workbench-core_memory__${name}`
 const FOUND = (key: string, state: string | null) =>
   JSON.stringify({ found: true, item: { key, repo: key.split('#')[0], number: Number(key.split('#')[1]), kind: 'issue', logical_state: state }, fields: { Status: 'In Review' }, field_catalog: [] })
+
+const DESCRIBED = (repo: string, roles: Record<string, unknown>[]) =>
+  JSON.stringify({ repo, governed: roles.length > 0, boards: roles.length > 0 ? [{ owner: 'o', number: 1, roles }] : [] })
+const ROLES = [
+  { name: 'lestrade', login: 'build-app[bot]', lane: ['triage'] },
+  { name: 'watson', login: 'build-app[bot]', lane: ['development'] },
+  { name: 'holmes', login: 'review-app[bot]', lane: ['review'] },
+]
+const LOGINS = { repo: 'o/r', roles: { lestrade: 'build-app[bot]', watson: 'build-app[bot]', holmes: 'review-app[bot]' } }
 
 const READY: Ledger = { ...EMPTY_LEDGER, seq: 5, itemId: 'o/r#42', repo: 'o/r', issue: 42, status: 'review', lastGetItemAt: 5, feedbackSearches: 2 }
 const FACTS: Facts = { pr: 9, decision: 'review', checks: 'pass', strikes: 0, approval: 'holmes' }
@@ -344,6 +355,15 @@ describe('verdict guard — what the run did (observe)', () => {
     expect(observe(own, get('o/r#32'), { text: FOUND('o/r#32', 'backlog') }, true).expandable).toEqual([])
   })
 
+  test('describe_board records each role login for the repo it was asked about', () => {
+    const described = (repo: string, roles: Record<string, unknown>[]) => observe(EMPTY_LEDGER, call(BOARD('describe_board'), { repo }), { text: DESCRIBED(repo, roles) }, false)
+    expect(described('o/r', ROLES).logins).toEqual(LOGINS)
+    expect(described('o/r', [{ name: 'watson', login: null }, ...ROLES.slice(2)]).logins).toEqual({ repo: 'o/r', roles: { holmes: 'review-app[bot]' } })
+    expect(described('o/r', []).logins).toBeUndefined()
+    expect(observe(EMPTY_LEDGER, call(BOARD('describe_board'), { repo: 'o/r' }), { text: 'not json' }, false).logins).toBeUndefined()
+    expect(observe(EMPTY_LEDGER, call(BOARD('describe_board'), { repo: 'o/r' }), { text: DESCRIBED('o/r', ROLES) }, true).logins).toBeUndefined()
+  })
+
   test('a move_item records its target state', () => {
     expect(observe(READY, call(BOARD('move_item'), { item: 'o/r#42', role: 'holmes', to: 'approved' }), { text: '{}' }, false).moved).toBe('approved')
   })
@@ -480,6 +500,24 @@ describe('verdict guard — what the guard runs', () => {
     expect(CHECKS_ARGV(9, 'o/r')).toEqual(['gh', 'pr', 'checks', '9', '-R', 'o/r', '--required', '--json', 'name,bucket'])
   })
 
+  test('factArgs gives each script the arguments its CLI takes, with the role logins from describe_board', () => {
+    const ledger = { ...READY, logins: LOGINS }
+    expect(factArgs('holmes-find-pr.sh', 'o/r', 42, ledger)).toEqual({ args: ['o/r', '42'] })
+    expect(factArgs('holmes-decision-request.sh', 'o/r', 9, ledger)).toEqual({ args: ['o/r', '9', 'lestrade=build-app[bot]', 'watson=build-app[bot]', 'holmes=review-app[bot]'] })
+    expect(factArgs('holmes-strike-count.sh', 'o/r', 9, ledger)).toEqual({ args: ['o/r', '9', 'review-app[bot]'] })
+    expect(factArgs('holmes-approval-policy.sh', 'o/r', 9, ledger)).toEqual({ args: ['o/r', '9'] })
+    expect(factArgs('holmes-strike-count.sh', 'O/R', 9, ledger)).toEqual({ args: ['O/R', '9', 'review-app[bot]'] })
+  })
+
+  test('factArgs names the missing logins, and never reads them from another repo', () => {
+    expect(factArgs('holmes-decision-request.sh', 'o/r', 9, READY)).toEqual({ missing: 'the lestrade, watson, holmes logins are missing, because no describe_board for o/r answered in this run' })
+    expect(factArgs('holmes-strike-count.sh', 'o/r', 9, { ...READY, logins: { ...LOGINS, repo: 'o/other' } })).toEqual({ missing: 'the holmes login is missing, because no describe_board for o/r answered in this run' })
+    expect(factArgs('holmes-decision-request.sh', 'o/r', 9, { ...READY, logins: { repo: 'o/r', roles: { holmes: 'review-app[bot]' } } })).toEqual({ missing: 'the lestrade, watson logins are missing, because describe_board for o/r named none' })
+    expect(factArgs('holmes-approval-policy.sh', 'o/r', 9, READY)).toEqual({ args: ['o/r', '9'] })
+    const missing = { missing: 'the holmes login is missing' }
+    expect([factOf(missing), whyOf(missing)]).toEqual([undefined, 'the holmes login is missing'])
+  })
+
   test('factOf reads a script: 0 is its line, 1 is none, anything else is unknown', () => {
     expect(factOf({ exitCode: 0, stdout: '9\n' })).toBe('9')
     expect(factOf({ exitCode: 1, stdout: '' })).toBeNull()
@@ -527,6 +565,7 @@ describe('verdict guard — wired into tool.call', () => {
   }
   const answers = (input: Record<string, unknown>) => {
     if (input.tool === BOARD('get_item')) return { result: ITEM, text: ITEM }
+    if (input.tool === BOARD('describe_board')) return { result: DESCRIBED('o/r', ROLES), text: DESCRIBED('o/r', ROLES) }
     if (input.tool === MEM('read') && typeof input.path === 'string' && input.path.startsWith('dev-team/review-learnings/')) return notFound(input.path)
     if (input.tool === 'Bash' && input.command === 'date +%H%M%S') return { result: { stdout: '101500\n', stderr: '', interrupted: false } }
     if (input.tool === 'Bash' && input.command === 'openssl rand -hex 3') return { result: { stdout: 'a1b2c3\n', stderr: '', interrupted: false } }
@@ -544,7 +583,8 @@ describe('verdict guard — wired into tool.call', () => {
   type Caller = { tool: { call: (e: never) => Promise<unknown> } }
   const denyOf = async ($: Caller, tool: string, fields: Record<string, unknown> = {}) => ((await $.tool.call(call(tool, fields))) as { deny?: string }).deny
 
-  async function prepare($: Caller) {
+  async function prepare($: Caller, isDescribed = true) {
+    if (isDescribed) await $.tool.call(call(BOARD('describe_board'), { repo: 'o/r' }))
     await $.tool.call(call(BOARD('get_item'), { item: 'o/r#42', role: 'holmes' }))
     await $.tool.call(call(MEM('search'), { query: 'o/r', folder: 'feedback' }))
     await $.tool.call(call(MEM('search'), { query: 'parser', folder: 'feedback' }))
@@ -554,6 +594,7 @@ describe('verdict guard — wired into tool.call', () => {
     const w = world(on, holmesBoard())
     w.files.set('/vault/dev-team/top-lessons.md', DIGEST)
     const steps: [string, Record<string, unknown>][] = [
+      [BOARD('describe_board'), { repo: 'o/r' }],
       [BOARD('get_item'), { item: 'o/r#42', role: 'holmes' }],
       ['Agent', { subagent_type: T('holmes-lens'), prompt: 'lens 1', description: 'd' }],
       ['Agent', { subagent_type: T('holmes-lens'), prompt: 'lens 2', description: 'd' }],
@@ -611,6 +652,37 @@ describe('verdict guard — wired into tool.call', () => {
       expect(deny).toContain(reason)
       expect(deny).toContain(`exit 2: gh: HTTP 502 in ${script}`)
       expect(reached(w, BOARD('submit_review'))).toBe(0)
+    })
+  }
+
+  for (const [decision, body, run] of [
+    ['request_changes', CHANGES_BODY, ['holmes-find-pr.sh', 'holmes-decision-request.sh', 'holmes-strike-count.sh']],
+    ['approve', APPROVE_BODY, ['holmes-find-pr.sh', 'holmes-decision-request.sh', 'holmes-approval-policy.sh']],
+  ] as const) {
+    test(`a ${decision} runs each script with the arguments factArgs builds, which test-holmes-scripts.sh runs through the real CLI`, async ($, on) => {
+      const w = world(on, holmesBoard())
+      await prepare($ as never)
+      expect(await denyOf($ as never, BOARD('submit_review'), { item: 'o/r#42', role: 'holmes', pull_request: 9, decision, body })).toBeUndefined()
+      const ledger = { ...EMPTY_LEDGER, logins: LOGINS }
+      const ran = w.runs.filter(argv => argv[0] === 'bash').map(argv => [(argv[1] ?? '').split('/').pop(), ...argv.slice(2)])
+      expect(ran).toEqual(run.map(script => [script, ...(factArgs(script, 'o/r', script === 'holmes-find-pr.sh' ? 42 : 9, ledger) as { args: string[] }).args]))
+      expect(ran[1]).toEqual(['holmes-decision-request.sh', 'o/r', '9', 'lestrade=build-app[bot]', 'watson=build-app[bot]', 'holmes=review-app[bot]'])
+    })
+  }
+
+  for (const [label, describedRepo] of [
+    ['no describe_board', undefined],
+    ['a describe_board for another repo', 'o/other'],
+  ] as const) {
+    test(`with ${label}, a verdict is refused under C14, naming the missing logins, and no script runs without them`, async ($, on) => {
+      const w = world(on, holmesBoard())
+      if (describedRepo !== undefined) await $.tool.call(call(BOARD('describe_board'), { repo: describedRepo }))
+      await prepare($ as never, false)
+      const deny = await denyOf($ as never, BOARD('submit_review'), { item: 'o/r#42', role: 'holmes', pull_request: 9, decision: 'request_changes', body: CHANGES_BODY })
+      expect(deny).toContain('C14')
+      expect(deny).toContain('the lestrade, watson, holmes logins are missing, because no describe_board for o/r answered in this run')
+      expect(reached(w, BOARD('submit_review'))).toBe(0)
+      expect(w.runs.some(argv => /holmes-(decision-request|strike-count)\.sh$/u.test(argv[1] ?? ''))).toBe(false)
     })
   }
 

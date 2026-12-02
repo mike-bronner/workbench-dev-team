@@ -692,6 +692,28 @@ touch "$FAKE_GH/checkout-fails"
 out=$(bash "$HERE/holmes-checkout.sh" open o/r 12 "$ROOT" 2>/dev/null); rc=$?
 expect "a failed checkout exits 1, prints nothing and leaves no folder" "$rc:$out:$(find "$ROOT" -maxdepth 1 -name 'holmes.??????' | wc -l | tr -d ' ')" "1::1"
 
+echo "── the verdict guard's arguments against each script's CLI ──────────────"
+reset
+guard_args() {
+  (cd "$HERE/.." && node --input-type=module -e '
+import { registerHooks } from "node:module"
+registerHooks({ resolve: (specifier, context, next) => (/^\.\.?\/[\w/-]+$/.test(specifier) ?next(`${specifier}.ts`, context) : next(specifier, context)) })
+const { factArgs } = await import("./hooks/mods/verdict-guard.ts")
+const logins = { repo: "o/r", roles: { lestrade: process.argv[2], watson: process.argv[2], holmes: process.argv[3] } }
+const built = factArgs(process.argv[1], "o/r", 3, { logins })
+if ("missing" in built) { console.error(built.missing); process.exit(1) }
+console.log(built.args.join("\n"))' "$1" "$BUILD" "$REVIEW")
+}
+fake issue-view '{"closedByPullRequestsReferences":[{"number":3}]}'
+fake pr-view '{"additions":10,"deletions":2,"comments":[],"reviews":[]}'
+fake api '[]'
+for script in holmes-find-pr.sh holmes-decision-request.sh holmes-strike-count.sh holmes-approval-policy.sh; do
+  args=()
+  while IFS= read -r arg; do args+=("$arg"); done < <(guard_args "$script")
+  err=$(bash "$HERE/$script" "${args[@]}" 2>&1 >/dev/null); rc=$?
+  expect "$script accepts the arguments the verdict guard builds, and answers" "$rc:$err" "0:"
+done
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

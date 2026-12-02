@@ -64,6 +64,7 @@ export type VerdictLedger = {
   tokens: string[]
   times: string[]
   checkouts: string[]
+  logins?: { repo: string; roles: Record<string, string> }
 }
 
 declare module 'claude-code' {

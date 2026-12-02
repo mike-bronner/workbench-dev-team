@@ -67,7 +67,7 @@ import {
   withConfigLine,
   workdirOf,
 } from './mods/spawn'
-import type { Call, Facts, Ledger } from './mods/verdict-guard'
+import type { Call, FactScript, Facts, Ledger } from './mods/verdict-guard'
 import {
   CORE_CONFIG,
   DIGEST_PATH,
@@ -80,6 +80,7 @@ import {
   CHECKS_ARGV,
   approvalOf,
   checksOf,
+  factArgs,
   factOf,
   whyOf,
   isBoardWrite,
@@ -504,8 +505,10 @@ async function updateLedger($: EngineInterface, run: Run, change: (ledger: Ledge
   }
 }
 
-async function scriptRun($: EngineInterface, script: string, ...args: string[]) {
-  return $.process.run(['bash', `${$.plugin.root}/bin/${script}`, ...args], { timeoutMs: 30_000 }).catch(() => undefined)
+async function scriptRun($: EngineInterface, script: FactScript, repo: string, number: number, ledger: Ledger) {
+  const built = factArgs(script, repo, number, ledger)
+  if ('missing' in built) return built
+  return $.process.run(['bash', `${$.plugin.root}/bin/${script}`, ...built.args], { timeoutMs: 30_000 }).catch(() => undefined)
 }
 
 async function factsOf($: EngineInterface, holmes: Run, ledger: Ledger, call: Call): Promise<Facts> {
@@ -513,7 +516,7 @@ async function factsOf($: EngineInterface, holmes: Run, ledger: Ledger, call: Ca
   if (repo === undefined || issue === undefined) return {}
   let pr = ledger.pr
   if (pr === undefined) {
-    const run = await scriptRun($, 'holmes-find-pr.sh', repo, String(issue))
+    const run = await scriptRun($, 'holmes-find-pr.sh', repo, issue, ledger)
     const found = factOf(run)
     if (found === undefined) return { why: { pr: whyOf(run) } }
     pr = found === null ? null : found !== undefined && /^[0-9]+$/.test(found) ? Number(found) : undefined
@@ -524,13 +527,13 @@ async function factsOf($: EngineInterface, holmes: Run, ledger: Ledger, call: Ca
   const body = typeof call.body === 'string' ? call.body : ''
   const facts: Facts = { pr, why: {} }
   if (tool === 'submit_review' || tool === 'add_comment') {
-    const run = await scriptRun($, 'holmes-decision-request.sh', repo, String(pr))
+    const run = await scriptRun($, 'holmes-decision-request.sh', repo, pr, ledger)
     const decision = factOf(run)
     if (decision === 'decision-request' || decision === 'review') facts.decision = decision
     else facts.why = { ...facts.why, decision: whyOf(run) }
   }
   if ((tool === 'submit_review' && call.decision === 'request_changes') || (tool === 'add_comment' && body.trimStart().startsWith('🛑 **Escalating'))) {
-    const run = await scriptRun($, 'holmes-strike-count.sh', repo, String(pr))
+    const run = await scriptRun($, 'holmes-strike-count.sh', repo, pr, ledger)
     const strikes = factOf(run)
     if (strikes !== undefined && strikes !== null && /^[0-9]+$/.test(strikes)) facts.strikes = Number(strikes)
     else facts.why = { ...facts.why, strikes: whyOf(run) }
@@ -542,7 +545,7 @@ async function factsOf($: EngineInterface, holmes: Run, ledger: Ledger, call: Ca
     facts.why = { ...facts.why, checks: read.checks === undefined ? whyOf(run) : read.names.join(', ') }
   }
   if (tool === 'submit_review' && call.decision === 'approve') {
-    const run = await scriptRun($, 'holmes-approval-policy.sh', repo, String(pr))
+    const run = await scriptRun($, 'holmes-approval-policy.sh', repo, pr, ledger)
     const policy = factOf(run)
     facts.approval = approvalOf(policy)
     if (facts.approval === 'person') facts.why = { ...facts.why, approval: typeof policy === 'string' ? policy.split('\n').slice(1).map(line => line.replace(/^- /u, '')).join('; ') : whyOf(run) }
