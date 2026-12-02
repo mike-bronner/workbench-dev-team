@@ -410,6 +410,21 @@ printf '%s' "$l4b" | grep -Fq 'If the base looks stale, say so' \
 l4b_flat="$(printf '%s' "$l4b" | tr -s ' ')"
 printf '%s' "$l4b_flat" | grep -Fq '**They differ:** stop. Report a stale head with both SHAs.' \
   || range+=("§L4b no longer stops a range review at a stale PR head")
+for want in \
+  'A brief that reviews a pull request always names `pr:`, so a `Workdir:` with no `pr:` is local work.' \
+  'git -C <workdir> merge-base --is-ancestor <remote-tip> HEAD' \
+  'git -C <workdir> log --oneline <remote-tip>..HEAD' \
+  'On exit 0 from the first line, `HEAD` is the remote tip or ahead of it, and its `HEAD` is the head.' \
+  'list the unpushed commits the second line prints in the verdict, or say that there are none.'; do
+  printf '%s' "$l4b_flat" | grep -Fq -- "$want" \
+    || range+=("§L4b's unpushed-commits skip lost: $want")
+done
+printf '%s' "$l4b_flat" | grep -Fq 'exit 0: HEAD is ahead' \
+  && range+=("§L4b says exit 0 means HEAD is ahead again, but it also exits 0 when HEAD is the remote tip")
+tr '\n' ' ' < "$LOCAL" | tr -s ' ' | grep -Fq 'A brief that reviews a pull request always names `pr:`, but a review of local work' \
+  || range+=("§L5.5 no longer says a PR-range brief always names pr:")
+grep -Fq 'Always name `pr: <n>`: a range with no `pr:` reads as unpushed local work.' "$ROOT/skills/orchestrate-github/SKILL.md" \
+  || range+=("orchestrate-github no longer tells the session to always name pr: on a PR-range brief")
 printf '%s' "$l4b_flat" | grep -Fq '**`ls-remote` or `gh pr view` fails or prints nothing,** or the branch has a configured remote and no merge ref, or a merge ref and no remote: stop.' \
   || range+=("§L4b no longer stops when the PR head cannot be looked up, or the branch is half-configured")
 printf '%s' "$l4b_flat" | grep -Fq 'When `Workdir:` names no `pr:`, and both `config` reads print nothing, the branch has no configured remote and no merge ref. It exists only in the workdir, so its `HEAD` is the head.' \
@@ -460,8 +475,16 @@ grep -Fq '| Review a PR with no board item, or on an ungoverned repo | **Holmes*
 grep -Fq '**Holmes'"'"'s Local mode also reviews a committed range.**' "${ORCH[@]}" \
   || range+=("the team's modes no longer says Local mode reviews a committed range")
 l6_flat="$(section '^## §L6' "$LOCAL" | tr '\n' ' ' | tr -s ' ')"
-printf '%s' "$l6_flat" | grep -Fq '**On a committed range, skip §L4b'"'"'s head check**' \
+printf '%s' "$l6_flat" | grep -Fq '**skip §L4b'"'"'s head check**' \
   || range+=("§L6 no longer skips the PR head check, so a final suite run on a landed, unpushed range stops before the suite")
+printf '%s' "$l6_flat" | grep -Fq '**Run the suite on the branch as it stands.** The work is already committed, so a clean tree is the normal case here. Establish no change, need no range, and never stop on an empty change.' \
+  || range+=("§L6 no longer runs the suite on the branch as it stands, so a final run on a clean, committed tree stops before the suite")
+printf '%s' "$l6_flat" | grep -Fq 'If the change is empty, report that and stop.' \
+  && range+=("§L6 stops on an empty change again, which every clean, committed final run is")
+for f in "$HOLMES" "$DIR/holmes-local.md"; do
+  tr '\n' ' ' < "$f" | tr -s ' ' | grep -Fq 'It runs the suite on the branch as it stands: the work is already committed, so it needs no range and never stops on an empty change.' \
+    || range+=("$(basename "$f") no longer says the final suite run needs no range and never stops on an empty change")
+done
 printf '%s' "$l6_flat" | grep -Fq 'A PR-range review keeps the head check.' \
   || range+=("§L6 no longer keeps the head check for a PR-range review")
 for f in "$HOLMES" "$DIR/holmes-local.md"; do

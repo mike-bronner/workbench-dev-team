@@ -84,9 +84,9 @@ rules for the flow:
   rebase and reset, because he never rewrites history and always adds on top.
 - The session tears down what it made without asking. Mike's rule is that
   anything an agent creates without asking, it also removes without asking.
-  The teardown waits for every landing commit, for every unit at once. Until
-  a landing is committed, the unit's work lives only uncommitted in the
-  project tree, and its unit branch is the one ref that keeps its commits.
+  Each unit's teardown waits for its own landing commit. Until that landing
+  is committed, the unit's work lives only uncommitted in the project tree,
+  and its unit branch is the one ref that keeps its commits.
   Core's Holmes found that an earlier teardown leaves those commits on no ref
   when the tree is thrown away, and only `git fsck` can find them until gc
   runs.

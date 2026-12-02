@@ -46,7 +46,8 @@ the PR branch's range. First check out the PR at its current head, as
 user as the gates require. A local copy of the branch can be behind the
 author's last push. Holmes checks the head against the PR itself, and he never
 switches branches or moves a ref. Then name the range and the PR number in
-`Workdir:`, as
+`Workdir:`, always with `pr:`, because a range with no `pr:` reads as unpushed
+local work, as
 `Workdir: <path> (branch: <head>, range: origin/<base>...HEAD, pr: <n>)`.
 Holmes reviews exactly that range against `Acceptance:`, and a range with no
 change fails closed. Never unwind the commits with `git reset --soft` to make an

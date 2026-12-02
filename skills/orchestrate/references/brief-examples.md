@@ -50,7 +50,8 @@ orchestrator asks Mike nothing first. The `Goal:` opens with
 Workdir: /Users/mike/Developer/bar (branch: fix/cache-expiry)
 Goal: Final suite run: the full suite passes on the cache-expiry change.
 Context: Watson committed the change on the branch, and the review found
-nothing left open. This is the one full-suite run before the push.
+nothing left open. This is the one full-suite run before the push. The tree
+is clean, so run the suite on the branch as it stands.
 Constraints:
 - Run no mutation testing of any kind.
 Acceptance:

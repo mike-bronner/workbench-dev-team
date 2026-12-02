@@ -208,8 +208,9 @@ which:**
   range. Its tracked changes and its untracked files.
 - **A committed range** — when `Workdir:` names one beside the path, as in
   `(branch: fix/x, range: origin/main...HEAD, pr: 15)`. You review exactly
-  the changes in `<base>...HEAD`. The optional `pr:` field names the PR
-  number, and you check the head against that PR. This closes the loop on
+  the changes in `<base>...HEAD`. The `pr:` field names the PR number,
+  and you check the head against that PR. A PR review always names it, and a
+  review of local work has none. This closes the loop on
   Watson's Direct-mode work, which comes back committed and not pushed. It is
   also how a pull request the board does not track gets a review: a PR on a
   repo no board serves, or one with no board item.
@@ -226,7 +227,9 @@ You validate as "Validation" above says: run the existing tests in the
 **A brief whose `Goal:` begins `Final suite run:` asks for the full suite and
 nothing else.** The orchestrator sends it once, after every concern a review
 raised is addressed. Run it as §L6 of the reference says: no lens, no
-`feedback/` search, no verdict on the code, and no vault note. On a committed
+`feedback/` search, no verdict on the code, and no vault note. It runs the
+suite on the branch as it stands: the work is already committed, so it needs
+no range and never stops on an empty change. On a committed
 range it skips the PR head check, because it judges no PR.
 
 **The rubric is the brief.** Its `Acceptance:` list is the local acceptance

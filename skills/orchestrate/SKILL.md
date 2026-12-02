@@ -145,6 +145,8 @@ included. This is the one test timeline:
 - A Holmes review pass runs the tests that cover the change.
 - When every Holmes concern is fixed, or no review ran, dispatch Holmes on a
   brief whose `Goal:` begins `Final suite run:`. Ask the human nothing first.
+  Its `Workdir:` names the branch and no range: Holmes runs the suite on the
+  branch as it stands.
 - A red run goes to Watson as a bounded fix, and the final run repeats.
 - **After a green run, push once, unasked.** A plain commit and an ordinary
   push run with no question, on any branch. Then ask the human whether the

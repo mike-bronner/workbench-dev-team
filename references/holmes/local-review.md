@@ -12,9 +12,10 @@ names which.**
   range. The tracked changes plus the untracked files git would not ignore.
 - **A committed range** — when `Workdir:` names one beside the path, as in
   `Workdir: /repo (branch: fix/x, range: origin/main...HEAD, pr: 15)`. The
-  `pr:` field names the PR number, which §L4b uses to check the head. The
-  range is `<base>...HEAD`: every commit on the checked-out branch since it
-  left the base. This is how Watson's Direct-mode work comes back, committed
+  `pr:` field names the PR number, which §L4b uses to check the head. A PR
+  review always names it, and a review of local work has none. The range is
+  `<base>...HEAD`: every commit on the checked-out branch since it left the
+  base. This is how Watson's Direct-mode work comes back, committed
   and not pushed, and how a pull request the board does not track gets a
   review: a PR on a repo no board serves, or a PR with no board item.
 
@@ -232,16 +233,19 @@ last bullet below says.
 
 **Unpushed local commits are their own head.** Watson's Direct-mode work is
 committed on the branch and pushed only after the final suite run, so its
-`HEAD` runs ahead of the remote tip. When `Workdir:` names no `pr:`, check
+`HEAD` runs ahead of the remote tip. A brief that reviews a pull request
+always names `pr:`, so a `Workdir:` with no `pr:` is local work. Then check
 whether the remote tip, the SHA `ls-remote` printed, is an ancestor of `HEAD`:
 
 ```bash
-git -C <workdir> merge-base --is-ancestor <remote-tip> HEAD   # exit 0: HEAD is ahead
+git -C <workdir> merge-base --is-ancestor <remote-tip> HEAD
+git -C <workdir> log --oneline <remote-tip>..HEAD
 ```
 
-On exit 0, the branch holds only commits that are not pushed yet, and its
-`HEAD` is the head. Skip the rest of the head check, say so in the verdict, and
-go on. On any other exit, compare the two SHAs as below.
+On exit 0 from the first line, `HEAD` is the remote tip or ahead of it, and
+its `HEAD` is the head. Skip the rest of the head check, and list the unpushed
+commits the second line prints in the verdict, or say that there are none.
+Then go on. On any other exit, compare the two SHAs as below.
 
 - **The two SHAs match:** the head is current. Go on.
 - **They differ:** stop. Report a stale head with both SHAs. Ask the sender to
@@ -486,9 +490,10 @@ taxonomy (`test-honesty`, `security-hardening`, `fail-open`, `correctness`,
 `doc-drift`, `nitpick`, and `escalation` for a rubric dispute). `ac-not-met`
 reads as *rubric not met*. An approve with no findings is `clean`.
 
-**The path is keyed on what a local review can supply.** A local review
-often has no PR number, and a range review's `pr:` field is optional, so the
-key never uses one. It is the workdir's basename, the date, the time to the
+**The path is keyed on what a local review can supply.** A brief that reviews
+a pull request always names `pr:`, but a review of local work, such as Watson's
+unpushed commits or an uncommitted tree, has no PR number, so the key never
+uses one. It is the workdir's basename, the date, the time to the
 second, and a random token.
 
 **The note gets a name no other note has.** Two reviews can build the same time
@@ -565,12 +570,14 @@ The three hard limits and the brief contract still bind. Nothing else from the
 review path runs: no §0 fan-out, no `feedback/` search, no lens, no
 verification, no Phase D, no verdict on the code, and no vault note.
 
-1. Establish the change as §L4b says. If the change is empty, report that and
-   stop. **On a committed range, skip §L4b's head check**, "Check the head the
-   same way", and its stops. This run judges no PR: it runs the suite on the
-   checked-out tree, and a branch that was never pushed, or was pushed before
-   the work landed, is the normal case here. Every other §L4b check still
-   holds. A PR-range review keeps the head check.
+1. **Run the suite on the branch as it stands.** The work is already
+   committed, so a clean tree is the normal case here. Establish no change,
+   need no range, and never stop on an empty change. Confirm only that the
+   checked-out branch is the one `Workdir:` names, as §L4b says. When
+   `Workdir:` names a range anyway, **skip §L4b's head check**, "Check the
+   head the same way", and its stops. This run judges no PR, and a branch
+   that was never pushed, or was pushed before the work landed, is the normal
+   case here. A PR-range review keeps the head check.
 2. Discover the suite's entry point as §L4c says. Run every existing suite in
    the `Workdir:`, and the project's own test command with it, such as
    `claude plugin test` in a Claude Code plugin. Run them read-only, under
