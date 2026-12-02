@@ -38,6 +38,7 @@ import { isReviewerType, judgeWrites, refusalOf, reviewBash, reviewEdit } from '
 import { BOARD_PANE, RUNS_PANE, boardTree, runsTree } from './mods/panes'
 import type { LogEnd } from './mods/runs'
 import { LOG_DIR, RUNS_REFRESH_MS, endsOf, livePairsOf, markersOf, newestRuns, rowsOf, scanArgv } from './mods/runs'
+import { pluginRootContextOf } from './mods/plugin-root'
 import { RULES, isRulesLane, isRulesSubagent, withRules } from './mods/session-rules'
 import { hasBareMktemp, hasLiveChild, isDeletable, mktempDeny, prefixOf, rootOf, scratchContextOf, sweepOf } from './mods/scratch'
 import type { CallerLane, ResumedAgent } from './mods/spawn'
@@ -860,7 +861,8 @@ export const register: Register = (on, options) => {
     const rules = isRulesSubagent(e.agent_type) && (await isRulesSession($)) ? [RULES] : []
     const run = isDevTeamType(e.agent_type) ? { type: e.agent_type, key: e.agent_id } : undefined
     const scratch = await scratchContextFor($, run).catch(() => undefined)
-    const added = [...rules, ...(scratch === undefined ? [] : [scratch])]
+    const root = run === undefined ? [] : [pluginRootContextOf($.plugin.root)]
+    const added = [...rules, ...(scratch === undefined ? [] : [scratch]), ...root]
     return added.length === 0 ? result : { ...result, additionalContext: [...(result.additionalContext ?? []), ...added] }
   })
 

@@ -18,7 +18,7 @@ if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); proce
 fi
 
 echo "Node-process tier. Criteria:"
-echo "  F1 SessionStart and SubagentStart send the module's own rules where the module would"
+echo "  F1 SessionStart and SubagentStart send the module's own rules where the module would, and a dev-team agent's plugin root"
 echo "  F2 SubagentStop holds and releases the turn end as the module's stopBlockOf does"
 echo "  F3 a marker for this session keeps every fallback silent and inert, before any heavy module loads"
 echo "  F4 hooks.json runs each fallback only with node on PATH, and always exits 0"
@@ -52,6 +52,10 @@ stop_payload() { printf '{"session_id":"%s","agent_id":"%s","agent_type":"workbe
 
 context_json() {
   module 'const { RULES } = await import("./hooks/mods/session-rules.ts"); process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: process.argv[1], additionalContext: RULES } }))' "$1"
+}
+
+root_context_json() {
+  module 'const { RULES } = await import("./hooks/mods/session-rules.ts"); const { pluginRootContextOf } = await import("./hooks/mods/plugin-root.ts"); const [, root, alone] = process.argv; const line = pluginRootContextOf(root); process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext: alone === "alone" ? line : `${RULES}\n\n${line}` } }))' "$1" "${2:-}"
 }
 
 SNAPSHOT_DIR() { printf '%s' "$HOME_DIR/.claude-workbench/dev-team-helper-wait/$SID"; }
@@ -113,7 +117,15 @@ check "node F1: a session id that could name another folder prints nothing" "$(r
 
 EXPECTED="$(context_json SubagentStart)"
 check "node F1: a general-purpose sub-agent gets the rules as SubagentStart context" "$(run subagent-start "$(agent_payload general-purpose)")" "$EXPECTED"
-check "node F1: a dev-team sub-agent gets them too" "$(run subagent-start "$(agent_payload workbench-dev-team:watson-direct)")" "$EXPECTED"
+INSTALLED="$(cd "$SANDBOX" && pwd -P)/installed"
+mkdir -p "$INSTALLED/hooks"
+cp -R "$ROOT/hooks/fallback" "$ROOT/hooks/mods" "$INSTALLED/hooks/"
+for type in workbench-dev-team:watson-direct workbench-dev-team:holmes-local workbench-dev-team:holmes-lens workbench-dev-team:lestrade-item; do
+  check "node F1: $type gets the rules, then its plugin root, as SubagentStart context" "$(run subagent-start "$(agent_payload "$type")")" "$(root_context_json "$ROOT")"
+  check "node F1: $type, run from another root, names that root" "$(run_in "$INSTALLED" subagent-start "$(agent_payload "$type")" CLAUDE_PLUGIN_ROOT=)" "$(root_context_json "$INSTALLED")"
+  check "node F1: $type in a WORKBENCH_SKIP_WARMUP=1 session still gets its plugin root alone" "$(run subagent-start "$(agent_payload "$type")" WORKBENCH_SKIP_WARMUP=1)" "$(root_context_json "$ROOT" alone)"
+done
+case "$(root_context_json "$ROOT" alone)" in *"is at $ROOT."*"\`\${CLAUDE_PLUGIN_ROOT}\`, they mean $ROOT."*"unset"*) ok "node F1: the plugin root line names the root and what \${CLAUDE_PLUGIN_ROOT} means" ;; *) bad "node F1: the plugin root line names the root and what \${CLAUDE_PLUGIN_ROOT} means" "$(root_context_json "$ROOT" alone)" ;; esac
 check "node F1: a fork gets none" "$(run subagent-start "$(agent_payload fork)")" ""
 OMITS="$(module 'const { OMITS_CLAUDE_MD } = await import("./hooks/mods/session-rules.ts"); process.stdout.write([...OMITS_CLAUDE_MD].join("\n"))')"
 while IFS= read -r type; do

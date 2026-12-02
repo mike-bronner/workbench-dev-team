@@ -8,8 +8,10 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import type { MockClock } from 'claude-code/testing'
 import type { On, PromptComposeSection } from 'claude-code'
 
+import { pluginRootContextOf } from '../hooks/mods/plugin-root'
 import { OMITS_CLAUDE_MD, RULES, RULES_ID, SECTION, isRulesLane, withRules } from '../hooks/mods/session-rules'
 import { placeShared as withShared } from './placement'
+import { PLUGIN_ROOT } from './world'
 
 const HOME = '/Users/tester'
 const NOTICES = `${HOME}/.claude-workbench/warmup-notices.md`
@@ -264,10 +266,10 @@ describe('SubagentStart: a sub-agent gets the rules as context', () => {
     expect(result.additionalContext).toEqual(['BENEATH', RULES])
   })
 
-  test('a dev-team agent gets them too', async ($, on) => {
+  test('a dev-team agent gets them too, then its plugin root', async ($, on) => {
     engine(on)
     const result = await $.classic.SubagentStart(subagentStart('workbench-dev-team:watson-direct'))
-    expect(result.additionalContext).toEqual(['BENEATH', RULES])
+    expect(result.additionalContext).toEqual(['BENEATH', RULES, pluginRootContextOf(PLUGIN_ROOT)])
   })
 
   test('a fork gets none, since its inherited system prompt already holds the section', async ($, on) => {
