@@ -218,7 +218,7 @@ board = mcp__plugin_workbench-dev-team_workbench-board__describe_board(repo: "<r
 
 From `get_item`'s `item`: `repo`, `number` (called `<issue_number>` below), `title` and `logical_state`. If `found` is false, write nothing and report the `reason`.
 
-From `describe_board`'s `boards[].roles[]`, matched on `name`: the `holmes` role's `login` is `HOLMES_LOGIN`, and every role's `<name>=<login>` pair goes into `ROLE_LOGINS`, each pair a single-quoted word. A `login` is null when that identity cannot act, and a user-owned board gives the token's user login, which can be Mike's. **Fail closed.** If `governed` is false, or the `holmes` role's `login` is null, write nothing and report it: every strike, bounce and trust read below keys on these logins.
+From `describe_board`'s `boards[].roles[]`, matched on `name`: the `holmes` role's `login` is `HOLMES_LOGIN`, and every role's `<name>=<login>` pair goes into `ROLE_LOGINS`, each pair a single-quoted word. A `login` is null when that identity cannot act, and a user-owned board gives the token's user login, which can be Mike's. **Fail closed.** If `governed` is false, or the role `lestrade`, `watson` or `holmes` is missing or its `login` is null, stop before you review, write nothing, and report it. Every strike, bounce and trust read below keys on these logins, and `holmes-decision-request.sh` and the verdict guard need all three pairs, so a review without them ends in a refused verdict.
 
 ### 2. Find the PR
 
