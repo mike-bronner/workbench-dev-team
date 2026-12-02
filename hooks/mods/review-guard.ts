@@ -706,10 +706,6 @@ export function reviewBash(parse: ShellParse, context: Context): Verdict {
         if (!r.isReal) continue
         const isFile = ['>', '>>', '>|', '&>', '&>>', '<>'].includes(r.op) || (r.op === '>&' && !/^(?:[0-9]+-?|-)$/.test(r.target))
         if (!isFile || DEVICE.test(r.target)) continue
-        // zsh reads `>!` and `>>!` as one operator that clobbers the next
-        // word, and workbench-core 0.71.0 and later parse them that way. An
-        // older core parses a write to a file named `!` or `!<word>`, so
-        // these two branches judge that parse too.
         if (r.target === '!') writes.push({ writer: 'a redirect', raw: r.target, path: undefined })
         else write('a redirect', r.target)
         if (r.target.startsWith('!') && r.target.length > 1) write('a redirect', r.target.slice(1))
