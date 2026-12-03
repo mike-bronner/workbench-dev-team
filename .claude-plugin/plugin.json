@@ -1,7 +1,7 @@
 {
   "name": "workbench-dev-team",
   "description": "A board-driven development pipeline: Inspector Lestrade (triage), Dr. Watson (dev work), and Sherlock Holmes (code review). A Claude scheduled task called Dispatch, whose prompt and schedule setup installs, polls the workbench-board server and fires the right agent for each pending item.",
-  "version": "0.65.0",
+  "version": "0.66.0",
   "author": {
     "name": "Mike Bronner",
     "url": "https://github.com/mike-bronner"
@@ -10,7 +10,10 @@
   "mcpServers": {
     "workbench-board": {
       "command": "npx",
-      "args": ["-y", "${WORKBENCH_BOARD_PACKAGE:-github:mike-bronner/workbench-board#3170d1c2370aec425ac11fecceda52dbbd94d4cb}"],
+      "args": [
+        "-y",
+        "${WORKBENCH_BOARD_PACKAGE:-github:mike-bronner/workbench-board#3170d1c2370aec425ac11fecceda52dbbd94d4cb}"
+      ],
       "env": {
         "WORKBENCH_BOARD_OWNERS": "${user_config.boardOwners}"
       }
