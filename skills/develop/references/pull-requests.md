@@ -32,15 +32,18 @@ When the work is for a tracked issue:
   template has no slot for them.
 - **Tick each criterion in the issue as you meet it.** Where the criteria sit
   depends on the mode:
-  - Off the board, in Direct mode or on any PR worked outside The Index, they
+  - Off the board, in Direct mode or on any PR worked outside the board, they
     sit in the issue body. Tick each met criterion there.
-  - On The Index board, they sit in a managed comment that Lestrade's GitHub
-    App owns, with `<!-- acceptance-criteria -->` on its first line. Tick them
-    there only with The Index's `tick_acceptance_criteria` tool, which only
-    Watson's Index mode holds. Pass `agent: "watson"`, the item `id`, and
-    `criteria`, a list of the met criteria by their exact text as GitHub
-    renders it next to each checkbox.
-    Never edit that comment with `gh`, because it belongs to Lestrade's App.
+  - On the board, they sit in a managed comment that the build App owns, the
+    GitHub App that Lestrade and Watson share, with
+    `<!-- acceptance-criteria -->` on its first line. Tick them there only with
+    workbench-board's `tick_acceptance_criteria` tool, which only Watson's
+    Board mode holds. Pass `role: "watson"`, the `item` as `owner/repo#n`, and
+    `criteria`, a list of the met criteria. Give each one as its raw Markdown
+    source after the `- [ ]` box, with backticks and link syntax kept, never
+    as GitHub renders it. The tool trims only whitespace, so rendered text does
+    not match, and one miss ticks nothing.
+    Never edit that comment with `gh`, because it belongs to the build App.
   - If the tick tool returns an error, it wrote nothing, and the comment is
     unchanged. Leave the boxes as they are, and report the error and the
     unticked criteria. Never tick them another way.

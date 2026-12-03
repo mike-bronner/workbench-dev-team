@@ -2,7 +2,7 @@
 
 On-demand detail for `agents/holmes.md`. Sherlock Holmes reads this file when a
 prose brief puts him in **Local mode**, and follows it end to end in place of the
-Index-mode workflow (§1–§6 of the agent prompt). **A brief whose `Goal:` begins
+Board-mode workflow (§1–§6 of the agent prompt). **A brief whose `Goal:` begins
 `Final suite run:` is not a review:** follow §L6 and nothing else.
 
 **What Local mode reviews: one of two targets, and the brief's `Workdir:`
@@ -10,27 +10,29 @@ names which.**
 
 - **The uncommitted working tree** — the default, when `Workdir:` names no
   range. The tracked changes plus the untracked files git would not ignore.
-  This is how Watson's Direct-mode work comes back.
 - **A committed range** — when `Workdir:` names one beside the path, as in
   `Workdir: /repo (branch: fix/x, range: origin/main...HEAD, pr: 15)`. The
-  `pr:` field names the PR number, which §L4b uses to check the head. The
-  range is `<base>...HEAD`: every commit on the checked-out branch since it
-  left the base. This is how a pull request The Index does not track gets a
-  review: a PR on a repo The Index does not govern, or a PR with no board
-  item.
+  `pr:` field names the PR number, which §L4b uses to check the head. A PR
+  review always names it, and a review of local work has none. The range is
+  `<base>...HEAD`: every commit on the checked-out branch since it left the
+  base. This is how Watson's Direct-mode work comes back, committed
+  and not pushed, and how a pull request the board does not track gets a
+  review: a PR on a repo no board serves, or a PR with no board item.
 
 **Never unwind commits to make a committed branch look uncommitted.** A
 `git reset --soft` rewrites the branch under review, and the review guard
 refuses it. Name the range instead.
 
-A pull request with a board item is not a Local-mode target. Index mode
+A pull request with a board item is not a Local-mode target. Board mode
 reviews it and signs the verdict.
 
 **Three hard limits, before anything below** — the same three `agents/holmes.md`
 states, in full here.
 
-- **No `mcp__the-index__` call of any kind.** There is no board item, and a call
-  against a guessed id moves a real item belonging to somebody else's work.
+- **No board call of any kind** — no
+  `mcp__plugin_workbench-dev-team_workbench-board__` tool and no
+  `mcp__the-index__` tool. There is no board item, and a call against a guessed
+  key moves a real item belonging to somebody else's work.
 - **No GitHub write of any kind** — no formal review, no comment, no issue. A
   local review carries no consent to post anything under the human's identity.
 - **No write to the tree of any kind.** It is the human's live working
@@ -47,7 +49,7 @@ states, in full here.
     `chmod`, no `chown`, no `rm`, no `mv`, no `truncate`, no formatter or linter
     run with a write flag, no commit. A file-mode change is a write.
 
-  Index mode's §4b begins by deleting its clone path; **that line has no local
+  Board mode's §4b begins by deleting its clone path; **that line has no local
   counterpart, and running it here would destroy the work under review.** The no-patch
   posture you already hold on code covers you; §L4 is what carries the same
   limit to every sub-agent you dispatch.
@@ -70,7 +72,7 @@ output.
 
 ## What carries over unchanged, and what is replaced
 
-| Index-mode step | Local mode |
+| Board-mode step | Local mode |
 |---|---|
 | §0 config line (`fanout`, `lensModel`) | **unchanged** — the mod adds it the same way |
 | §1 fetch the item | **replaced** — the brief is the input; there is no item |
@@ -107,11 +109,11 @@ Two consequences, both mechanical:
   wrong from the start.
 - **The 10-verification cap does not apply.** Local work carries no count cap,
   so verify every finding Phase C sends to a track, however many there are. The
-  cap and its priority order stay in force in The Index mode.
+  cap and its priority order stay in force in Board mode.
 
 ## §L4a — the rubric is the brief, and you never amend it
 
-Index mode's rubric is the acceptance criteria, which Holmes is forbidden to
+Board mode's rubric is the acceptance criteria, which Holmes is forbidden to
 write or amend. A local review has no criteria to fetch from an issue. **The
 brief's `Acceptance:` list is the rubric**: numbered criteria, each one a
 condition you can check, written by whoever dispatched the work.
@@ -138,7 +140,7 @@ downstream of it reads those rules.
 No clone, no checkout, no scratch directory. Every lens reviewer and every
 verifier reads the same absolute `Workdir:` path you were given, in place.
 
-Establish the change under review first — it is what `gh pr diff` is in Index
+Establish the change under review first — it is what `gh pr diff` is in Board
 mode, and it is the map every lens starts from. **Which commands establish it
 depends on the target** (see the top of this file).
 
@@ -194,7 +196,7 @@ remote tip to compare.
 
 **Check the head the same way.** A PR branch that already existed locally can
 be behind the author's last push, and the range would then end at an old head.
-Index mode always reviews the PR's current push, and so must this route.
+Board mode always reviews the PR's current push, and so must this route.
 `<head>` below is the branch `Workdir:` names, and `<n>` is the PR number its
 `pr: <n>` field names. Read the PR's current head from the first source that
 applies:
@@ -229,6 +231,22 @@ external Watson sends exactly this brief, before his first push. When only one
 of the two reads prints something, the branch is half-configured: stop, as the
 last bullet below says.
 
+**Unpushed local commits are their own head.** Watson's Direct-mode work is
+committed on the branch and pushed only after the final suite run, so its
+`HEAD` runs ahead of the remote tip. A brief that reviews a pull request
+always names `pr:`, so a `Workdir:` with no `pr:` is local work. Then check
+whether the remote tip, the SHA `ls-remote` printed, is an ancestor of `HEAD`:
+
+```bash
+git -C <workdir> merge-base --is-ancestor <remote-tip> HEAD
+git -C <workdir> log --oneline <remote-tip>..HEAD
+```
+
+On exit 0 from the first line, `HEAD` is the remote tip or ahead of it, and
+its `HEAD` is the head. Skip the rest of the head check, and list the unpushed
+commits the second line prints in the verdict, or say that there are none.
+Then go on. On any other exit, compare the two SHAs as below.
+
 - **The two SHAs match:** the head is current. Go on.
 - **They differ:** stop. Report a stale head with both SHAs. Ask the sender to
   bring the local branch to the PR's current head, such as by running
@@ -256,16 +274,17 @@ Never pick a base the brief did not name.
 
 ## §L4c — run the tests that cover the change
 
-Index mode does not run tests locally because the toolchain is wrong and it is
+Board mode does not run tests locally because the toolchain is wrong and it is
 slow. The toolchain holds no problem here: you are sitting in the repository's
 own working directory, on the human's machine, with its toolchain installed. So
 run the tests that cover the change: the tests it adds, and the existing tests
 that cover the files it changed, such as a test that imports, sources, or names
 a changed file.
 
-**Never run the full suite in a review pass.** A review can take several rounds,
-and a full run in each one is the slow run this rule removes. The full suite
-runs once, in the final suite run (§L6), after every concern a review raised is
+**A review pass runs the covering tests, and leaves the full suite to §L6.**
+Any agent may run any test, but a review can take several rounds, and a full
+run in each one is the slow run the test timeline removes. The full suite runs
+once, in the final suite run (§L6), after every concern a review raised is
 addressed.
 
 Discover the runner from the repo the same way any agent does — its
@@ -284,7 +303,7 @@ that installs or upgrades anything, never a commit.
   out destructively.
 - **No covering test you can discover** → say so in the verdict, and the
   test-honesty lens reads the test files closely instead. Same fallback as an
-  Index-mode PR with no CI configured.
+  Board-mode PR with no CI configured.
 
 A green run tells you the tests *pass*. The test-honesty lens still reads them
 to judge whether they mean anything.
@@ -389,7 +408,7 @@ layered over this path; this path is complete on its own.
 
 Apply §4d and §4e unchanged: the rubric is the contract, findings route by the
 coherent unit first, then coupling, then locality. The **coherent unit of work**
-is what the brief's `Goal:` sets out to deliver, exactly as the issue is in Index
+is what the brief's `Goal:` sets out to deliver, exactly as the issue is in Board
 mode.
 
 Three outcomes, and only three. None of them writes anywhere.
@@ -420,7 +439,7 @@ that predates it, and outside the brief's scope. It goes under `## Issues Found`
 and the verdict is changes requested. A finding that only another repo can fix
 does not hold the verdict. Name it, its location and its owning project in a
 `## Findings for other projects` section, so the orchestrator sends it to that
-project's session. Same body as Index
+project's session. Same body as Board
 mode: `## Issues Found`, `## What's Good`, `## 📋 Non-blocking follow-ups`, and
 `## Findings for other projects`.
 There is no `## Unverified Observations` section, because Local mode has no
@@ -449,7 +468,7 @@ that clears the debt gate is listed as **recommended for tracking**, with the
 reason, and the human decides whether it becomes an issue. The one-anchor cap is irrelevant when nothing is minted.
 
 There is no board item to re-read before writing, because nothing is written to a
-board. The Index-mode freshness check (§5) has no local counterpart.
+board. The Board-mode freshness check (§5) has no local counterpart.
 
 ## §L5.5 — one learnings note, and the digest stays untouched
 
@@ -459,7 +478,7 @@ the board reviews, and it never feeds the shared ranking.
 **Do not read, increment, or write `dev-team/top-lessons.md`.** That digest ranks
 rejection categories by frequency to derive prevention rules, and its
 clean-approval tally counts board reviews. Local counts would skew both. This is
-the one step where Local mode does less than Index mode on purpose.
+the one step where Local mode does less than Board mode on purpose.
 
 Neither §5.5 path fits as written: there is no prior Holmes change-request to
 compare against, so there is no failure→fix pair (Path A), and there is no round
@@ -471,9 +490,10 @@ taxonomy (`test-honesty`, `security-hardening`, `fail-open`, `correctness`,
 `doc-drift`, `nitpick`, and `escalation` for a rubric dispute). `ac-not-met`
 reads as *rubric not met*. An approve with no findings is `clean`.
 
-**The path is keyed on what a local review can supply.** A local review
-often has no PR number, and a range review's `pr:` field is optional, so the
-key never uses one. It is the workdir's basename, the date, the time to the
+**The path is keyed on what a local review can supply.** A brief that reviews
+a pull request always names `pr:`, but a review of local work, such as Watson's
+unpushed commits or an uncommitted tree, has no PR number, so the key never
+uses one. It is the workdir's basename, the date, the time to the
 second, and a random token.
 
 **The note gets a name no other note has.** Two reviews can build the same time
@@ -535,54 +555,43 @@ history:
 ```
 
 A memory-write failure is logged and never changes your verdict or blocks your
-report — same rule as Index mode.
+report — same rule as Board mode.
 
 ## §L6 — the final suite run: the full suite, once, and nothing else
 
-The full suite runs once per unit of work, as the last step before the commit
-and the push. The gate records a green run here. The orchestrator sends it only
-after every concern a review raised is addressed, and only when the human
-picked Holmes over their own run, on a six-slot brief whose `Goal:` begins
-`Final suite run:`. Neither
-Watson's loop nor a review pass runs the full suite, so this run is the only
-one.
+The full suite runs once per unit of work, as the last step before the one
+push. The work is already committed. The orchestrator sends this run after
+every concern a review raised is addressed, with no question to the human
+first, on a six-slot brief whose `Goal:` begins `Final suite run:`. A green
+run is followed by the push, and a red run by a bounded fix from Watson and
+this run again.
 
 The three hard limits and the brief contract still bind. Nothing else from the
 review path runs: no §0 fan-out, no `feedback/` search, no lens, no
 verification, no Phase D, no verdict on the code, and no vault note.
 
-1. Establish the change as §L4b says. If the change is empty, report that and
-   stop. **On a committed range, skip §L4b's head check**, "Check the head the
-   same way", and its stops. This run judges no PR: it runs the suite on the
-   checked-out tree, and a branch that was never pushed, or was pushed before
-   the work landed, is the normal case here. Every other §L4b check still
-   holds. A PR-range review keeps the head check.
+1. **Run the suite on the branch as it stands.** The work is already
+   committed, so a clean tree is the normal case here. Establish no change,
+   need no range, and never stop on an empty change. Confirm only that the
+   checked-out branch is the one `Workdir:` names, as §L4b says. When
+   `Workdir:` names a range anyway, **skip §L4b's head check**, "Check the
+   head the same way", and its stops. This run judges no PR, and a branch
+   that was never pushed, or was pushed before the work landed, is the normal
+   case here. A PR-range review keeps the head check.
 2. Discover the suite's entry point as §L4c says. Run every existing suite in
    the `Workdir:`, and the project's own test command with it, such as
    `claude plugin test` in a Claude Code plugin. Run them read-only, under
-   §L4c's limits, in the form the commit gate can record, as "Run the final
-   suite so the commit gate can record it" in `agents/holmes.md` says. The
-   gate records green only from plain foreground lines, with no assignment,
-   pipe, redirect, `;`, `cd`, subshell or heredoc, and the Bash tool
-   backgrounds a call that runs past 180 s. Use the first form that fits:
-   - When the repository declares parts in `.workbench/suite-parts.json`, run
-     each declared part as its own plain foreground line, all in this one run,
-     with no edit, assignment, pipe or redirect between them. In
-     workbench-core the parts are `bash scripts/check-part-1.sh` to
-     `bash scripts/check-part-4.sh`.
-   - With no such declaration, run the project's whole-suite entry point once,
-     as one plain line, when it finishes within 180 s.
-   - When neither fits, run a large suite in parts, one suite, one test
-     directory or one shard per call, each within 600000 ms, and report each
-     part's pass count, as "Foreground commands" in `agents/holmes.md` says.
-     Say in the report that the gate cannot record this run as green.
+   §L4c's limits, as "Run every suite in the final run" in `agents/holmes.md`
+   says. Run each suite's entry point once, in the foreground, when it
+   finishes within 600000 ms. Otherwise run a large suite in parts, one suite,
+   one test directory or one shard per call, each within 600000 ms, and report
+   each part's pass count, as "Foreground commands" in `agents/holmes.md` says.
 3. Report the result to the dispatching session, as prose, in one of three
    forms:
 
 ```
 ✅ **Suite green** — <workdir>
 - <each command run, and its pass count>
-- <the form used: declared parts, one entry point, or parts the gate cannot record, so a default-branch push will ask>
 ```
 
 ```

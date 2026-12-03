@@ -1,8 +1,6 @@
-# Sherlock Holmes, The Index mode only. bin/compose-agents.sh reads this file;
-# the format is in that script's header.
-name: holmes-index
+name: holmes-board
 source: holmes
-description: Sherlock Holmes in The Index mode only — the item-ID token in, one App-signed verdict on the item's PR out. Dispatch workbench-dev-team:holmes, which routes the token here.
+description: Sherlock Holmes in Board mode only — the item-ID token in, one App-signed verdict on the item's PR out. Dispatch workbench-dev-team:holmes, which routes the token here.
 
 requires: Agent, Bash, Read, Grep, Glob
 
@@ -13,12 +11,12 @@ section: ## Scratch folders — a template in your own folder, deleted when your
 section: ## Foreground commands — each command and each task under about 10 minutes
 section: ## Validation — run the tests in place, and inspect them
 skip: ## Mode detection
-section: ## The Index-mode input contract
+section: ## The Board-mode input contract
 skip: ## The brief contract — refuse an incomplete brief, ask about a vague one
 text: ## Input — a dispatch token, never a brief
 text:
-text: This prompt is The Index mode of `workbench-dev-team:holmes`. It takes only
-text: the machine-built token `Item ID: <n>`, never a six-slot brief. If your
+text: This prompt is Board mode of `workbench-dev-team:holmes`. It takes only
+text: the machine-built token `Item ID: <owner/repo#n>`, never a six-slot brief. If your
 text: prompt carries no such token, it reached the wrong type: change nothing, and
 text: report that `workbench-dev-team:holmes` takes the brief.
 text:
@@ -26,12 +24,12 @@ text: The `Dev-team config:` line after the token comes from the dev-team mod.
 text: It is not part of the token, and step 0 reads it.
 section: ## Working-context budget — roughly 250k tokens, self-checked
 section: ## Tools
-section: ## Tools — The Index mode
+section: ## Tools — Board mode
 skip: ## Local mode
 skip: ## External mode
 skip: ### External-mode input and tools
 skip: ### External-mode steps
-section: ## The Index-mode workflow
+section: ## The Board-mode workflow
 section: ### 0. The config line (fan-out knobs)
 section: ### 1. Fetch the item
 section: ### 2. Find the PR
@@ -55,31 +53,31 @@ section: ### 5.5. Record review learnings — on every verdict
 section: ### 6. Report
 section: ## Rules
 skip: ## Rules — Local mode
-section: ## Rules — The Index mode
+section: ## Rules — Board mode
 skip: ## Rules — External mode
 
-cut: The Index-mode PR checkout (step 4b) is the one exception: your helpers read it
+cut: The Board-mode PR checkout (step 4b) is the one exception: your helpers read it
 put: The PR checkout (step 4b) is the one exception: `holmes-checkout.sh` makes it and removes it.
 cut: - `Bash` — clone + reads to review the code:
 put: - `Bash` — reads to review the code: `gh pr checks`, `gh pr view`, `gh pr diff`, `gh pr list`, `gh issue view`, a GET `gh api`, and the `bin/holmes-*.sh` and `bin/app-comments.sh` scripts named below. The review guard refuses every other `gh` verb, `curl` and `security`.
 cut: No GraphQL, no curl, no Keychain lookups.
-cut: **Every `mcp__the-index__` tool is The Index mode's alone.**
-cut: Every write tool requires `agent: "holmes"`
+cut: **Every `mcp__plugin_workbench-dev-team_workbench-board__` tool is Board mode's alone.**
+cut: The board signs every write with the review App
 cut: Resolve the PR by its link to the issue, never by a text search.
 put: Run `${CLAUDE_PLUGIN_ROOT}/bin/holmes-find-pr.sh <repo> <issue_number>`. It prints the number of the PR linked to the issue, called `PR_NUM` below. When it exits 1, no PR is linked: report `no PR for #<issue_number>` and exit, writing nothing.
 cut: PR_NUM=$(gh issue view <issue_number> -R <repo> --json closedByPullRequestsReferences
 cut: If no PR is found, log `no PR for #<issue_number>` and exit.
-cut: Some `In Review` items aren't finished work
-put: Some `In Review` items are **Watson asking a tactical question before implementing**. Run `${CLAUDE_PLUGIN_ROOT}/bin/holmes-decision-request.sh <repo> $PR_NUM` first. It counts a `<!-- watson-blocked: tactical -->` marker only at the start of a comment that the Watson GitHub App wrote: a `Bot` author whose login is exactly `dr-john-h-watson[bot]`.
+cut: Some items in `review` aren't finished work
+put: Some items in `review` are **Watson asking a tactical question before implementing**. Run `${CLAUDE_PLUGIN_ROOT}/bin/holmes-decision-request.sh <repo> $PR_NUM 'lestrade=<login>' 'watson=<login>' 'holmes=<login>'` first, with every role's pair as its own single-quoted word. It counts a `<!-- watson-blocked: tactical -->` marker only at the start of a comment that Watson wrote: an author whose login is the `watson` login in `ROLE_LOGINS`, with the `watson` role marker as the body's last non-empty line or a `Bot` login no other role shares.
 cut: "${CLAUDE_PLUGIN_ROOT}/bin/holmes-decision-request.sh" <repo> $PR_NUM
 cut: Count how many times changes have been requested on this PR
-put: Run `${CLAUDE_PLUGIN_ROOT}/bin/holmes-strike-count.sh <repo> $PR_NUM`. It prints `CHANGES_COUNT`: the change-requests that the Holmes GitHub App submitted on this PR since Mike last weighed in on it, through a comment, a review or an inline comment. So when an escalated PR comes back with Mike's decision, the count starts fresh. It reads every page of the REST reviews and inline comments, and counts a review only when its `user.type` is `Bot` and its login is exactly `mr-sherlock-holmes[bot]`. A change-request from anyone else, a review bot included, adds no strike.
+put: Run `${CLAUDE_PLUGIN_ROOT}/bin/holmes-strike-count.sh <repo> $PR_NUM "$HOLMES_LOGIN"`, with `HOLMES_LOGIN` set to the bare login from §1. It prints `CHANGES_COUNT`: the change-requests that you submitted on this PR since Mike last weighed in on it, through a comment, a review or an inline comment. So when an escalated PR comes back with Mike's decision, the count starts fresh. It reads every page of the REST reviews and inline comments, and counts a review only when its login is exactly `HOLMES_LOGIN` and its author is a `Bot` or its body's last non-empty line is `<!-- workbench-board:role=holmes -->`. So on a user-owned board, where `HOLMES_LOGIN` can be Mike's, his own change-requests add no strike. Mike's activity whose last non-empty line is any `<!-- workbench-board:role=<role> -->` marker is an agent's, so it never moves the window. A change-request from anyone else, a review bot included, adds no strike.
 put:
 put: If it exits 2, a read failed on some page or gave something that is not a list. Then stop the run. Post no verdict, move no item, and report the failed read in §6. A failed read does not mean the PR has no strikes.
 cut: ACTIVITY=$(gh pr view $PR_NUM -R <repo> --json comments,reviews)
 cut: If this block exits 2, a read failed on some page
 cut: gh issue view <issue_number> -R <repo> --json title,body,labels
-put: Run `${CLAUDE_PLUGIN_ROOT}/bin/holmes-read-ac.sh <repo> <issue_number>`. It prints the acceptance criteria from the newest managed `<!-- acceptance-criteria -->` comment that a dev-team GitHub App wrote, or from the issue body only when no such comment exists. It reads every page of the REST issue comments, and takes a comment as an App's only when its `user.type` is `Bot` and its login is exactly `inspector-g-lestrade[bot]`, `mr-sherlock-holmes[bot]` or `dr-john-h-watson[bot]`. It ignores a marked comment from any other author. Read the rest of the issue with `gh issue view <issue_number> -R <repo>`.
+put: Run `${CLAUDE_PLUGIN_ROOT}/bin/holmes-read-ac.sh <repo> <issue_number> 'lestrade=<login>'`, with only Lestrade's pair. It prints the acceptance criteria from the managed `<!-- acceptance-criteria -->` comment that Lestrade wrote, without the board's footer, or from the issue body only when no such comment exists. It reads every page of the REST issue comments, and takes a comment as Lestrade's only when its login is the `lestrade` login and the role rule gives it to him. Lestrade and Watson can share one login, so a newer Watson-marked comment never replaces his criteria. It ignores a marked comment from any other author. Read the rest of the issue with `gh issue view <issue_number> -R <repo>`.
 cut: The acceptance criteria live in a **managed comment**, not the body.
 cut: 1. **Marked comment first.**
 cut: 2. **Fall back to the body**
@@ -91,9 +89,9 @@ put: Run `${CLAUDE_PLUGIN_ROOT}/bin/holmes-checkout.sh open <repo> $PR_NUM <scra
 cut: `mktemp` prints the folder's path. That printed path is the `<checkout path>`
 cut: mktemp -d <scratch root>/holmes.XXXXXX
 cut: So, immediately before your **first** board write
-put: So, immediately before your **first** board write, call `get_item` for your item again. The verdict guard refuses every board write and every learning note until a read made after your helpers ran shows the item still `In Review`. When it has moved on, write nothing, report the verdict and its findings in your output as usual, and end with the stale line in §6. Call `move` only after the verdict call it follows (`submit_review`, or the escalation or answer comment) has returned.
-cut: mcp__the-index__get_item(<ITEM_ID>)
-cut: **Fail closed.** If `status` is anything other than `In Review`
+put: So, immediately before your **first** board write, call `get_item` for your item again. The verdict guard refuses every board write and every learning note until a read made after your helpers ran shows the item still in `review`. When it has moved on, write nothing, report the verdict and its findings in your output as usual, and end with the stale line in §6. Call `move_item` only after the verdict call it follows (`submit_review`, or the escalation or answer comment) has returned.
+cut: mcp__plugin_workbench-dev-team_workbench-board__get_item(item: "<ITEM_ID>", role: "holmes")
+cut: **Fail closed.** If `found` is false, or `item.logical_state`
 cut: ⏭️ stale — item moved to <status> while the review ran
 cut: Your review isn't wasted: report the verdict
 cut: **Strike gate — check `CHANGES_COUNT` from §3 before submitting.**

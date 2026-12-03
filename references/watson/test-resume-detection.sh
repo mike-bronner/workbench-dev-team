@@ -2,16 +2,11 @@
 # Test for Dr. Watson's step-3 resume detection and branch provenance, and for
 # the once-per-branch guard on the `HANDS-OFF` comment that follows it.
 #
-# It extracts the *real* snippets from index-mode-pipeline.md (the
-# blocks between the `watson-resume-detection` and `watson-handsoff-comment`
-# sentinel markers) and runs them against fixture repos served by a stub `gh`,
-# so the test can never drift from the shipped logic.
-#
 # Run: bash references/watson/test-resume-detection.sh
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-SRC="$HERE/index-mode-pipeline.md"
+SRC="$HERE/board-mode-pipeline.md"
 SNIPPET=$(mktemp)
 SNIPPET2=$(mktemp)
 WORK=$(mktemp -d)
@@ -34,8 +29,6 @@ fi
 #   gh api --paginate repos/<repo>/branches --jq …   -> $FIXTURE/branches
 #   gh api repos/<repo>/compare/<base>...<branch> …  -> $FIXTURE/compare/<slug>  (absent => exit 1)
 #   gh pr list -R <repo> --head <branch> … --jq …    -> $FIXTURE/pr/<slug>       (absent => no PR)
-#   gh api --paginate repos/<repo>/issues/<n>/comments --jq …
-#                                                    -> $FIXTURE/comments/<n>   (absent => empty thread)
 # A slug is the branch name with `/` replaced by `_`.
 # Both paginated endpoints page at 30, so the stub returns only the first 30 records unless
 # `--paginate` is passed — that is what makes the flag testable rather than decorative.
@@ -128,17 +121,20 @@ comment_by() {
   jq -cn --argjson user "$user" --arg body "$(printf '%s\n' "$@")" '{user: $user, body: $body}' >> "$CASE/comments/$n"
 }
 comment() { local n="$1"; shift; comment_by "$n" '{"login":"someone","type":"User"}' "$@"; }
-WATSON_APP='{"login":"dr-john-h-watson[bot]","type":"Bot"}'
+BUILD_LOGIN='team-build[bot]'
+BUILD_APP='{"login":"team-build[bot]","type":"Bot"}'
+ROLE_MARKER='<!-- workbench-board:role=watson -->'
 handsoff_comment() {
-  comment_by "$1" "${3:-$WATSON_APP}" "<!-- watson-hands-off: $2 -->" \
-    "Branch \`$2\` is already open against this issue, and I did not create it."
+  comment_by "$1" "${3:-$BUILD_APP}" "<!-- watson-hands-off: $2 -->" \
+    "Branch \`$2\` is already open against this issue, and I did not create it." "" \
+    "<sub>Written by the watson role through workbench-board.</sub>" "${4-$ROLE_MARKER}"
 }
 # comments_fail -> the comments read errors out
 comments_fail() { : > "$CASE/comments-fail"; }
 # run -> echoes the verdict line for the current fixture
 run() { FIXTURE="$CASE" PATH="$WORK/bin:$PATH" REPO=owner/repo ISSUE="$ISSUE" BASE=main bash "$SNIPPET"; }
 # run_comment <branch> -> echoes POST or SKIP for the hands-off comment on that branch
-run_comment() { FIXTURE="$CASE" PATH="$WORK/bin:$PATH" REPO=owner/repo ISSUE="$ISSUE" BRANCH="$1" bash "$SNIPPET2"; }
+run_comment() { FIXTURE="$CASE" PATH="$WORK/bin:$PATH" REPO=owner/repo ISSUE="$ISSUE" BRANCH="$1" WATSON_LOGIN="${2-$BUILD_LOGIN}" bash "$SNIPPET2"; }
 # expect <name> <expected verdict line> <actual>
 expect() {
   if [ "$2" = "$3" ]; then echo "  ok   — $1"; pass=$((pass+1))
@@ -176,8 +172,6 @@ pr chore/317-harden-mutex-poisoning-recovery 401 MERGED
 expect "watson branch, merged PR -> drift" \
   "DRIFT${tab}chore/317-harden-mutex-poisoning-recovery${tab}401" "$(run)"
 
-# 5. Same, closed unmerged -> CLOSED, its own outcome. A human closing the PR is
-#    a "no", not finished work, so it must not be repaired to In Review as a merge is.
 ISSUE=317; newcase c5
 branch chore/317-harden-mutex-poisoning-recovery
 watson_commits chore/317-harden-mutex-poisoning-recovery
@@ -404,17 +398,56 @@ handsoff_comment 288 fix/288-locale-consistency
 comments_fail
 expect "comments read fails -> post anyway" "POST" "$(run_comment fix/288-locale-consistency)"
 
-for user in '{"login":"someone","type":"User"}' '{"login":"dr-john-h-watson","type":"User"}' \
-  '{"login":"dr-john-h-watson[bot]","type":"User"}' '{"login":"mr-sherlock-holmes[bot]","type":"Bot"}' \
-  '{"login":"dr-john-h-watson-fake[bot]","type":"Bot"}' '{"login":"dr-john-h-watson[bot]"}' null; do
+for user in '{"login":"someone","type":"User"}' '{"login":"team-build","type":"User"}' \
+  '{"login":"team-review[bot]","type":"Bot"}' '{"login":"team-build-fake[bot]","type":"Bot"}' \
+  '{"type":"Bot"}' null; do
   ISSUE=288; newcase h34
   handsoff_comment 288 fix/288-locale-consistency "$user"
-  expect "marker by $user -> post" "POST" "$(run_comment fix/288-locale-consistency)"
+  expect "marker and role marker by $user -> post" "POST" "$(run_comment fix/288-locale-consistency)"
 done
 
 ISSUE=288; newcase h35
-comment_by 288 "$WATSON_APP" "Earlier I posted this:" "<!-- watson-hands-off: fix/288-locale-consistency -->"
+comment_by 288 "$BUILD_APP" "Earlier I posted this:" "<!-- watson-hands-off: fix/288-locale-consistency -->" "$ROLE_MARKER"
 expect "marker not on the first line -> post" "POST" "$(run_comment fix/288-locale-consistency)"
+
+ISSUE=288; newcase h36
+handsoff_comment 288 fix/288-locale-consistency "$BUILD_APP" ""
+expect "own login without the watson role marker -> post" "POST" "$(run_comment fix/288-locale-consistency)"
+
+ISSUE=288; newcase h37
+handsoff_comment 288 fix/288-locale-consistency "$BUILD_APP" '<!-- workbench-board:role=lestrade -->'
+expect "shared login with the lestrade role marker -> post" "POST" "$(run_comment fix/288-locale-consistency)"
+
+ISSUE=288; newcase h38
+handsoff_comment 288 fix/288-locale-consistency "$BUILD_APP" "See $ROLE_MARKER above."
+expect "role marker inside prose, not a line of its own -> post" "POST" "$(run_comment fix/288-locale-consistency)"
+
+ISSUE=288; newcase h38b
+comment_by 288 "$BUILD_APP" "<!-- watson-hands-off: fix/288-locale-consistency -->" "$ROLE_MARKER" "Trailing text."
+expect "role marker on line 2, then trailing text -> post" "POST" "$(run_comment fix/288-locale-consistency)"
+
+ISSUE=288; newcase h38c
+comment_by 288 "$BUILD_APP" "<!-- watson-hands-off: fix/288-locale-consistency -->" "  $ROLE_MARKER  " "" "   "
+expect "role marker, then a blank and a space-only line -> skip" "SKIP" "$(run_comment fix/288-locale-consistency)"
+
+ISSUE=288; newcase h38d
+comment_by 288 "$BUILD_APP" "<!-- watson-hands-off: fix/288-locale-consistency -->"$'\r' \
+  "Branch is already open."$'\r' "$ROLE_MARKER"$'\r'
+expect "CRLF line endings -> skip" "SKIP" "$(run_comment fix/288-locale-consistency)"
+
+ISSUE=288; newcase h39
+handsoff_comment 288 fix/288-locale-consistency '{"login":"team-solo","type":"User"}'
+expect "token identity: own user login with the role marker -> skip" "SKIP" \
+  "$(run_comment fix/288-locale-consistency team-solo)"
+
+ISSUE=288; newcase h40
+handsoff_comment 288 fix/288-locale-consistency
+expect "no login from describe_board -> post" "POST" "$(run_comment fix/288-locale-consistency '')"
+
+ISSUE=288; newcase h41
+handsoff_comment 288 fix/288-locale-consistency
+expect "login from describe_board names another identity -> post" "POST" \
+  "$(run_comment fix/288-locale-consistency 'team-review[bot]')"
 
 echo
 echo "resume-detection + hands-off comment: $pass passed, $fail failed"

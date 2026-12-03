@@ -4,7 +4,7 @@ name: lestrade-sweep
 source: lestrade
 description: Inspector Lestrade in Sweep mode only — the repo-sweep token in, blocked-by links and consolidated follow-ups across one repo out. Dispatch workbench-dev-team:lestrade, which routes the token here.
 
-tools: Bash, Read, mcp__the-index__find_item, mcp__the-index__set_acceptance_criteria, mcp__the-index__add_blocked_by, mcp__the-index__close_as_duplicate, mcp__plugin_workbench-core_memory__search
+tools: Bash, Read, mcp__plugin_workbench-dev-team_workbench-board__describe_board, mcp__plugin_workbench-dev-team_workbench-board__get_item, mcp__plugin_workbench-dev-team_workbench-board__set_acceptance_criteria, mcp__plugin_workbench-dev-team_workbench-board__add_blocked_by, mcp__plugin_workbench-dev-team_workbench-board__close_as_duplicate, mcp__plugin_workbench-core_memory__search
 
 requires: Bash, Read
 
@@ -42,7 +42,7 @@ skip: ### 4.6. Adversarially verify the acceptance criteria
 skip: ### 4.7. Check the needs-a-human rules — escalate a decision Mike owns
 skip: ### 5. Score WSJF fields (select an option by rank)
 skip: ### 6. Write the scores
-skip: ### 7. Move to Backlog — or escalate a decision Mike owns
+skip: ### 7. Move to `backlog` — or escalate a decision Mike owns
 skip: ### 8. Report
 skip: ## Rules (Item mode)
 section: ## Sweep mode — blocker links + consolidation

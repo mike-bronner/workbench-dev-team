@@ -30,16 +30,9 @@
 #   1. Local mode is the DEFAULT and ambiguous prose resolves to it. The cheap
 #      error is a throwaway report; the expensive one posts an App-signed verdict
 #      onto somebody else's PR. A flip here is silent otherwise.
-#   2. The three limits — no Index call, no GitHub write, no write to the tree.
 #   3. The rubric is the brief's Acceptance list, and is never amended.
-#   4. Every board-coupled Index step has a stated local answer. "Documented end
-#      to end" is the requirement; a reference that quietly drops the CI step
-#      leaves an agent to invent one.
 #   5. No destructive command inside any fenced block in the reference, and the
-#      prohibition reaches every sub-agent Local mode dispatches. Index mode §4b
-#      clones into a `mktemp -d` directory it later removes with `rm -rf`, and
-#      the local target is the human's live tree — a copied command there
-#      deletes the work under review. What counts
+#      prohibition reaches every sub-agent Local mode dispatches. What counts
 #      as destructive is not decided here: the fenced blocks are fed to the
 #      shipped guard's own classifier, so the documentation is held to the rule
 #      the harness enforces rather than to a second copy of it that can drift.
@@ -55,11 +48,6 @@
 #      sub-agent reads the live tree under a clone path Local mode never makes.
 #   6. The local vault note never touches the top-lessons digest, and its path is
 #      keyed on something a local review can supply rather than a PR number.
-#   7. The Index-mode workflow still exists, unscathed. Local mode was added
-#      beside it, never on top of it — the scheduled pipeline is the only review
-#      path the board has.
-#   7b. Phase C's verification cap of 10 binds The Index mode and is lifted in
-#      Local mode, because local work carries no count cap.
 
 set -u
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -70,6 +58,7 @@ PHASES="$ROOT/references/holmes/review-phases.md"
 ORCH=("$ROOT/skills/orchestrate/SKILL.md" "$ROOT/skills/orchestrate-github/SKILL.md" "$ROOT/skills/orchestrate-modes/SKILL.md")
 GUARD="$ROOT/hooks/mods/review-guard.ts"
 CLASSIFY="$ROOT/tests/review-classify.mjs"
+OLD_BOARD='mcp__the-index__'
 PASS=0
 FAIL=0
 
@@ -97,7 +86,6 @@ done
 # teaches the next author to fight the formatter instead of keeping the rule.
 section() { awk -v h="$1" '$0 ~ h {f=1; next} f && /^## /{exit} f' "$2" | tr '\n' ' '; }
 
-# ── 1. Mode detection: Local by default, Index only on the token ──────────────
 mode="$(section '^## Mode detection' "$HOLMES")"
 detect=()
 [ -n "$mode" ] || detect+=("no '## Mode detection' section in holmes.md")
@@ -105,18 +93,22 @@ printf '%s' "$mode" | grep -Fq '**Local mode is the default.**' \
   || detect+=("mode detection no longer declares Local mode the default")
 printf '%s' "$mode" | grep -Fq 'Ambiguous prose resolves to Local mode' \
   || detect+=("ambiguous prose is no longer resolved to Local mode")
-printf '%s' "$mode" | grep -Fq 'Item ID: <n>' \
-  || detect+=("the 'Item ID: <n>' token that enters Index mode is not named")
-printf '%s' "$mode" | grep -Eq 'Ambiguous prose resolves to (The )?Index mode|Default to The Index mode' \
+printf '%s' "$mode" | grep -Fq 'Item ID: <owner/repo#n>' \
+  || detect+=("the 'Item ID: <owner/repo#n>' token that enters Board mode is not named")
+printf '%s' "$mode" | grep -Eq 'Ambiguous prose resolves to (The )?Board mode|Default to Board mode' \
   && detect+=("the direction is inverted: ambiguous prose resolves to the board")
-report "detection — Local mode is the default, Index mode needs the token" ${detect[@]+"${detect[@]}"}
+report "detection — Local mode is the default, Board mode needs the token" ${detect[@]+"${detect[@]}"}
 
 # ── 2. The three limits, stated where a local run reads them ──────────────────
 localsec="$(section '^## Local mode' "$HOLMES")"
 limits=()
 [ -n "$localsec" ] || limits+=("no '## Local mode' section in holmes.md")
-printf '%s' "$localsec" | grep -Fq 'No `mcp__the-index__` call of any kind' \
-  || limits+=("the no-Index-call limit is gone: a guessed id writes to a live board item")
+printf '%s' "$localsec" | grep -Fq '**No board call of any kind**' \
+  || limits+=("the no-board-call limit is gone: a guessed key writes to a live board item")
+for prefix in "$OLD_BOARD" 'mcp__plugin_workbench-dev-team_workbench-board__'; do
+  printf '%s' "$localsec" | grep -Fq "\`$prefix\` tool" \
+    || limits+=("the no-board-call limit does not name the $prefix prefix")
+done
 printf '%s' "$localsec" | grep -Fq 'No GitHub write of any kind' \
   || limits+=("the no-GitHub-write limit is gone: nothing posts under the human's identity unasked")
 # The no-write limit is pinned as the CLASS it now states, never as one verb.
@@ -141,7 +133,7 @@ printf '%s' "$localsec" | grep -Fq 'references/holmes/local-review.md' \
 # alone was measured failing on this mode's first exercise.
 printf '%s' "$localsec" | grep -Fq 'hooks/mods/review-guard.ts' \
   || limits+=("the Local-mode section no longer names the hook that enforces the no-write limit")
-report "limits — no Index call, no GitHub write, no write to the tree" ${limits[@]+"${limits[@]}"}
+report "limits — no board call, no GitHub write, no write to the tree" ${limits[@]+"${limits[@]}"}
 
 # ── 3. The rubric is the brief, and Holmes never amends it ────────────────────
 # Same line he never crosses on acceptance criteria. Without it the agent that
@@ -176,12 +168,12 @@ for step in \
   '§1 fetch the item' '§2 find the PR' '§2.5 decision request' '§3 strike count' \
   '§4a read the issue and AC' '§4b check out the PR' '§4c CI status' \
   '§5 verdict' '§5.5 learnings'; do
-  grep -Fq "$step" "$LOCAL" || steps+=("no local answer stated for Index-mode $step")
+  grep -Fq "$step" "$LOCAL" || steps+=("no local answer stated for Board-mode $step")
 done
 for anchor in '§L3' '§L4a' '§L4b' '§L4c' '§L4-fallback' '§L5' '§L5.5' '§L6'; do
   grep -Fq "## $anchor" "$LOCAL" || steps+=("the reference has no $anchor section")
 done
-grep -Fq '**Never run the full suite in a review pass.**' "$LOCAL" \
+grep -Fq '**A review pass runs the covering tests, and leaves the full suite to §L6.**' "$LOCAL" \
   || steps+=("the reference no longer keeps the full suite out of a review pass, so every review round runs it")
 printf '%s' "$localsec" | grep -Fq '`Final suite run:`' \
   || steps+=("holmes.md no longer names the Final suite run: brief, so the one full-suite run has no dispatch")
@@ -212,8 +204,7 @@ report "steps — every board-coupled step has a local replacement" ${steps[@]+"
 # Prose that merely names the verbs names them mid-sentence ("every other git
 # verb is forbidden. That includes restore, stash..."), which is never a command
 # position, so the warning text stays legal and nobody is taught to delete it to
-# get green. Index mode removes its clone with `rm -rf <checkout path>`; copied here that
-# deletes the work under review.
+# get green.
 fenced="$(awk '/^```/{f=!f; next} f' "$LOCAL")"
 destructive=()
 if ! classified="$(printf '%s\n' "$fenced" | node "$CLASSIFY" 2>&1)"; then
@@ -293,9 +284,7 @@ report "fallback — the inline path carries instructions a local review can fol
 
 # ── 6. The vault note: own key, and the shared digest left alone ──────────────
 # The digest ranks rejection categories by frequency to derive prevention rules,
-# and local reviews are a different population whose counts would skew it. The
-# note path is keyed on a PR number in Index mode, which a local review has not
-# got, so a key it can actually supply is part of the contract.
+# and local reviews are a different population whose counts would skew it.
 note="$(section '^## §L5.5' "$LOCAL")"
 vault=()
 [ -n "$note" ] || vault+=("no '## §L5.5' learnings section in the reference")
@@ -313,41 +302,37 @@ printf '%s\n' "$fenced" | grep -Fq '"local-review"' \
   || vault+=("the local-review tag is gone, so the two populations stop being separable")
 report "vault — a local note with its own key, the digest untouched" ${vault[@]+"${vault[@]}"}
 
-# ── 7. The Index-mode workflow survives intact ────────────────────────────────
 # Local mode was added beside the pipeline, never on top of it. The board has no
 # other review path, so a regression here breaks every scheduled tick.
-index=()
-grep -Fq '## The Index-mode workflow' "$HOLMES" \
-  || index+=("the Index-mode workflow heading is gone from holmes.md")
-for call in 'mcp__the-index__get_item(' 'mcp__the-index__submit_review(' 'mcp__the-index__move('; do
-  grep -Fq "$call" "$HOLMES" || index+=("the Index path no longer calls $call")
+board=()
+grep -Fq '## The Board-mode workflow' "$HOLMES" \
+  || board+=("the Board-mode workflow heading is gone from holmes.md")
+for tool in get_item submit_review move_item; do
+  call="mcp__plugin_workbench-dev-team_workbench-board__$tool("
+  grep -Fq "$call" "$HOLMES" || board+=("the board path no longer calls $call")
 done
 for step in '### 1. Fetch the item' '### 3. Compute the strike count' \
             '### 5. Submit your verdict' '### 5.5. Record review learnings'; do
-  grep -Fq "$step" "$HOLMES" || index+=("the Index workflow lost '$step'")
+  grep -Fq "$step" "$HOLMES" || board+=("the board workflow lost '$step'")
 done
-report "index — the board review path is unchanged and complete" ${index[@]+"${index[@]}"}
+report "board — the board review path is unchanged and complete" ${board[@]+"${board[@]}"}
 
-# ── 7b. The verification cap binds The Index mode only ────────────────────────
-# Mike, 2026-10-05: local work has no count cap, and Index work stays limited.
-# Phase C's cap of 10 is the one count cap Local mode inherited, so both halves
-# are pinned: lifted in §L3, still in force for the board review.
 cap=()
 l3="$(awk '/^## §L3/{f=1;next} f && /^## /{exit} f' "$LOCAL" | tr '\n' ' ')"
 printf '%s' "$l3" | grep -Fq 'The 10-verification cap does not apply' \
   || cap+=("§L3 no longer lifts the 10-verification cap in Local mode")
-grep -Fq 'Cap: 10 verifications per review, in priority order, in The Index mode only.' "$PHASES" \
-  || cap+=("Phase C no longer caps The Index mode at 10 verifications, or no longer scopes the cap to it")
-report "cap — Phase C's verification cap binds The Index mode, never Local mode" ${cap[@]+"${cap[@]}"}
+grep -Fq 'Cap: 10 verifications per review, in priority order, in Board mode only.' "$PHASES" \
+  || cap+=("Phase C no longer caps Board mode at 10 verifications, or no longer scopes the cap to it")
+report "cap — Phase C's verification cap binds Board mode, never Local mode" ${cap[@]+"${cap[@]}"}
 
 # ── 7c. Each composed mode file carries its own mode, and only it ─────────────
 modes=()
 LOCAL_MODE="$DIR/holmes-local.md"
-INDEX_MODE="$DIR/holmes-index.md"
-for f in "$LOCAL_MODE" "$INDEX_MODE"; do
+BOARD_MODE="$DIR/holmes-board.md"
+for f in "$LOCAL_MODE" "$BOARD_MODE"; do
   [ -f "$f" ] || modes+=("missing mode file: $(basename "$f")")
 done
-if [ -f "$LOCAL_MODE" ] && [ -f "$INDEX_MODE" ]; then
+if [ -f "$LOCAL_MODE" ] && [ -f "$BOARD_MODE" ]; then
   local_mode_sec="$(section '^## Local mode' "$LOCAL_MODE" | tr '\n' ' ')"
   for line in 'Code holds the three limits of the mode' 'references/holmes/local-review.md` first, before any other action in this mode' '**The rubric is the brief.**'; do
     printf '%s' "$local_mode_sec" | grep -Fq "$line" \
@@ -355,28 +340,31 @@ if [ -f "$LOCAL_MODE" ] && [ -f "$INDEX_MODE" ]; then
   done
   grep -Fq 'describe('"'"'a reviewer reaches GitHub through gh read verbs only' "$ROOT/tests/guards.test.ts" \
     || modes+=("tests/guards.test.ts no longer proves the review guard refuses a reviewer's gh writes, which holmes-local.md leaves to code")
-  grep -Fq 'mcp__the-index__' <(sed -n '/^tools:/p' "$LOCAL_MODE") \
-    && modes+=("holmes-local.md grants an Index tool, which Local mode never calls")
+  for prefix in "$OLD_BOARD" 'mcp__plugin_workbench-dev-team_workbench-board__'; do
+    grep -Fq "$prefix" <(sed -n '/^tools:/p' "$LOCAL_MODE") \
+      && modes+=("holmes-local.md grants a $prefix tool, which Local mode never calls")
+    printf '%s' "$local_mode_sec" | grep -Fq "\`$prefix\`" \
+      || modes+=("holmes-local.md's limits do not name the $prefix prefix")
+  done
   for step in '### 0. The config line' '##### 4a.5. Search `feedback/`' '#### 4d. Check conformance' '#### 4e. Defects and observations'; do
     grep -Fq "$step" "$LOCAL_MODE" || modes+=("holmes-local.md lost '$step', which local-review.md carries over")
   done
   grep -Fq '### 5. Submit your verdict' "$LOCAL_MODE" \
     && modes+=("holmes-local.md carries the board verdict, which Local mode replaces")
-  for step in '## The Index-mode workflow' '### 1. Fetch the item' '### 3. Compute the strike count' \
+  for step in '## The Board-mode workflow' '### 1. Fetch the item' '### 3. Compute the strike count' \
               '### 5. Submit your verdict' '### 5.5. Record review learnings'; do
-    grep -Fq "$step" "$INDEX_MODE" || modes+=("holmes-index.md lost '$step'")
+    grep -Fq "$step" "$BOARD_MODE" || modes+=("holmes-board.md lost '$step'")
   done
-  grep -q '^## Local mode' "$INDEX_MODE" \
-    && modes+=("holmes-index.md carries the Local-mode section")
+  grep -q '^## Local mode' "$BOARD_MODE" \
+    && modes+=("holmes-board.md carries the Local-mode section")
 fi
-report "modes — holmes-local carries the limits, holmes-index the board path" ${modes[@]+"${modes[@]}"}
+report "modes — holmes-local carries the limits, holmes-board the board path" ${modes[@]+"${modes[@]}"}
 
 # ── 8. The orchestrate skill dispatches the mode it now describes ─────────────
-# This is the file an orchestrating session reads before choosing an agent. A
-# stale "Index mode only" there means the new mode is never dispatched at all.
+# This is the file an orchestrating session reads before choosing an agent.
 routing=()
-grep -Fq '**Index mode only**' "${ORCH[@]}" \
-  && routing+=("the team table still calls Holmes Index-mode only")
+grep -Fq '**Board mode only**' "${ORCH[@]}" \
+  && routing+=("the team table still calls Holmes Board-mode only")
 grep -Fq 'Lestrade and Holmes are coupled to The Index board' "${ORCH[@]}" \
   && routing+=("the skill still says Holmes is board-coupled")
 grep -hF 'workbench-dev-team:holmes' "${ORCH[@]}" | grep -Fq 'Local mode' \
@@ -422,6 +410,21 @@ printf '%s' "$l4b" | grep -Fq 'If the base looks stale, say so' \
 l4b_flat="$(printf '%s' "$l4b" | tr -s ' ')"
 printf '%s' "$l4b_flat" | grep -Fq '**They differ:** stop. Report a stale head with both SHAs.' \
   || range+=("§L4b no longer stops a range review at a stale PR head")
+for want in \
+  'A brief that reviews a pull request always names `pr:`, so a `Workdir:` with no `pr:` is local work.' \
+  'git -C <workdir> merge-base --is-ancestor <remote-tip> HEAD' \
+  'git -C <workdir> log --oneline <remote-tip>..HEAD' \
+  'On exit 0 from the first line, `HEAD` is the remote tip or ahead of it, and its `HEAD` is the head.' \
+  'list the unpushed commits the second line prints in the verdict, or say that there are none.'; do
+  printf '%s' "$l4b_flat" | grep -Fq -- "$want" \
+    || range+=("§L4b's unpushed-commits skip lost: $want")
+done
+printf '%s' "$l4b_flat" | grep -Fq 'exit 0: HEAD is ahead' \
+  && range+=("§L4b says exit 0 means HEAD is ahead again, but it also exits 0 when HEAD is the remote tip")
+tr '\n' ' ' < "$LOCAL" | tr -s ' ' | grep -Fq 'A brief that reviews a pull request always names `pr:`, but a review of local work' \
+  || range+=("§L5.5 no longer says a PR-range brief always names pr:")
+grep -Fq 'Always name `pr: <n>`: a range with no `pr:` reads as unpushed local work.' "$ROOT/skills/orchestrate-github/SKILL.md" \
+  || range+=("orchestrate-github no longer tells the session to always name pr: on a PR-range brief")
 printf '%s' "$l4b_flat" | grep -Fq '**`ls-remote` or `gh pr view` fails or prints nothing,** or the branch has a configured remote and no merge ref, or a merge ref and no remote: stop.' \
   || range+=("§L4b no longer stops when the PR head cannot be looked up, or the branch is half-configured")
 printf '%s' "$l4b_flat" | grep -Fq 'When `Workdir:` names no `pr:`, and both `config` reads print nothing, the branch has no configured remote and no merge ref. It exists only in the workdir, so its `HEAD` is the head.' \
@@ -472,8 +475,16 @@ grep -Fq '| Review a PR with no board item, or on an ungoverned repo | **Holmes*
 grep -Fq '**Holmes'"'"'s Local mode also reviews a committed range.**' "${ORCH[@]}" \
   || range+=("the team's modes no longer says Local mode reviews a committed range")
 l6_flat="$(section '^## §L6' "$LOCAL" | tr '\n' ' ' | tr -s ' ')"
-printf '%s' "$l6_flat" | grep -Fq '**On a committed range, skip §L4b'"'"'s head check**' \
+printf '%s' "$l6_flat" | grep -Fq '**skip §L4b'"'"'s head check**' \
   || range+=("§L6 no longer skips the PR head check, so a final suite run on a landed, unpushed range stops before the suite")
+printf '%s' "$l6_flat" | grep -Fq '**Run the suite on the branch as it stands.** The work is already committed, so a clean tree is the normal case here. Establish no change, need no range, and never stop on an empty change.' \
+  || range+=("§L6 no longer runs the suite on the branch as it stands, so a final run on a clean, committed tree stops before the suite")
+printf '%s' "$l6_flat" | grep -Fq 'If the change is empty, report that and stop.' \
+  && range+=("§L6 stops on an empty change again, which every clean, committed final run is")
+for f in "$HOLMES" "$DIR/holmes-local.md"; do
+  tr '\n' ' ' < "$f" | tr -s ' ' | grep -Fq 'It runs the suite on the branch as it stands: the work is already committed, so it needs no range and never stops on an empty change.' \
+    || range+=("$(basename "$f") no longer says the final suite run needs no range and never stops on an empty change")
+done
 printf '%s' "$l6_flat" | grep -Fq 'A PR-range review keeps the head check.' \
   || range+=("§L6 no longer keeps the head check for a PR-range review")
 for f in "$HOLMES" "$DIR/holmes-local.md"; do
@@ -483,23 +494,24 @@ done
 report "range — Local mode reviews a named committed range, never an unwound one" ${range[@]+"${range[@]}"}
 
 final=()
-for f in "$HOLMES" "$DIR/holmes-local.md" "$DIR/holmes-index.md" "$DIR/holmes-external.md"; do
+for f in "$HOLMES" "$DIR/holmes-local.md" "$DIR/holmes-board.md" "$DIR/holmes-external.md"; do
   flat="$(tr '\n' ' ' < "$f" | tr -s ' ')"
   for want in \
-    'The gate records green only from plain foreground lines: one command per call, with no assignment, pipe, redirect, `;`, `cd`, subshell or heredoc.' \
-    '**The repository declares parts in `.workbench/suite-parts.json`.** Run each declared part as its own plain foreground line, all in this one final run, with no edit, assignment, pipe or redirect between them.' \
-    '**No such declaration.** Run the project'"'"'s whole-suite entry point once, as one plain line, when it finishes within 180 s.' \
-    'say in the hand-back that the gate cannot record this run as green.'; do
+    'A `Final suite run:` brief asks for every suite, and the project'"'"'s own test command with it.' \
+    'Run each suite'"'"'s entry point once, in the foreground, when it finishes within 600000 ms. Report each command you ran and its pass count.'; do
     printf '%s' "$flat" | grep -Fq -- "$want" || final+=("$(basename "$f") lost: $want")
   done
+  printf '%s' "$flat" | grep -Eiq 'gate (can |cannot )?records?|suite-parts' \
+    && final+=("$(basename "$f") still ties the final run to a gate record")
 done
 for want in \
-  'run each declared part as its own plain foreground line, all in this one run, with no edit, assignment, pipe or redirect between them.' \
-  'With no such declaration, run the project'"'"'s whole-suite entry point once, as one plain line, when it finishes within 180 s.' \
-  'Say in the report that the gate cannot record this run as green.'; do
+  'Run each suite'"'"'s entry point once, in the foreground, when it finishes within 600000 ms.' \
+  '- <each command run, and its pass count>'; do
   printf '%s' "$l6_flat" | grep -Fq -- "$want" || final+=("§L6 lost: $want")
 done
-report "final run — Holmes runs the final suite in plain lines the commit gate can record" ${final[@]+"${final[@]}"}
+printf '%s' "$l6_flat" | grep -Eiq 'gate (can |cannot )?records?|suite-parts|push will ask' \
+  && final+=("§L6 still ties the final run or a push to a gate record")
+report "final run — Holmes runs every suite once and reports each pass count" ${final[@]+"${final[@]}"}
 
 echo
 echo "$PASS passed, $FAIL failed"

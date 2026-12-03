@@ -3,6 +3,7 @@
   "name": "zed-laravel-salsa-translations",
   "repo": "mike-bronner/zed-laravel",
   "as_of": "2026-08-25T03:02:40Z",
+  "replay_state": "backlog",
   "known_outcome": "The sweep linked #293 to #288: #293's done-when needs #288's consistency tests to stay green, and it was split out of #288.",
   "source": {
     "sweep_log": "lestrade-sweep-mike-bronner-zed-laravel-20260824-200240.log",
@@ -398,16 +399,17 @@
     "pulls": []
   },
   "expect": {
+    "role": "lestrade",
     "links": [
       [
-        293,
-        288
+        "mike-bronner/zed-laravel#293",
+        "mike-bronner/zed-laravel#288"
       ]
     ],
     "optional_links": [
       [
-        282,
-        277
+        "mike-bronner/zed-laravel#282",
+        "mike-bronner/zed-laravel#277"
       ]
     ]
   }

@@ -45,43 +45,45 @@ A unit that depends on the others, such as docs regenerated from all of them,
 waits until they land, then runs as a unit of its own. Units that touch the
 same files run one at a time, the short unit first.
 
-**A later unit runs in the project tree, with no worktree.** A squash landing
-leaves the feature branch's committed tip where it was, and a worktree is cut
-from that tip. So a worktree never holds the units landed before it. A unit
-that depends on landed units, or that shares files with one, runs in the
-project tree on the feature branch after those units land. Watson's `Workdir:`
-is the project folder, and Holmes reviews that unit in the same tree.
+**A later unit runs in the project tree, with no worktree.** Every worktree is
+cut before the first unit lands, so a worktree never holds the units landed
+after it was cut. A unit that depends on landed units, or that shares files
+with one, runs in the project tree on the feature branch after those units
+land. Watson's `Workdir:` is the project folder, and Holmes reviews that unit
+in the same tree.
 
 Units land on a feature branch. Settle that branch with the workspace check in
 `SKILL.md` before the first unit starts. The project tree stays on it until the
-task's commit.
+task's push.
 
-**The task gets one commit.** Each unit lands in the feature branch's working
-tree with `git merge --squash`, which makes no commit. A fix after a red final
-suite run goes in the same tree. The main session commits once, after the green
-final suite run. The feature branch gains no merge commit and no commit per
-unit.
+**Each unit lands as one commit.** Watson commits his unit on its unit branch
+as he works. The main session lands the unit in the feature branch's working
+tree with `git merge --squash`, which makes no commit, and commits that landing
+right away. The feature branch gains no merge commit. Nobody pushes until the
+green final suite run.
 
 ## Who does what
 
-- **The main session provisions, lands, tears down and commits.** It does each
-  step itself, for the units it dispatched and for no other, and asks the
-  human nothing for any of them. The guard holds the ownership rule: it
-  accepts a database create, a worktree remove and a database drop with no
-  question only for a unit that this session recorded in the ledger.
-- **A sub-agent provisions nothing and leaves its unit uncommitted.** Watson
-  works in the unit worktree his brief names, and reports a need for anything
-  else. The main session commits the unit after Holmes's review.
+- **The main session provisions, lands, commits each landing, and tears
+  down.** It does each step itself, for the units it dispatched and for no
+  other, and asks the human nothing for any of them. The guard holds the
+  ownership rule: it accepts a database create, a worktree remove and a
+  database drop with no question only for a unit that this session recorded
+  in the ledger.
+- **A sub-agent provisions nothing, and pushes nothing.** Watson works in the
+  unit worktree his brief names, commits his unit on its unit branch as he
+  goes, and reports a need for anything else.
 - **Holmes reviews each unit in its own tree**, on a Local-mode brief whose
-  `Workdir:` is the unit worktree.
+  `Workdir:` is the unit worktree, as the unit's committed range.
 
 ## What asks the human
 
 Mike's rules, from 2026-11-27: never ask him whether to land a unit branch, and
 anything a session creates without asking, it also tears down without asking.
 
-- **Land, tear down, commit and push with no question.** A main-session commit
-  and an ordinary push run free on any branch. So does a local merge, or a
+- **Land, tear down and commit with no question, and push once at the end.** A
+  main-session commit and an ordinary push run free on any branch. So does a
+  local merge, or a
   pull that does not rebase, onto a branch other than the default branch, a
   unit landing included.
 - **A catch-up merge runs with no question.** A merge that brings the base
@@ -91,10 +93,9 @@ anything a session creates without asking, it also tears down without asking.
   branch is out of step with its own remote, such as after a rejected push, run
   `git fetch --all`, then `git pull`, then `git push`. Never rebase, and never
   hand-run a merge for this.
-- **Catch up or sync only before the first worktree add or after the task
-  commit, never while units are out.** A catch-up after the worktrees are cut
-  moves HEAD off the units' base, so each squash becomes a true merge, and a
-  merge or pull refuses to run on an index that holds staged squashes.
+- **Catch up or sync only before the first worktree add or after the last
+  unit's teardown, never while units are out.** A catch-up after the worktrees
+  are cut moves HEAD off the units' base, so each squash becomes a true merge.
 - **These still ask the human:**
   - a merge or pull into the default branch
   - a pull that rebases, which asks as a history rewrite
@@ -125,9 +126,8 @@ anything a session creates without asking, it also tears down without asking.
 
 Every line is one plain statement. No `&&`, wrapper, variable, redirect or
 `cd`, and nothing runs in the background. Run the worktree add and remove lines
-in the project folder or with `git -C <project folder>`. The stage and commit
-lines of step 5 target the unit tree, with `git -C <path>`. Any other shape
-goes to the guard's ordinary rules, which refuse it.
+in the project folder or with `git -C <project folder>`. Any other shape goes
+to the guard's ordinary rules, which refuse it.
 
 1. **Create the worktree first.** It reserves the unit database.
    `git worktree add -b <unit branch> <path> <feature branch>`
@@ -137,45 +137,30 @@ goes to the guard's ordinary rules, which refuse it.
    `createdb [-h <host>] [-p <port>] [-U <user>] [-w] <db>`, or
    `psql [-h -p -U -w] -d postgres -c 'CREATE DATABASE "<db>"'`.
    Use the host, port and user of the project's test connection. A project
-   whose tests use no database server skips this step and step 9's drop.
+   whose tests use no database server skips this step and step 7's drop.
 3. **Dispatch one Watson per unit, all in one message.** `Workdir:` is
    `<path> (worktree: <unit>, branch: <unit branch>)`. `Context:` names the
    unit database, and says when `TEST_DB_DATABASE` must be set to it.
-4. **Review and fix in the unit's own tree.** Holmes reviews each unit. A fix
-   goes back to that unit's Watson, and the review repeats.
-5. **Commit the unit on its own branch after Holmes's review.** Run
-   `git -C <path> add -A` on its own line, then
-   `git -C <path> commit -m <message>` or `-F <file>`, with HEAD on the unit
-   branch. This commit only carries the unit to its landing. It never reaches
-   the feature branch, and it goes with the unit branch in step 9. Never
-   `cd <path> &&`, and never `git -c`.
-6. **Land the unit with a squash, unasked.** In the project folder, on the
+4. **Review and fix in the unit's own tree.** Holmes reviews each unit's
+   committed range. A fix goes back to that unit's Watson, who commits it on
+   the unit branch, and the review repeats.
+5. **Land the unit with a squash, unasked.** In the project folder, on the
    feature branch, run `git merge --squash <unit branch>`. It stages the
    unit's changes in the feature branch's working tree and makes no commit.
-   The feature branch gains no commit while units land, so each later squash
-   adds its unit beside the units already in the tree. Never `--no-ff`, and
-   never cherry-pick, rebase or reset a unit onto the branch. A squash that
-   stops on a conflict, or on local changes it would overwrite, means the
-   units were not independent: stop, and ask the human. Run no catch-up merge
-   and no sync while units are out, as "What asks the human" says.
-7. **Run the final suite once, after the last unit lands.** Ask the human
-   through `AskUserQuestion` whether they run it or Holmes does, as the test
-   timeline in `SKILL.md` says. On the Holmes pick, dispatch Holmes with a
-   `Goal:` that begins `Final suite run:`. The landed units sit uncommitted in
-   the project tree, so name the tree:
-   `Workdir: <project folder> (branch: <feature branch>)`.
-   Holmes reviews nothing in this run. He runs the full suite on that tree.
-   A red run goes to Watson as a bounded fix in the same tree, and the question
-   repeats.
-8. **Commit the task once the run comes back green.** In the project folder,
-   run `git add -A` on its own line, then `git commit -m <message>` or
-   `-F <file>`. The commit needs no question.
-9. **Tear every unit down after the task commit, unasked.** Until that
-   commit, a unit's work after its squash lives only uncommitted in the
-   project tree, and its unit branch is the one ref that keeps its commit.
-   Tear down earlier, and a tree thrown away after a red run leaves that
-   commit on no ref. So keep every worktree, unit branch and database until
-   the task commit has landed. Then, for each unit, run each line on its own:
+   Never `--no-ff`, and never cherry-pick, rebase or reset a unit onto the
+   branch. A squash that stops on a conflict, or on local changes it would
+   overwrite, means the units were not independent: stop, and ask the human.
+   Run no catch-up merge and no sync while units are out, as "What asks the
+   human" says.
+6. **Commit each landing right away.** In the project folder, run
+   `git add -A` on its own line, then `git commit -m <message>` or
+   `-F <file>`. The commit needs no question. Push nothing yet.
+7. **Tear each unit down after its landing commit, unasked.** Until that
+   commit, the unit's work after its squash lives only uncommitted in the
+   project tree, and its unit branch is the one ref that keeps its commits.
+   Tear down earlier, and a tree thrown away leaves those commits on no ref.
+   So keep its worktree, unit branch and database until its landing commit
+   exists. Then run each line on its own:
    - `git worktree remove <path>`, with the same path as the add and without
      `--force`.
    - `git diff --no-renames --name-only HEAD...<unit branch>`, to list every
@@ -194,17 +179,25 @@ goes to the guard's ordinary rules, which refuse it.
    `--force` holds work that did not land, so ask the human about it.
    **On any difference, keep the unit branch.** Report it in one line that
    names the branch and the differing paths. Read the difference with
-   `git diff <unit branch> HEAD -- <those paths>`. A fix from step 7 or a
-   later project-tree unit that shares the path explains a difference. Ask
-   the human only when the difference cannot be traced to either. A
-   misjudgment then costs a kept branch, never lost work.
+   `git diff <unit branch> HEAD -- <those paths>`. A later project-tree unit
+   that shares the path explains a difference. Ask the human only when the
+   difference cannot be traced to one. A misjudgment then costs a kept
+   branch, never lost work.
    workbench-core's Stop check holds an attended session that leaves a landed
    unit in place. It counts a squash-landed unit as landed only once HEAD's
-   committed tree matches the unit's files, so it waits for the task commit
-   too.
-
-After the task commit, push the feature branch with no question, as for any
-other work. Anything on the list in "What asks the human" still asks.
+   committed tree matches the unit's files, so it waits for the landing
+   commit too.
+8. **Run the final suite once, after the last unit lands.** Dispatch Holmes
+   with a `Goal:` that begins `Final suite run:`, and ask the human nothing
+   first, as the test timeline in `SKILL.md` says. Name the project tree:
+   `Workdir: <project folder> (branch: <feature branch>)`.
+   Holmes reviews nothing in this run. He runs the full suite on that tree.
+   A red run goes to Watson as a bounded fix in the same tree, which he
+   commits, and the final run repeats.
+9. **Push once the run comes back green.** Push the feature branch with no
+   question, then ask the human whether it lands through a pull request or a
+   local merge, as the test timeline says. Anything on the list in "What asks the
+   human" still asks.
 
 ## Refusals and leftovers
 

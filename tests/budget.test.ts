@@ -58,10 +58,10 @@ describe('budget — a run past its working-context budget notifies the human on
   })
 
   test('the top-level loop of a dev-team --agent run is measured', async ($, on) => {
-    const w = world(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('holmes-index') } })
+    const w = world(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T('holmes-board') } })
     w.usage.push(usageOf(270_000))
     await step($ as never)
-    expect(w.shown).toEqual([`toast: ${budgetNotice(T('holmes-index'), 'run', 270_000)}`, `transcript: ${budgetNotice(T('holmes-index'), 'run', 270_000)}`])
+    expect(w.shown).toEqual([`toast: ${budgetNotice(T('holmes-board'), 'run', 270_000)}`, `transcript: ${budgetNotice(T('holmes-board'), 'run', 270_000)}`])
   })
 
   test('the main session, and an agent outside the dev-team, are not measured', async ($, on) => {

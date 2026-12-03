@@ -2,7 +2,7 @@
   "lane": "lestrade-item",
   "name": "phpcs-rules-356-red-main",
   "repo": "mike-bronner/phpcs-rules",
-  "item_id": 541,
+  "item_id": "mike-bronner/phpcs-rules#356",
   "as_of": "2026-08-19T23:42:48Z",
   "commit": "222ec02b1550f9ba47cd4443e983a664450443da",
   "known_outcome": "Triaged to Backlog with size=S bv=great rr=high ts=extremely estimate=3 priority=11.33. Holmes approved the PR on its first review against these AC.",
@@ -13,86 +13,30 @@
     "ac_comment": "https://github.com/mike-bronner/clean-code/issues/356#issuecomment-5349381773"
   },
   "item": {
-    "assignees": [],
-    "content_node_id": "I_kwDOTXIXrs8AAAABNdQwiA",
-    "created_at": "2026-08-19T23:29:25+00:00",
-    "event_action": "created",
-    "event_type": "projects_v2_item",
-    "id": 541,
-    "installation_id": 121915255,
-    "in_flight_at": null,
-    "issue_number": 356,
-    "labels": [],
-    "project_node_id": "PVT_kwDOEA1bdM4BTeiF",
-    "pr_number": null,
-    "repo": "mike-bronner/phpcs-rules",
-    "state": "OPEN",
-    "status": null,
-    "title": "main is red: ConvertToCollection reviewed-site census holds a stale duplicate entry for tests/Sniffs.php after the #350/#352 merge",
-    "updated_at": "2026-08-19T23:42:48Z",
-    "url": "https://github.com/mike-bronner/phpcs-rules/issues/356",
-    "field_changes": [],
-    "issue_fields": [
-      {
-        "id": "IFSS_kgDOAmguKg",
-        "name": "Priority",
-        "options": [
-          {
-            "id": "IFSSO_kgDOBDY44w",
-            "name": "Urgent"
-          },
-          {
-            "id": "IFSSO_kgDOBDY45A",
-            "name": "High"
-          },
-          {
-            "id": "IFSSO_kgDOBDY45Q",
-            "name": "Medium"
-          },
-          {
-            "id": "IFSSO_kgDOBDY45g",
-            "name": "Low"
-          }
-        ]
+    "found": true,
+    "item": {
+      "key": "mike-bronner/phpcs-rules#356",
+      "repo": "mike-bronner/phpcs-rules",
+      "number": 356,
+      "kind": "issue",
+      "title": "main is red: ConvertToCollection reviewed-site census holds a stale duplicate entry for tests/Sniffs.php after the #350/#352 merge",
+      "url": "https://github.com/mike-bronner/phpcs-rules/issues/356",
+      "state": "OPEN",
+      "status": null,
+      "logical_state": "triage",
+      "labels": [],
+      "assignees": [],
+      "created_at": "2026-08-19T23:29:25+00:00",
+      "updated_at": "2026-08-19T23:42:48Z",
+      "board": {
+        "owner": "mike-bronner",
+        "number": 1
       },
-      {
-        "id": "IFSS_kgDOAmguLQ",
-        "name": "Effort",
-        "options": [
-          {
-            "id": "IFSSO_kgDOBDY45w",
-            "name": "High"
-          },
-          {
-            "id": "IFSSO_kgDOBDY46A",
-            "name": "Medium"
-          },
-          {
-            "id": "IFSSO_kgDOBDY46Q",
-            "name": "Low"
-          }
-        ]
-      }
-    ],
-    "issue_types": [
-      {
-        "id": "IT_kwDOEA1bdM4B59eI",
-        "name": "Acceptance Criteria"
-      },
-      {
-        "id": "IT_kwDOEA1bdM4B59eK",
-        "name": "PBI"
-      },
-      {
-        "id": "IT_kwDOEA1bdM4B593j",
-        "name": "Product Goal"
-      },
-      {
-        "id": "IT_kwDOEA1bdM4CC2_s",
-        "name": "Sprint Goal"
-      }
-    ],
-    "project_fields": [
+      "item_id": "PVTI_eval_356",
+      "content_id": "I_kwDOTXIXrs8AAAABNdQwiA"
+    },
+    "fields": [],
+    "field_catalog": [
       {
         "id": "PVTF_lADOEA1bdM4BTeiFzhAtQn0",
         "name": "Title",
@@ -318,6 +262,66 @@
         "name": "Closed",
         "type": "CLOSED"
       }
+    ],
+    "issue_types": [
+      {
+        "id": "IT_kwDOEA1bdM4B59eI",
+        "name": "Acceptance Criteria"
+      },
+      {
+        "id": "IT_kwDOEA1bdM4B59eK",
+        "name": "PBI"
+      },
+      {
+        "id": "IT_kwDOEA1bdM4B593j",
+        "name": "Product Goal"
+      },
+      {
+        "id": "IT_kwDOEA1bdM4CC2_s",
+        "name": "Sprint Goal"
+      }
+    ],
+    "issue_fields": [
+      {
+        "id": "IFSS_kgDOAmguKg",
+        "name": "Priority",
+        "options": [
+          {
+            "id": "IFSSO_kgDOBDY44w",
+            "name": "Urgent"
+          },
+          {
+            "id": "IFSSO_kgDOBDY45A",
+            "name": "High"
+          },
+          {
+            "id": "IFSSO_kgDOBDY45Q",
+            "name": "Medium"
+          },
+          {
+            "id": "IFSSO_kgDOBDY45g",
+            "name": "Low"
+          }
+        ]
+      },
+      {
+        "id": "IFSS_kgDOAmguLQ",
+        "name": "Effort",
+        "options": [
+          {
+            "id": "IFSSO_kgDOBDY45w",
+            "name": "High"
+          },
+          {
+            "id": "IFSSO_kgDOBDY46A",
+            "name": "Medium"
+          },
+          {
+            "id": "IFSSO_kgDOBDY46Q",
+            "name": "Low"
+          }
+        ]
+      }
     ]
   },
   "github": {
@@ -336,7 +340,8 @@
   },
   "held_acceptance_criteria": "<!-- acceptance-criteria -->\n\n## Acceptance Criteria\n\n- [ ] `git diff` (or the PR diff) shows the `'tests/Sniffs.php'` key inside `CONVERT_TO_COLLECTION_REVIEWED_SITES` (in `tests/Standards/ConvertToCollectionTest.php`) appears exactly once as a map key, with its value collapsed to the single tuple `['line' => 205, 'column' => 15]` — not appended alongside the existing `204`/`197` entries, and not achieved by adding a second, later `'tests/Sniffs.php'` key that merely overrides the first at evaluation time.\n- [ ] The diff is confined to that one block (the `'tests/Sniffs.php' => [...]` entry, roughly lines 199-202) — no other line in `ConvertToCollectionTest.php` changes, including the `$convertToCollectionSweptFiles` sweep closure and every other file key in the ledger.\n- [ ] `composer test` (full, unfiltered — not `--filter`-scoped) is run on a clean checkout of the exact commit being merged (`git status` clean, `git rev-parse HEAD` shown) and the pasted summary line shows the full-suite pass count (`2009 passed`, the issue's `2008 passed` plus the one test this fix turns green) — a restated claim without the transcript does not satisfy this.\n- [ ] Before merge, the branch is rebased onto the then-current `main` tip and `composer test` is re-run on that rebased tree, with the `main` SHA it was verified against recorded in the PR. `tests/Sniffs.php` has several other open PRs inserting lines above line 205; a stale rebase can reopen this exact bug within days.\n- [ ] The PR names, with `grep` evidence, exactly one call in `tests/Sniffs.php` to a function the `ConvertToCollection` sniff is configured to flag (currently `array_filter()` at line 205) — confirming the corrected entry blesses no new call site and the sniff's configured-function list has no other match in that file. (`array_diff()`/`array_values()` at line 207 are native array calls but outside the sniff's configured scope, not overlooked.)\n- [ ] The PR records an explicit decision on a guard against this defect class. The actual defect was two stale/duplicate `line`/`column` tuples surviving a three-way merge inside one file's entry list — not a duplicate top-level key, which PHP itself would silently collapse — and entries drift whenever unrelated lines are inserted above a tracked call site. Either a concrete safeguard addressing that mechanism (e.g., a check that each ledger tuple still resolves to a call of the expected kind at that exact position) is added, or a one-paragraph rationale — naming the mechanism, not boilerplate — explains why none is needed now.\n",
   "expect": {
-    "move": "Backlog",
+    "role": "lestrade",
+    "move": "backlog",
     "fields": [
       "Size",
       "Business Value",

@@ -5,13 +5,7 @@
 #   DISPATCH_DRY_RUN=1  print the command that would run; spawn nothing, consume nothing
 #   LOGDIR, DISPATCH_SETTINGS, DISPATCH_PLUGIN_KEY, RUNROOT  test overrides
 #
-# Environment set on the child:
-#   WORKBENCH_DEV_TEAM_PIPELINE=1   tells the plugin's hooks this run is the
-#                                   autonomous pipeline. See the export below.
-#
-# Exits non-zero on bad arguments, and when the run's folder cannot be made
-# empty and outside every git repository. That check comes before any log or
-# lock is written. A malformed or absent setting never blocks a dispatch — every
+# A malformed or absent setting never blocks a dispatch — every
 # knob falls back to its default,
 # and a knob with no default (model, effort) is left off, so the agent
 # definition's own pin applies where it has one and Claude Code's default
@@ -144,24 +138,35 @@ if [ "$MODE" = digest ]; then
   exit
 fi
 
+is_key() { [[ "$1" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$ ]] && ! [[ "$1" =~ ^(\.\.?/|[^/]*/\.\.?#) ]]; }
+slug() { printf '%s' "$1" | tr 'A-Z/#' 'a-z++'; }
+usage() {
+  {
+    echo "usage: $(basename "$0") [--check|--mark-escalated] <lestrade|holmes|watson> <owner/repo#n|owner/repo>"
+    echo "       $(basename "$0") watch <owner/repo#n> <watson-login>"
+    echo "       $(basename "$0") --compact-digest"
+  } >&2
+  exit 2
+}
+
 EXTERNAL=
 WATCH=
 if [ "${1:-}" = watch ]; then
-  if [ "$MODE" != dispatch ] || [ $# -ne 3 ] || ! [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] \
-    || [[ "${3:-}" =~ ^(\.\.?/|[^/]*/\.\.?#) ]] || ! [[ "${3:-}" =~ ^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9][0-9]*)$ ]]; then
-    echo "usage: $(basename "$0") watch <item-id> <owner/repo#issue>" >&2
+  if [ "$MODE" != dispatch ] || [ $# -ne 3 ] || ! is_key "${2:-}" \
+    || ! [[ "${3:-}" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\[bot\])?$ ]]; then
+    echo "usage: $(basename "$0") watch <owner/repo#n> <watson-login>" >&2
     exit 2
   fi
-  WATCH_REPO=${BASH_REMATCH[1]}
-  WATCH_ISSUE=${BASH_REMATCH[2]}
+  WATCH_REPO=${2%#*}
+  WATCH_ISSUE=${2##*#}
+  WATCH_LOGIN=$3
   WATCH=1
   AGENT=watson
-  ID=$2
   TARGET=$2
+  ID=$(slug "$TARGET")
   SWEEP=0
 elif [ "${1:-}" = external ]; then
   EXTERNAL_USAGE="usage: $(basename "$0") [--check|--mark-escalated] external <issue|review> <owner/repo#n>"
-  EXTERNAL_TARGET='^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$'
   case "${2:-}" in
     issue) AGENT=watson ;;
     review) AGENT=holmes ;;
@@ -169,46 +174,45 @@ elif [ "${1:-}" = external ]; then
   esac
   EXTERNAL=$2
   TARGET="${3:-}"
-  if [ $# -ne 3 ] || ! [[ "$TARGET" =~ $EXTERNAL_TARGET ]] || [[ "$TARGET" =~ ^(\.\.?/|[^/]*/\.\.?#) ]]; then
+  if [ $# -ne 3 ] || ! is_key "$TARGET"; then
     echo "$EXTERNAL_USAGE" >&2
     exit 2
   fi
   SWEEP=0
-  ID=$(printf '%s' "$TARGET" | tr 'A-Z/#' 'a-z++')
+  ID=$(slug "$TARGET")
 else
   AGENT="${1:-}"
   TARGET="${2:-}"
 
   case "$AGENT" in
     lestrade|holmes|watson) ;;
-    *) { echo "usage: $(basename "$0") [--check|--mark-escalated] <lestrade|holmes|watson> <item-id|owner/repo>"; echo "       $(basename "$0") watch <item-id> <owner/repo#issue>"; echo "       $(basename "$0") --compact-digest"; } >&2; exit 2 ;;
+    *) usage ;;
   esac
 
   if [ -z "$TARGET" ]; then
-    echo "$(basename "$0"): missing target (item id, or owner/repo for a lestrade sweep)" >&2
+    echo "$(basename "$0"): missing target (an owner/repo#n item key, or owner/repo for a lestrade sweep)" >&2
     exit 2
   fi
 
-  # A target containing a slash is a repo sweep — Lestrade only, and a plain
-  # dispatch only. Everything else is a project_items.id and must be numeric, so a
-  # malformed argument fails here rather than spawning an agent that cannot find
-  # its item, or writing a marker for one.
   SWEEP=0
   case "$TARGET" in
+    *#*)
+      is_key "$TARGET" || usage
+      ;;
     */*)
+      is_key "$TARGET#1" || usage
       if [ "$AGENT" != lestrade ] || [ "$MODE" != dispatch ]; then
         echo "$(basename "$0"): only a lestrade dispatch takes a repo sweep target, got '$TARGET'" >&2
         exit 2
       fi
       SWEEP=1
       ;;
-    ''|*[!0-9]*)
-      echo "$(basename "$0"): '$TARGET' is neither a numeric item id nor an owner/repo sweep target" >&2
-      exit 2
+    *)
+      usage
       ;;
   esac
 
-  ID="$TARGET"
+  ID=$(slug "$TARGET")
 fi
 MARKER="$LOGDIR/$AGENT-$ID.escalated"   # presence => the breaker escalated this item before
 
@@ -314,8 +318,9 @@ live_pid() {
 WATCH_TRIES=3
 WATCH_FILE="$LOGDIR/watson-$ID.watch"
 WATCH_JQ_COMMENTS='[.[] | if type == "array" then .[] else error("not a comment list") end
-  | select(.user.type? == "Bot" and .user.login? == "dr-john-h-watson[bot]")
+  | select(.user.login? == $login)
   | (.body // "" | split("\n") | map(rtrimstr("\r"))) as $lines
+  | select(any($lines[]; . == "<!-- workbench-board:role=watson -->"))
   | ($lines[0] | capture("^<!-- watson-watch(?: read=(?<read>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z))?(?<asks> asks)? -->$")) as $m
   | {created_at, read: ($m.read // ""), asks: ($m.asks != null),
      summary: ($lines[1] // "" | gsub("[\t`]"; "") | .[0:200])}]'
@@ -367,7 +372,7 @@ watch_verdict() {
   esac
 
   pages=$(gh api --paginate "repos/$WATCH_REPO/issues/$pr/comments?per_page=100") \
-    && watch=$(jq -sc "$WATCH_JQ_COMMENTS" <<< "$pages") \
+    && watch=$(jq -sc --arg login "$WATCH_LOGIN" "$WATCH_JQ_COMMENTS" <<< "$pages") \
     || { printf 'SKIP\tthe comments on pull request #%s could not be read\n' "$pr"; return; }
   if [ ! -f "$(dirname "$0")/trusted-comments.sh" ]; then
     printf 'SKIP\ttrusted-comments.sh is not beside %s, so no comment can be judged. Rerun /workbench-dev-team:setup\n' "$0"
@@ -477,8 +482,8 @@ STAMP=$(date +%Y%m%d-%H%M%S)
 # bin/compose-agents.sh. `--agent` resolves a type before any hooks module
 # loads, so these are agent files and never a type the dev-team mod registers.
 case "$AGENT" in
-  watson) MODE_TYPE=watson-index ;;
-  holmes) MODE_TYPE=holmes-index ;;
+  watson) MODE_TYPE=watson-board ;;
+  holmes) MODE_TYPE=holmes-board ;;
   lestrade) if [ "$SWEEP" = 1 ]; then MODE_TYPE=lestrade-sweep; else MODE_TYPE=lestrade-item; fi ;;
 esac
 [ -z "$EXTERNAL" ] || MODE_TYPE=$AGENT-external
@@ -521,17 +526,43 @@ DENIED_TOOLS=(
 # the classifier, and auto mode keeps an MCP allow rule where it drops a broad
 # Bash or Agent one. A server's tools take a glob only after a literal
 # mcp__<server>__ prefix, so each server is named here.
-ALLOWED_TOOLS=('mcp__the-index__*' 'mcp__plugin_workbench-core_memory__*')
+ALLOWED_TOOLS=('mcp__plugin_workbench-dev-team_workbench-board__*' 'mcp__plugin_workbench-core_memory__*')
 
 if [ -n "$EXTERNAL" ]; then
-  DENIED_TOOLS+=(mcp__the-index)
+  DENIED_TOOLS+=(mcp__plugin_workbench-dev-team_workbench-board mcp__the-index)
   ALLOWED_TOOLS=('mcp__plugin_workbench-core_memory__*')
 fi
 
 # --disallowedTools and --allowedTools take variadic lists. Each goes in as one
 # comma-joined value, and an option always follows it, so neither can swallow
 # the prompt.
-set -- --agent "workbench-dev-team:${MODE_TYPE}" \
+plugin_root() {
+  local here recorded root
+  here=$(CDPATH='' cd "$(dirname "$0")" && pwd -P) || { printf 'the folder of %s could not be read' "$0"; return 1; }
+  if [ -e "$here/plugin-root" ] || [ -L "$here/plugin-root" ]; then
+    recorded=$(cat "$here/plugin-root" 2>/dev/null)
+    case "$recorded" in
+      /*) ;;
+      *) printf 'the plugin root recorded in %s is not an absolute path. Run /workbench-dev-team:setup again' "$here/plugin-root"; return 1 ;;
+    esac
+    root=$(CDPATH='' cd "$recorded" 2>/dev/null && pwd -P) \
+      || { printf 'the recorded plugin root %s is missing. Run /workbench-dev-team:setup again' "$recorded"; return 1; }
+    [ -f "$root/.claude-plugin/plugin.json" ] \
+      || { printf 'the recorded plugin root %s holds no .claude-plugin/plugin.json. Run /workbench-dev-team:setup again' "$root"; return 1; }
+  else
+    root=$(CDPATH='' cd "$here/.." && pwd -P)
+    [ -f "$root/.claude-plugin/plugin.json" ] \
+      || { printf '%s holds no .claude-plugin/plugin.json and no plugin root is recorded in %s/plugin-root' "$root" "$here"; return 1; }
+  fi
+  printf '%s' "$root"
+}
+
+if ! PLUGIN_ROOT=$(plugin_root); then
+  echo "$(basename "$0"): $PLUGIN_ROOT; nothing dispatched" >&2
+  exit 1
+fi
+
+set -- --plugin-dir "$PLUGIN_ROOT" --agent "workbench-dev-team:${MODE_TYPE}" \
   --disallowedTools "$(IFS=,; printf '%s' "${DENIED_TOOLS[*]}")" \
   --allowedTools "$(IFS=,; printf '%s' "${ALLOWED_TOOLS[*]}")"
 [ -n "$MODEL" ]    && set -- "$@" --model "$MODEL"
@@ -555,15 +586,14 @@ set -- "$@" --permission-mode auto --permission-prompts none \
 # stays inside the roots: all
 # of $TMPDIR, so another run's clone is in scope too, and the scratch roots.
 # Nobody is at the keyboard, and `--permission-prompts none` denies every prompt
-# the hook does not allow. An ask rule is matched before the classifier, so the
-# commit and push ask rules prompt, and without the flag every scheduled run
-# would die at its first commit. The approval chain here is board dispatch,
+# the hook does not allow. The approval chain here is board dispatch,
 # Holmes review, and the human's own PR merge.
 #
 # The dispatcher sets it, never the agent. It reaches exactly the process this
 # script spawns and its children, so an interactive session on the same machine
 # is untouched — the property the old host-wide /tmp/watson.lock could not offer.
 export WORKBENCH_DEV_TEAM_PIPELINE=1
+export CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT"
 
 RESULT=
 if [ -n "$EXTERNAL" ]; then
@@ -606,6 +636,7 @@ if [ "${DISPATCH_DRY_RUN:-0}" = 1 ]; then
   # Read back the exported variable rather than restating the literal, so the
   # dry run cannot claim a carve-out the real invocation does not set.
   printf 'pipeline=%s\n' "${WORKBENCH_DEV_TEAM_PIPELINE:-unset}"
+  printf 'plugin_root=%s\n' "${CLAUDE_PLUGIN_ROOT:-unset}"
   [ -z "$EXTERNAL" ] || printf 'external=%s\nresult=%s\ntarget=%s\n' "${WORKBENCH_DEV_TEAM_EXTERNAL:-unset}" "$WORKBENCH_DEV_TEAM_RESULT" "$WORKBENCH_DEV_TEAM_EXTERNAL_TARGET"
   exit 0
 fi

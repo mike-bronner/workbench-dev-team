@@ -12,7 +12,7 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 HOOK="$HERE/pipeline-scope.sh"
 HOOKS_JSON="$HERE/../hooks.json"
-PIPELINE_MD="$HERE/../../references/watson/index-mode-pipeline.md"
+PIPELINE_MD="$HERE/../../references/watson/board-mode-pipeline.md"
 PASS=0
 FAIL=0
 
@@ -29,22 +29,18 @@ trap 'rm -rf "$SANDBOX" "$SESSION_BASE"' EXIT
 T="$SANDBOX/T"              # $TMPDIR: where mktemp -d lands
 H="$SANDBOX/home"           # $HOME
 OUT="$SANDBOX/outside"      # in no root
-CLONE="$T/tmp.clone"        # the run's project folder; its default branch is main
-DEV="$T/tmp.dev"            # a clone whose default branch is develop
-BARE="$T/tmp.bare"          # a clone with no origin/HEAD
+CLONE="$T/tmp.clone"
 SID="wbdt-$$-$RANDOM"
 SP="$SESSION_BASE/proj/$SID/scratchpad"
 mkdir -p "$CLONE/src" "$CLONE/empty" "$H/Developer/scratchpad/work" "$H/.claude" "$OUT/x" "$OUT/wt" "$SP/x"
 # $OUT is a real repository, so a git -C into it gets past rev-parse and only the
 # roots refuse it.
-for repo in "$CLONE" "$DEV" "$BARE" "$OUT"; do git init -q "$repo"; done
-git -C "$CLONE" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+for repo in "$CLONE" "$OUT"; do git init -q "$repo"; done
 git -C "$CLONE" config alias.p '!sh -c x'   # an alias that runs a program
 # Hostile clones in a root: one whose .git file points at a git dir outside every
 # root, and one whose core.worktree is outside. Each fails one half of the check.
 git init -q --separate-git-dir "$OUT/hostile.git" "$T/tmp.gitfile"
 git init -q "$T/tmp.wt"; git -C "$T/tmp.wt" config core.worktree "$OUT/wt"
-git -C "$DEV" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/develop
 ln -s "$OUT" "$CLONE/link"
 # Names a shell expands when unquoted. Quoted, they are plain names in the clone.
 mkdir -p "$CLONE/~/x"; : > "$CLONE/=ls"
@@ -60,32 +56,6 @@ ln -s "$SANDBOX/elsewhere" "$SESSION_BASE/proj/$UPSID"
 mkdir -p "$SANDBOX/home4/Developer"; ln -s "$OUT" "$SANDBOX/home4/Developer/scratchpad"
 # A home that is itself a repository, so git run in its scratchpad acts outside.
 mkdir -p "$SANDBOX/home5/Developer/scratchpad/work"; git init -q "$SANDBOX/home5"
-# A push source must be a local branch, so each clone gets one commit and real
-# branches. CLONE also gets tags, one of them sharing a branch's name, and a
-# remote-tracking ref, none of which a push may send.
-seed() {
-  local r=$1 b; shift; git -C "$r" symbolic-ref HEAD refs/heads/seed
-  git -C "$r" -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c core.hooksPath=/dev/null \
-    commit -q --allow-empty -m seed
-  for b; do git -C "$r" branch "$b"; done
-}
-seed "$CLONE" feature/12-add-x feature/12-x feature/x feature/y both
-seed "$DEV" main feature/x; seed "$BARE" feature/x
-git -C "$CLONE" symbolic-ref HEAD refs/heads/feature/12-x
-for t in v1 both feature/t; do git -C "$CLONE" -c tag.gpgsign=false tag "$t"; done
-git -C "$CLONE" update-ref refs/remotes/origin/main HEAD
-for r in heads/both tags/v1 tags/both tags/feature/t remotes/origin/main; do
-  git -C "$CLONE" rev-parse -q --verify "refs/$r" >/dev/null || { echo "❌ fixture is missing refs/$r"; exit 1; }
-done
-SHA=$(git -C "$CLONE" rev-parse HEAD)
-FORK="$T/tmp.fork"
-git init -q "$FORK"; seed "$FORK" main feature/5-x
-git -C "$FORK" update-ref refs/remotes/origin/main HEAD
-git -C "$FORK" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
-git -C "$FORK" remote add origin https://github.com/mike-b/shop.git
-git -C "$FORK" remote add upstream https://github.com/acme/shop.git
-git -C "$FORK" update-ref refs/remotes/upstream/main HEAD
-git -C "$CLONE" remote add fork https://github.com/mike-b/shop.git
 # The deny rules from Mike's settings that name git or rm, plus two on git log and
 # git diff, which nothing else here refuses. Those cases show the rules are read,
 # and the diff rule's trailing " *" is what a bare git diff must still match.
@@ -119,13 +89,10 @@ expect() {
 
 echo "One plain git or rm line inside the clone is allowed"
 for c in "git -C $CLONE commit -m 'feat: ✨ Add x.' -m 'Watson-Branch: #12'" \
-         "git -C $CLONE push -u origin feature/12-add-x" "git -C $CLONE push --set-upstream origin feature/12-x" \
-         "git -C $CLONE push origin feature/12-x" "git -C $CLONE push origin HEAD:refs/heads/feature/12-x" \
-         "git -C $CLONE push origin HEAD:feature/12-x" "git -C $CLONE push origin refs/heads/feature/12-x" \
          "git -C $CLONE commit -m \"fix: 🐛 Handle #12.\"" \
          "git -C $CLONE commit -F $H/Developer/scratchpad/work/msg.txt" "git -C $CLONE commit -F $SP/x/msg.txt" \
          "git -C $CLONE/src add -A" "git -C $CLONE checkout feature/12-x" "git -C $CLONE checkout -b feature/12-x" \
-         "git -C $CLONE merge origin/main" "git -C $DEV push origin main" "git -C $CLONE push origin HEAD:heads" \
+         "git -C $CLONE merge origin/main" \
          "rm -rf $CLONE" "rm -rf $CLONE/src" "rm -rf $CLONE/src/" "rmdir $CLONE/empty" "rmdir -- $CLONE/empty" \
          "rm -rf -- $CLONE/src $CLONE/empty" \
          "rm -f $CLONE/link" "rm -rf '$CLONE/~/x' '$CLONE/=ls'"; do
@@ -217,51 +184,14 @@ for c in "git -C $CLONE config --global user.name x" "git -C $CLONE config --sys
   expect silent "$SANDBOX" "$c"
 done
 
-echo "A push names one branch, never the default, and never forces or deletes"
-for c in "git -C $CLONE push" "git -C $CLONE push origin" "git -C $CLONE push -u origin" "git -C $CLONE push -u origin HEAD" \
-         "git -C $CLONE push origin HEAD" "git -C $CLONE push origin @" "git -C $CLONE push origin HEAD:HEAD" \
-         "git -C $CLONE push --all" "git -C $CLONE push --all origin" "git -C $CLONE push origin --all" \
-         "git -C $CLONE push --branches origin" "git -C $CLONE push --mirror" "git -C $CLONE push --tags origin" \
-         "git -C $CLONE push origin main" "git -C $CLONE push origin Main" "git -C $CLONE push origin refs/heads/main" \
-         "git -C $CLONE push origin HEAD:main" "git -C $CLONE push origin feature/x:refs/heads/main" \
-         "git -C $CLONE push origin feature/x:MAIN" "git -C $CLONE push origin feature/x:refs/tags/v1" \
-         "git -C $CLONE push origin feature/x:refs/for/x" "git -C $CLONE push origin a:b:c" \
-         "git -C $CLONE push origin feature/x feature/y" "git -C $CLONE push origin feature/x -u" \
-         "git -C $CLONE push --prune origin feature/x" "git -C $CLONE push -uf origin feature/x" \
-         "git -C $CLONE push -f origin feature/x" "git -C $CLONE push --force origin feature/x" \
-         "git -C $CLONE push origin feature/x --force-with-lease" "git -C $CLONE push origin +feature/x" \
-         "git -C $CLONE push origin :feature/x" "git -C $CLONE push origin feature/x:" \
-         "git -C $CLONE push --delete origin feature/x" "git -C $CLONE push -d origin feature/x" \
-         "git -C $CLONE push origin -f" "git -C $CLONE push upstream feature/x" \
-         "git -C $CLONE push https://github.com/o/r feature/x" "git -C $CLONE push -- origin feature/x" \
-         "git -C $DEV push origin develop" "git -C $DEV push origin HEAD:refs/heads/develop" \
-         "git -C $DEV push origin feature/x:Develop" "git -C $BARE push origin feature/x" \
-         "git -C $CLONE push origin feature/x:heads/main" "git -C $CLONE push origin heads/main" \
-         "git -C $CLONE push origin HEAD:Heads/main" "git -C $CLONE push origin feature/x:heads/feature/x" \
-         "git -C $CLONE push origin feature/x:tags/v1" "git -C $CLONE push origin tags/v1" \
-         "git -C $CLONE push origin feature/x:remotes/origin/main" "git -C $DEV push origin HEAD:heads/develop"; do
+echo "A push is never allowed, since workbench-core holds every push"
+for c in "git -C $CLONE push -u origin feature/12-add-x" "git -C $CLONE push --set-upstream origin feature/12-x" \
+         "git -C $CLONE push origin feature/12-x" "git -C $CLONE push origin HEAD:refs/heads/feature/12-x" \
+         "git -C $CLONE push origin main" "git -C $CLONE push" "git -C $CLONE push --force origin feature/x" \
+         "git -C $CLONE push origin v1" "git -C $CLONE push --delete origin feature/x"; do
   expect silent "$SANDBOX" "$c"
 done
-
-echo "An external run without push access pushes to origin of a clone of Mike's fork"
-expect allow "$SANDBOX" "git -C $FORK push -u origin feature/5-x"
-expect allow "$SANDBOX" "git -C $FORK push origin feature/5-x:feature/5-head"
-for c in "git -C $FORK push -u origin main" "git -C $FORK push origin feature/5-x:main" \
-         "git -C $FORK push -u upstream feature/5-x" \
-         "git -C $CLONE push -u fork feature/x"; do
-  expect silent "$SANDBOX" "$c"
-done
-
-echo "A push source must resolve to a local branch, so never a tag"
-for c in "git -C $CLONE push origin v1" "git -C $CLONE push origin v1:feature/x" \
-         "git -C $CLONE push origin refs/tags/v1:feature/x" "git -C $CLONE push origin tags/v1:feature/x" \
-         "git -C $CLONE push origin feature/t" "git -C $CLONE push origin both" \
-         "git -C $CLONE push origin both:feature/x" "git -C $CLONE push origin origin/main:feature/x" \
-         "git -C $CLONE push origin $SHA:feature/x" "git -C $CLONE push origin nosuch:feature/x" \
-         "git -C $CLONE push origin nosuch"; do
-  expect silent "$SANDBOX" "$c"
-done
-expect allow "$SANDBOX" "git -C $CLONE push origin feature/x:feature/y"   # a branch source still passes
+expect allow "$SANDBOX" "git -C $CLONE commit -m x"
 
 echo "Merges are never allowed"
 for c in "gh pr merge 5" "gh -R o/r pr merge 5 --squash" "gh -R o/r pr merge" "gh api -X PUT repos/o/r/pulls/5/merge"; do
@@ -321,13 +251,15 @@ out=$(jq -cn --arg c "rm -rf $CLONE" --arg d "$SANDBOX" '{cwd: $d, tool_input: {
   | env -i PATH="$NOJQ" HOME="$H" TMPDIR="$T" WORKBENCH_DEV_TEAM_PIPELINE=1 "$BASH" "$HOOK" 2>/dev/null)
 [ -z "$out" ] && ok "no jq on PATH → silent" || bad "allowed with no jq: $out"
 
-echo "The pipeline doc's own git and cleanup lines are allowed"
-n=0
+echo "The pipeline doc's own git and cleanup lines are allowed, and its push is left alone"
+n=0; pushes=0
 while IFS= read -r line; do
   line=${line//<clone path>/$CLONE}; line=${line//<issue_number>/12}; line=${line//<branch>/feature/12-add-x}; line=${line//<default branch>/main}
-  expect allow "$SANDBOX" "$line"; n=$((n + 1))
+  if [[ $line == "git -C $CLONE push "* ]]; then expect silent "$SANDBOX" "$line"; pushes=$((pushes + 1))
+  else expect allow "$SANDBOX" "$line"; n=$((n + 1)); fi
 done < <(grep -E '^(git -C <clone path> |rm -rf <clone path>)' "$PIPELINE_MD")
 [ "$n" -ge 3 ] && ok "$n lines found in the pipeline doc" || bad "only $n git -C or rm lines found in $PIPELINE_MD"
+[ "$pushes" -ge 1 ] && ok "$pushes push lines found in the pipeline doc" || bad "no push line found in $PIPELINE_MD"
 
 echo "hooks.json wires PermissionRequest to this hook alone"
 perm=$(jq -r '[.hooks.PermissionRequest[]? | select(.matcher == "Bash") | .hooks[].command] | join("\n")' "$HOOKS_JSON")

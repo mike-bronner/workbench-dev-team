@@ -1,7 +1,7 @@
 import type { VerdictLedger as Ledger } from '../../types'
 import { PLUGIN } from './spawn'
 
-export const INDEX_MODE = `${PLUGIN}:holmes-index`
+export const BOARD_MODE = `${PLUGIN}:holmes-board`
 export const LOCAL_MODE = `${PLUGIN}:holmes-local`
 export const EXTERNAL_MODE = `${PLUGIN}:holmes-external`
 
@@ -60,14 +60,14 @@ export const DIGEST_PATH = 'dev-team/top-lessons.md'
 const NOTE_DIR = 'dev-team/review-learnings/'
 const NOTE_PATH = /^dev-team\/review-learnings\/[a-z0-9][a-z0-9._-]*-pr[0-9]+-[0-9]{4}-[0-9]{2}-[0-9]{2}-([0-9]{6})-([0-9a-f]{6})\.md$/
 
-const indexToolOf = (tool: string): string | undefined => /^mcp__(?:.*_)?the-index__([a-z_]+)$/.exec(tool)?.[1]
+const boardToolOf = (tool: string): string | undefined => /^mcp__(?:.*_)?workbench-board__([a-z_]+)$/.exec(tool)?.[1]
 const memoryToolOf = (tool: string): string | undefined => /^mcp__.*memory__(read|write|edit|search)$/.exec(tool)?.[1]
 
-const BOARD_WRITES: ReadonlySet<string> = new Set(['submit_review', 'add_comment', 'move', 'create_issue'])
+const BOARD_WRITES: ReadonlySet<string> = new Set(['submit_review', 'add_comment', 'move_item', 'create_issue'])
 
-export const isBoardWrite = (tool: string): boolean => BOARD_WRITES.has(indexToolOf(tool) ?? '')
+export const isBoardWrite = (tool: string): boolean => BOARD_WRITES.has(boardToolOf(tool) ?? '')
 export const isMemoryWrite = (tool: string): boolean => ['write', 'edit'].includes(memoryToolOf(tool) ?? '')
-export const isWatched = (tool: string): boolean => indexToolOf(tool) !== undefined || memoryToolOf(tool) !== undefined || tool === 'Agent' || tool === 'Bash'
+export const isWatched = (tool: string): boolean => boardToolOf(tool) !== undefined || memoryToolOf(tool) !== undefined || tool === 'Agent' || tool === 'Bash'
 
 const str = (value: unknown): string | undefined => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : undefined)
 const num = (value: unknown): number | undefined => {
@@ -104,7 +104,7 @@ export function observe(ledger: Ledger, call: Call, result: unknown, isError: bo
   const seq = ledger.seq + 1
   const next: Ledger = { ...ledger, seq }
   if (call.tool === 'Agent') return { ...next, lastAgentAt: seq }
-  const index = indexToolOf(call.tool)
+  const board = boardToolOf(call.tool)
   const memory = memoryToolOf(call.tool)
   if (memory === 'search' && call.folder === 'feedback') return { ...next, feedbackSearches: ledger.feedbackSearches + 1 }
   if (memory === 'read') {
@@ -112,35 +112,43 @@ export function observe(ledger: Ledger, call: Call, result: unknown, isError: bo
     return path !== undefined && isNotFound(textOf(result) ?? '', path) ? { ...next, notFound: [...ledger.notFound, path] } : next
   }
   if (isError) return next
-  if (index === 'get_item') {
-    const id = str(call.id)
-    if (id === undefined || (ledger.itemId !== undefined && id !== ledger.itemId)) return next
-    const item = jsonOf(textOf(result))
+  if (board === 'get_item') {
+    const key = str(call.item)
+    if (key === undefined) return next
+    const answer = jsonOf(textOf(result))
+    if (ledger.itemId !== undefined && key !== ledger.itemId) return answer?.found === true ? { ...next, expandable: [...ledger.expandable, key] } : next
+    const item = answer?.found === true ? (answer.item as Record<string, unknown> | undefined) : undefined
     return {
       ...next,
-      itemId: id,
+      itemId: key,
       lastGetItemAt: seq,
       repo: str(item?.repo) ?? ledger.repo,
-      issue: num(item?.issue_number) ?? ledger.issue,
-      status: str(item?.status),
+      issue: num(item?.number) ?? ledger.issue,
+      status: str(item?.logical_state),
     }
   }
-  if (index === 'find_item') {
-    const found = jsonOf(textOf(result))?.item as Record<string, unknown> | undefined
-    const id = str(found?.id)
-    return id === undefined ? next : { ...next, expandable: [...ledger.expandable, id] }
-  }
-  if (index === 'submit_review') {
+  if (board === 'submit_review') {
     const decision = call.decision === 'approve' || call.decision === 'request_changes' ? call.decision : undefined
     return { ...next, reviewed: decision }
   }
-  if (index === 'add_comment') {
+  if (board === 'add_comment') {
     const body = str(call.body) ?? ''
     if (firstLine(body) === ANSWER) return { ...next, answered: true }
     if (escalationOf(body) !== undefined) return { ...next, escalated: true }
     return next
   }
-  if (index === 'move') return { ...next, moved: str(call.column) }
+  if (board === 'move_item') return { ...next, moved: str(call.to) }
+  if (board === 'describe_board') {
+    const repo = str(call.repo)
+    const boards = jsonOf(textOf(result))?.boards
+    const roles = Array.isArray(boards) ? (boards[0] as { roles?: unknown } | undefined)?.roles : undefined
+    if (repo === undefined || !Array.isArray(roles)) return next
+    const pairs = roles.flatMap(role => {
+      const { name, login } = (role ?? {}) as { name?: unknown; login?: unknown }
+      return typeof name === 'string' && typeof login === 'string' ? [[name, login] as const] : []
+    })
+    return { ...next, logins: { repo, roles: Object.fromEntries(pairs) } }
+  }
   if (call.tool === 'Bash') {
     const command = (str(call.command) ?? '').trim()
     const out = (stdoutOf(result) ?? '').trim()
@@ -219,40 +227,40 @@ const strikeFault = (body: string): string | undefined => {
 }
 
 export function judgeBoard(ledger: Ledger, call: Call, facts: Facts): string | undefined {
-  const tool = indexToolOf(call.tool) ?? ''
-  if (call.agent !== 'holmes') return deny('C7', `a board write signed as ${JSON.stringify(call.agent ?? null)}.`, 'Pass agent: "holmes" on every write tool.')
+  const tool = boardToolOf(call.tool) ?? ''
+  if (call.role !== 'holmes') return deny('C7', `a board write signed as ${JSON.stringify(call.role ?? null)}.`, 'Pass role: "holmes" on every write tool.')
   if (ledger.itemId === undefined) return deny('C8', 'a board write before any get_item of your item.', 'Re-read the item with get_item, then write.')
-  if (ledger.status !== 'In Review')
+  if (ledger.status !== 'review')
     return deny(
       'C8',
-      `the item is ${ledger.status === undefined ? 'in a status the guard could not read' : `in ${ledger.status}`}, not In Review.`,
+      `the item is ${ledger.status === undefined ? 'in a status the guard could not read' : `in ${ledger.status}`}, not in review.`,
       'The item is no longer yours: write nothing more, to the board or the vault, and report the stale exit: `⏭️ reviewed #<issue_number> (<repo>) PR #<pr_num> → stale (item now <status>); verdict <Approved|Changes|Escalated> not written`.',
     )
   if (ledger.lastGetItemAt < ledger.lastAgentAt)
-    return deny('C8', 'a board write on an item read before your helpers ran.', 'Call get_item for your item again now, after the helpers finished, and write only if it is still In Review.')
+    return deny('C8', 'a board write on an item read before your helpers ran.', 'Call get_item for your item again now, after the helpers finished, and write only if it is still in review.')
   if (ledger.feedbackSearches < 2 && facts.memoryAvailable !== false)
     return deny('C16', `${ledger.feedbackSearches} memory search(es) with folder "feedback" before a board write.`, 'Run the two `feedback/` searches of §4a.5 first: one for the repo, one for the change. A search that errors counts, and with no memory tool the gate does not apply.')
   if (tool === 'create_issue') return undefined
 
-  const id = str(call.id)
-  const isOwn = id === ledger.itemId
+  const key = str(call.item)
+  const isOwn = key === ledger.itemId
   if (tool === 'add_comment' && !isOwn) {
-    return id !== undefined && ledger.expandable.includes(id) ? undefined : deny('C7', `a comment on item ${id}, which is neither your item nor one find_item returned.`, 'Comment only on your item, or on an item find_item resolved for an expansion.')
+    return key !== undefined && ledger.expandable.includes(key) ? undefined : deny('C7', `a comment on item ${key}, which is neither your item nor one a get_item found.`, 'Comment only on your item, or on an item a get_item found for an expansion.')
   }
-  if (!isOwn) return deny('C7', `a ${tool} on item ${id}, not your item ${ledger.itemId}.`, 'One review covers one item.')
+  if (!isOwn) return deny('C7', `a ${tool} on item ${key}, not your item ${ledger.itemId}.`, 'One review covers one item.')
 
   if (facts.pr === undefined) return deny('C13', `the guard could not resolve the PR linked to the issue (${facts.why?.pr ?? 'no answer'}).`, 'Report the error and stop. Do not move the item.')
   if (facts.pr === null)
     return deny('C13', `no PR is linked to #${ledger.issue}.`, `Write nothing and do not move the item. Report \`no PR for #${ledger.issue}\` and exit.`)
-  const pr = num(call.pr_number)
+  const pr = num(call.pull_request)
   if ((tool === 'submit_review' || (tool === 'add_comment' && pr !== undefined)) && pr !== facts.pr)
-    return deny('C13', `pr_number ${String(call.pr_number)} is not the PR linked to #${ledger.issue}, which is #${facts.pr}.`, `Use pr_number ${facts.pr}.`)
+    return deny('C13', `pull_request ${String(call.pull_request)} is not the PR linked to #${ledger.issue}, which is #${facts.pr}.`, `Use pull_request ${facts.pr}.`)
 
   if (tool === 'submit_review') {
     if (ledger.reviewed !== undefined) return deny('C7', 'a second submit_review in one run.', 'One review posts one verdict.')
     if (facts.decision === undefined) return deny('C14', `the guard could not tell whether this PR is a decision request (${facts.why?.decision ?? 'no answer'}).`, 'Report the error and stop.')
     if (facts.decision === 'decision-request')
-      return deny('C14', 'this PR is a decision request, not finished work.', 'Answer it with an add_comment whose first line is <!-- holmes-answer -->, then move the item to In Progress. Do not review or approve.')
+      return deny('C14', 'this PR is a decision request, not finished work.', 'Answer it with an add_comment whose first line is <!-- holmes-answer -->, then move the item to development. Do not review or approve.')
     const decision = call.decision
     if (decision !== 'approve' && decision !== 'request_changes') return deny('C5', `decision ${JSON.stringify(decision)}.`, 'The decision is approve or request_changes.')
     const fault = bodyFault(decision, str(call.body) ?? '')
@@ -267,14 +275,14 @@ export function judgeBoard(ledger: Ledger, call: Call, facts: Facts): string | u
     } else {
       if (facts.strikes === undefined) return deny('C1', `the guard could not compute the strike count (${facts.why?.strikes ?? 'no answer'}).`, 'Report the error and stop.')
       if (facts.strikes >= 3)
-        return deny('C1', `${facts.strikes} change-requests since Mike last weighed in, so this would be round ${facts.strikes + 1}.`, 'Do not request changes. Escalate: post the §5 strike escalation comment with add_comment, then move the item to Escalated.')
+        return deny('C1', `${facts.strikes} change-requests since Mike last weighed in, so this would be round ${facts.strikes + 1}.`, 'Do not request changes. Escalate: post the §5 strike escalation comment with add_comment, then move the item to escalated.')
     }
     return undefined
   }
 
   if (tool === 'add_comment') {
     const body = str(call.body) ?? ''
-    if (pr === undefined) return deny('C7', 'a comment on your issue, not its PR.', 'Pass pr_number: every comment on your own item goes on the PR conversation.')
+    if (pr === undefined) return deny('C7', 'a comment on your issue, not its PR.', 'Pass pull_request: every comment on your own item goes on the PR conversation.')
     if (firstLine(body) === ANSWER) {
       if (facts.decision !== 'decision-request') return deny('C14', 'a holmes-answer comment on a PR that is not a decision request.', 'Review the PR instead.')
       return undefined
@@ -300,24 +308,30 @@ export function judgeBoard(ledger: Ledger, call: Call, facts: Facts): string | u
     return deny('C6', 'a PR comment that is no answer and no escalation.', 'A comment on your PR is a holmes-answer, an AC-dispute escalation, a strike escalation, or a cancelled-check escalation.')
   }
 
-  if (tool === 'move') {
+  if (tool === 'move_item') {
     if (ledger.moved !== undefined) return deny('C7', `a second move, after ${ledger.moved}.`, 'One review moves the item once.')
-    const column = str(call.column)
+    const to = str(call.to)
     const allowed =
-      (column === 'Approved' && ledger.reviewed === 'approve') ||
-      (column === 'In Progress' && (ledger.reviewed === 'request_changes' || ledger.answered)) ||
-      (column === 'Escalated' && ledger.escalated)
+      (to === 'approved' && ledger.reviewed === 'approve') ||
+      (to === 'development' && (ledger.reviewed === 'request_changes' || ledger.answered)) ||
+      (to === 'escalated' && ledger.escalated)
     if (!allowed)
       return deny(
         'C7',
-        `a move to ${column} that no verdict of this run supports.`,
-        'Approved follows an approve review, In Progress a request-changes review or a holmes-answer, and Escalated an escalation comment.',
+        `a move to ${to} that no verdict of this run supports.`,
+        'approved follows an approve review, development a request-changes review or a holmes-answer, and escalated an escalation comment.',
       )
   }
   return undefined
 }
 
-const DIGEST_HEADING = /^## ([0-9]+)\. (\S+) — ([0-9]+) events?$/gmu
+const DIGEST_HEADING = /^## ([0-9]+)\. (\S+) — ~?([0-9]+) events?$/gmu
+const ONE_HEADING = new RegExp(DIGEST_HEADING.source, 'u')
+
+const malformedHeading = (body: string): string | undefined =>
+  body.match(/^## [0-9]+\. .*$/gmu)?.find(line => !ONE_HEADING.test(line))
+const malformedDeny = (heading: string): string =>
+  deny('C15', `the digest heading "${heading}" is malformed.`, 'Write each ranked heading as ## <k>. <category> — <n> events, with an optional ~ before the count.')
 
 export const bodyOfNote = (text: string): string => text.replace(/^---\n[\s\S]*?\n---\n+/u, '')
 
@@ -341,6 +355,8 @@ const countsHidden = (body: string): string =>
   body.replace(DIGEST_HEADING, '## $1. $2 — # events').replace(/^.*\*\*Compacted out\*\*.*$/mu, line => line.replace(/[0-9]+/gu, '#'))
 
 export function judgeDigestWrite(content: string, current: string | undefined): string | undefined {
+  const malformed = malformedHeading(content)
+  if (malformed !== undefined) return malformedDeny(malformed)
   const rank = rankFault(content)
   if (rank !== undefined) return deny('C15', `the digest would not be ranked: ${rank}.`, 'Order the categories by count, numbered from 1.')
   if (current === undefined) return undefined
@@ -364,6 +380,8 @@ export function judgeDigestEdit(oldText: string, newText: string, current: strin
   const was = bodyOfNote(current)
   if (!was.includes(oldText) || oldText === '') return undefined
   const after = was.replace(oldText, newText)
+  const malformed = malformedHeading(after)
+  if (malformed !== undefined) return malformedDeny(malformed)
   const rank = rankFault(after)
   if (rank !== undefined) return deny('C15', `the edit would break the ranking: ${rank}.`, 'When a bump changes the ranking, rewrite the digest with write, ranked again.')
   if (metaOf(was) !== metaOf(after) || maintainingOf(was) !== maintainingOf(after))
@@ -372,7 +390,7 @@ export function judgeDigestEdit(oldText: string, newText: string, current: strin
 }
 
 export const staleNote = (ledger: Ledger): string | undefined =>
-  ledger.status !== undefined && ledger.status !== 'In Review'
+  ledger.status !== undefined && ledger.status !== 'review'
     ? deny('C8', `a review-learnings write for an item now in ${ledger.status}.`, 'A verdict that never landed records no note and bumps no count.')
     : undefined
 
@@ -423,19 +441,38 @@ export function checksDeny(facts: Facts): string | undefined {
     case 'fail':
       return deny('C12', `a required check on PR #${facts.pr} failed (${names}).`, 'A failed required check is a blocker: request changes and name the failing job.')
     case 'cancelled':
-      return deny('C12', `a required check on PR #${facts.pr} was cancelled (${names}).`, `Neither approve nor request changes, and count no strike. Escalate: post an add_comment whose first line is ${CANCELLED}, that names each cancelled job and asks @mikebronner to re-run it, then move the item to Escalated.`)
+      return deny('C12', `a required check on PR #${facts.pr} was cancelled (${names}).`, `Neither approve nor request changes, and count no strike. Escalate: post an add_comment whose first line is ${CANCELLED}, that names each cancelled job and asks @mikebronner to re-run it, then move the item to escalated.`)
     case 'pending':
-      return deny('C12', `a required check on PR #${facts.pr} is still pending (${names}).`, 'Do not approve yet: leave the item In Review for the next tick, and write nothing.')
+      return deny('C12', `a required check on PR #${facts.pr} is still pending (${names}).`, 'Do not approve yet: leave the item in review for the next tick, and write nothing.')
     default:
-      return deny('C12', `the guard could not read the required checks (${names || 'no answer'}).`, 'Leave the item In Review and report the error.')
+      return deny('C12', `the guard could not read the required checks (${names || 'no answer'}).`, 'Leave the item in review and report the error.')
   }
 }
 
-export const whyOf = (run: { exitCode: number; stdout: string; stderr: string } | undefined): string =>
-  run === undefined ? 'the script did not run' : `exit ${run.exitCode}${run.stderr.trim() === '' ? '' : `: ${run.stderr.trim().split('\n')[0]}`}`
+export const whyOf = (run: { exitCode: number; stdout: string; stderr: string } | { missing: string } | undefined): string =>
+  run === undefined ? 'the script did not run' : 'missing' in run ? run.missing : `exit ${run.exitCode}${run.stderr.trim() === '' ? '' : `: ${run.stderr.trim().split('\n')[0]}`}`
 
-export function factOf(run: { exitCode: number; stdout: string } | undefined): string | null | undefined {
-  if (run === undefined) return undefined
+export type FactScript = 'holmes-find-pr.sh' | 'holmes-decision-request.sh' | 'holmes-strike-count.sh' | 'holmes-approval-policy.sh'
+
+const ROLES_OF: Readonly<Record<FactScript, readonly string[]>> = {
+  'holmes-find-pr.sh': [],
+  'holmes-decision-request.sh': ['lestrade', 'watson', 'holmes'],
+  'holmes-strike-count.sh': ['holmes'],
+  'holmes-approval-policy.sh': [],
+}
+
+export function factArgs(script: FactScript, repo: string, number: number, ledger: Ledger): { args: string[] } | { missing: string } {
+  const isDescribed = ledger.logins?.repo.toLowerCase() === repo.toLowerCase()
+  const roles = isDescribed ? (ledger.logins?.roles ?? {}) : {}
+  const missing = ROLES_OF[script].filter(role => roles[role] === undefined)
+  if (missing.length > 0)
+    return { missing: `the ${missing.join(', ')} login${missing.length > 1 ? 's are' : ' is'} missing, because ${isDescribed ? `describe_board for ${repo} named none` : `no describe_board for ${repo} answered in this run`}` }
+  const paired = script === 'holmes-decision-request.sh'
+  return { args: [repo, String(number), ...ROLES_OF[script].map(role => (paired ? `${role}=${roles[role]}` : String(roles[role])))] }
+}
+
+export function factOf(run: { exitCode: number; stdout: string } | { missing: string } | undefined): string | null | undefined {
+  if (run === undefined || 'missing' in run) return undefined
   if (run.exitCode === 1) return null
   return run.exitCode === 0 ? run.stdout.trim() : undefined
 }

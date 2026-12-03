@@ -1,0 +1,800 @@
+{
+ "commit": "3170d1c2370aec425ac11fecceda52dbbd94d4cb",
+ "tools": [
+  {
+   "name": "get_item",
+   "description": "Get an item by owner/repo#number with its board field values, the board's field catalog, the owner's issue types and the repository's single-select issue fields. The issue catalogs are null on a user-owned repository, and null with an error key when GitHub cannot list them. A repo on no board, or an item not on its board, is a normal answer with found false. With blockers, adds the issues that block it; has_open_blockers is null when it is unknown, and null means do not proceed.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "item": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The item as owner/repo#number, an issue or a pull request."
+     },
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role whose identity reads the board."
+     },
+     "blockers": {
+      "default": false,
+      "description": "Add the issues that block this one.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "item",
+     "role"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": true
+   }
+  },
+  {
+   "name": "list_items",
+   "description": "List items across every loaded board by logical state or by a role's lane, using each board's own Status columns. Filters by status column and labels, newest first by default.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role whose identity reads the board."
+     },
+     "states": {
+      "description": "Logical states to list, such as development.",
+      "type": "array",
+      "items": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      }
+     },
+     "lane": {
+      "description": "A role whose lane to list: the states its lane names, or else the states its transitions start from.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+     },
+     "status": {
+      "description": "Status columns to keep, in any board's spelling; null for none.",
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "labels": {
+      "description": "Keep items with any of these labels.",
+      "type": "array",
+      "items": {
+       "type": "string",
+       "maxLength": 200
+      }
+     },
+     "limit": {
+      "default": 25,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "order": {
+      "default": "newest",
+      "type": "string",
+      "enum": [
+       "newest",
+       "oldest"
+      ]
+     },
+     "owner": {
+      "type": "string",
+      "maxLength": 39,
+      "description": "A board owner's GitHub login, to load and keep its boards only."
+     }
+    },
+    "required": [
+     "role"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": true
+   }
+  },
+  {
+   "name": "describe_board",
+   "description": "Describe the loaded boards: owner and number, repos, the logical-state-to-column map, the fields map from logical field names to board fields with priority filled as Priority when left out, the claim field names, and each role's kind, lane, identity, identity mode and acting login. With repo, tells whether a board serves that repository.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "repo": {
+      "description": "A repository as owner/name, to tell whether a board serves it.",
+      "type": "string",
+      "maxLength": 200
+     },
+     "owner": {
+      "type": "string",
+      "maxLength": 39,
+      "description": "A board owner's GitHub login, to load and keep its boards only."
+     }
+    }
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": true
+   }
+  },
+  {
+   "name": "claim_item",
+   "description": "Claim an item for a role, so that one run works it. Writes the claim time and a unique claim value, waits for them to settle, and reads them back, so two runs that claim at once leave at most one claimant and a loser is told it lost and who holds it. A fresh claim is refused, naming its holder; a claim older than the stale-claim timeout is taken over, and the answer says so in took_over. Keep the returned claim and pass it to release_item. span_ms is the time from the first read to the answer of the claim write.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "item": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The item as owner/repo#number, an issue or a pull request."
+     },
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role that acts, as its own identity."
+     }
+    },
+    "required": [
+     "item",
+     "role"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false
+   }
+  },
+  {
+   "name": "release_item",
+   "description": "Release an item's claim by clearing the claim fields. Pass the claim that claim_item returned, so a claim another run took over, or one stale or within a minute of going stale, is left in place with released false. Without a claim, any claim is cleared. Releasing an item that is not claimed succeeds, with was_claimed false; held_by names the claim found.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "item": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The item as owner/repo#number, an issue or a pull request."
+     },
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role that acts, as its own identity."
+     },
+     "claim": {
+      "description": "The claim value claim_item returned. When given, the claim is released only while the item still holds it.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "item",
+     "role"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": true,
+    "idempotentHint": true
+   }
+  },
+  {
+   "name": "move_item",
+   "description": "Move an item to a logical state, or to a Status column by its board name in any case, by setting the board's own Status column. Only the moves the role's transitions allow are made; a refusal names the moves the role may make. An item with no Status counts as the board's first state. A Status that maps to no state cannot be moved.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "item": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The item as owner/repo#number, an issue or a pull request."
+     },
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role that acts, as its own identity."
+     },
+     "to": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "The target logical state, such as review, or the board's own Status column name in any case."
+     }
+    },
+    "required": [
+     "item",
+     "role",
+     "to"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true
+   }
+  },
+  {
+   "name": "add_comment",
+   "description": "Comment on an item as the role's identity, or with pull_request on that pull request's conversation in the item's repository. The comment ends with the role's footer and hidden marker. Returns the comment id and url.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "item": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The item as owner/repo#number, an issue or a pull request."
+     },
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role that acts, as its own identity."
+     },
+     "body": {
+      "type": "string",
+      "maxLength": 60000,
+      "pattern": "\\S",
+      "description": "The comment in Markdown. The role's footer and marker are added."
+     },
+     "pull_request": {
+      "description": "Comment on this pull request's conversation in the item's repository instead of on the item.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9999999999
+     }
+    },
+    "required": [
+     "item",
+     "role",
+     "body"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false
+   }
+  },
+  {
+   "name": "submit_review",
+   "description": "Approve or request changes on a pull request as the role's identity, with a body that ends with the role's footer and hidden marker. Name the pull request as the item, or name the item's issue and pass pull_request. Neither needs to be on the board, but the repository must be one that a board serves, and that board's settings choose the identity. Only a role of kind review may review, and any other role is refused before anything is read or written. A review by the pull request's own author is refused before anything is written.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "item": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The item as owner/repo#number, an issue or a pull request."
+     },
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role that acts, as its own identity."
+     },
+     "decision": {
+      "type": "string",
+      "enum": [
+       "approve",
+       "request_changes"
+      ]
+     },
+     "body": {
+      "type": "string",
+      "maxLength": 60000,
+      "pattern": "\\S",
+      "description": "The review in Markdown. The role's footer and marker are added."
+     },
+     "pull_request": {
+      "description": "The pull request to review in the item's repository. Needed when the item is an issue.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9999999999
+     }
+    },
+    "required": [
+     "item",
+     "role",
+     "decision",
+     "body"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false
+   }
+  },
+  {
+   "name": "update_fields",
+   "description": "Set or clear board fields of an item by field name in any case: text, number, date, single select by option name or id, and iteration by title or id. Each field succeeds or fails on its own, in applied and errors. Status and the claim fields are refused. On an issue in an organization's repository, a number in the board's priority field, which the fields map names and is Priority by default, also sets the issue's own Priority field by WSJF bucket (13 and up Urgent, 6 High, 3 Medium, below 3 Low), and the issue type is set to Type when named, or to PBI when the issue has none. These issue writes are best effort, never fail the board writes, and are reported in issue.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "item": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The item as owner/repo#number, an issue or a pull request."
+     },
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role that acts, as its own identity."
+     },
+     "fields": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200
+      },
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 4096
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "description": "Board field names in any case, each with its new value: text, a number, a date as YYYY-MM-DD, an option name or id, or an iteration title or id. null clears the value. The key Type sets the issue's own type, never a board field. Status and the claim fields are refused: move_item and claim_item own them."
+     }
+    },
+    "required": [
+     "item",
+     "role",
+     "fields"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": true,
+    "idempotentHint": true
+   }
+  },
+  {
+   "name": "set_acceptance_criteria",
+   "description": "Set an issue's acceptance criteria in its one managed comment, never the issue body. The managed comment is the first comment whose first line is <!-- acceptance-criteria --> and whose author is one of the board's role identities; it is updated, or created when there is none, so criteria never stack up. A criterion whose text was ticked before stays ticked; changed wording starts unticked. Checklist lines inside code fences are not criteria. The comment ends with the role's footer and hidden marker. A pull request, an identity that cannot be resolved, comments that cannot be listed or criteria that cannot be parsed are refused, and nothing is written.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "item": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The item as owner/repo#number, an issue or a pull request."
+     },
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role that acts, as its own identity."
+     },
+     "criteria": {
+      "type": "string",
+      "maxLength": 60000,
+      "description": "The acceptance criteria as a Markdown checklist, such as - [ ] one criterion per line. Leave out the Acceptance Criteria heading: the server adds it."
+     }
+    },
+    "required": [
+     "item",
+     "role",
+     "criteria"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": true,
+    "idempotentHint": true
+   }
+  },
+  {
+   "name": "tick_acceptance_criteria",
+   "description": "Tick criteria in an issue's managed acceptance-criteria comment by their exact text, never by position. Every line with a named text is ticked, and only its box changes. All or nothing: when any named text is missing, the issue has no managed comment, or the comment cannot be parsed, nothing is ticked. A text already ticked on every line is reported in already_ticked, and when nothing is left to tick nothing is written. Answers ticked, already_ticked and comment_action, updated or unchanged.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "item": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The item as owner/repo#number, an issue or a pull request."
+     },
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role that acts, as its own identity."
+     },
+     "criteria": {
+      "minItems": 1,
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+       "type": "string",
+       "maxLength": 4096
+      },
+      "description": "The exact text of each criterion to tick, as it appears after the - [ ] box."
+     }
+    },
+    "required": [
+     "item",
+     "role",
+     "criteria"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true
+   }
+  },
+  {
+   "name": "create_issue",
+   "description": "Create an issue as the role's identity in a repository a board serves, and add it to that board. The body ends with the role's footer and hidden marker. The issue type is set to type, or to PBI, and skipped on a user-owned repository. The type and board outcomes are reported and never fail the create. A repository on no board is refused before anything is written. When GitHub gives no clear answer to the create, the call fails and says the issue may or may not exist.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role that acts, as its own identity."
+     },
+     "repo": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The repository as owner/name. A board must serve it."
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "\\S"
+     },
+     "body": {
+      "type": "string",
+      "maxLength": 60000,
+      "pattern": "\\S",
+      "description": "The issue body in Markdown. The role's footer and marker are added."
+     },
+     "type": {
+      "description": "The issue type by name in any case, PBI by default. Skipped when the owner has no such type, and on a user-owned repository.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "role",
+     "repo",
+     "title",
+     "body"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false
+   }
+  },
+  {
+   "name": "add_blocked_by",
+   "description": "Mark an issue as blocked by other issues in the same repository, with GitHub's native issue dependencies. Additive and idempotent: existing blockers stay, numbers are de-duplicated, and each number lands in blocked_by_written, skipped_existing or failed. The issue itself, a number with no issue and a failed write go to failed. ok is true when nothing failed. Refused when the blocked issue cannot be resolved.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "item": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The blocked issue as owner/repo#number."
+     },
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role that acts, as its own identity."
+     },
+     "blocked_by": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 9999999999
+      },
+      "description": "The numbers of the issues in the same repository that block it."
+     }
+    },
+    "required": [
+     "item",
+     "role",
+     "blocked_by"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true
+   }
+  },
+  {
+   "name": "close_as_duplicate",
+   "description": "Close issues in the same repository as duplicates of a canonical issue, with GitHub's native duplicate reason linked to the canonical. Each number lands in closed_as_duplicate, skipped_existing when it is already closed as a duplicate of this canonical, or failed: the canonical itself, a number with no issue and a failed close. ok is true when nothing failed. Refused when the canonical issue cannot be resolved.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "item": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The canonical issue as owner/repo#number."
+     },
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role that acts, as its own identity."
+     },
+     "duplicates": {
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 9999999999
+      },
+      "description": "The numbers of the issues in the same repository to close as duplicates of it."
+     }
+    },
+    "required": [
+     "item",
+     "role",
+     "duplicates"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": true,
+    "idempotentHint": true
+   }
+  },
+  {
+   "name": "next_items",
+   "description": "Pick the next issues a role should work from its lane across the loaded boards. Sets aside items with a fresh claim before reading them live, unless include_claimed is true; a stale claim counts as unclaimed. Reads each remaining candidate's priority from the board field the fields map names, Priority by default, its blockers and linked closing pull requests, and leaves out an item whose blockers are unknown or open, or that has an open linked pull request that is not the role's own. A pull request is the role's own when its head branch starts with <role>/ or a commit has a whole line <Role>-Branch: #<issue> or chore: start work on #<issue>. Orders the states the role works by their distance from the furthest one in its lane, on each item's own board, nearest first, then priority highest first with none last, then oldest first. Items whose reads failed are named in enrichment_errors.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "role": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "The role that acts, as its own identity."
+     },
+     "limit": {
+      "default": 1,
+      "description": "How many items to return.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 25
+     },
+     "include_claimed": {
+      "default": false,
+      "description": "Keep items with a fresh claim, to find dead claims.",
+      "type": "boolean"
+     },
+     "owner": {
+      "type": "string",
+      "maxLength": 39,
+      "description": "A board owner's GitHub login, to load and keep its boards only."
+     }
+    },
+    "required": [
+     "role"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": true
+   }
+  },
+  {
+   "name": "check_setup",
+   "description": "Check what each configured board is missing, changing nothing. Reports missing Status columns, claim fields and the priority field, which the fields map names and is Priority by default, fields with the right name but the wrong type, and the default issue type on an organization. Reports the board's enabled built-in workflows that set Status, and warns when the board has Status columns no state maps, because GitHub does not say which column a workflow sets. For each role, reports whether its identity resolves, whether it can read the board and whether its App is installed on the owner. Acts as your gh login, so it does not run in CI.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "owner": {
+      "type": "string",
+      "maxLength": 39,
+      "description": "A board owner's GitHub login, to load and keep its boards only."
+     },
+     "login": {
+      "description": "The gh login to act as. By default, gh's active login.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+     }
+    }
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": true
+   }
+  },
+  {
+   "name": "setup_board",
+   "description": "Add what an owner's boards are missing: Status columns, keeping every existing option, the claim fields as text, the priority field the fields map names, Priority by default, as a number, and the default issue type on an organization. Never renames, retypes or deletes anything, and refuses without a change when a field has the right name but the wrong type. A second run changes nothing and says so. Changes no workflow. Acts as your gh login, so it does not run in CI.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "owner": {
+      "type": "string",
+      "maxLength": 39,
+      "description": "The owner whose boards to set up."
+     },
+     "login": {
+      "description": "The gh login to act as. By default, gh's active login.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+     }
+    },
+    "required": [
+     "owner"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true
+   }
+  },
+  {
+   "name": "propose_settings",
+   "description": "Propose a settings file for an owner's board from what the board holds: its Status columns mapped to the logical states, the columns no state maps to, the owner's repositories with items on the board, the lestrade, watson and holmes roles with each role's lane, each board's fields map with its priority field, two Apps on an organization or two token identities on a user account, the claim fields and an empty Flare map. Unknown App ids are inputs, left null until given. Pass an edited proposal back to check it. Every proposal is checked by the settings loader with the owner's rules, and an invalid one is refused with its messages. Acts as your gh login, so it does not run in CI.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "owner": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+      "description": "The board owner's GitHub login. Its settings go to <owner>/.github."
+     },
+     "project": {
+      "description": "The board's project number. Needed unless a proposal is passed.",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "identities": {
+      "description": "apps: two GitHub Apps, one to build and triage and one to review, the default on an organization. tokens: two token identities, always used on a user-owned board.",
+      "type": "string",
+      "enum": [
+       "apps",
+       "tokens"
+      ]
+     },
+     "build_app_id": {
+      "description": "The id of the App that builds and triages.",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "review_app_id": {
+      "description": "The id of the App that reviews.",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "repos": {
+      "description": "Repositories of the owner to serve, added to those whose items are on the board.",
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\\/(?!\\.\\.?$)[A-Za-z0-9._-]{1,100}$"
+      }
+     },
+     "proposal": {
+      "description": "An edited proposal to check instead of reading the board. Pass it alone with owner and login.",
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {}
+     },
+     "login": {
+      "description": "The gh login to act as. By default, gh's active login.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+     }
+    },
+    "required": [
+     "owner"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": true
+   }
+  },
+  {
+   "name": "open_settings_pr",
+   "description": "Open a pull request that adds or replaces the settings file in the owner's .github repository, from a proposal the person accepted. Checks the exact file with the settings loader first. Creates a branch and the file there, and never writes the default branch or merges. Never creates the .github repository: when it is missing, says how to create it. Running it again for the same proposal opens no second pull request. Acts as your gh login, so it does not run in CI.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "owner": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+      "description": "The board owner's GitHub login. Its settings go to <owner>/.github."
+     },
+     "proposal": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {},
+      "description": "The proposal the person accepted, as propose_settings returned it, edited or not."
+     },
+     "login": {
+      "description": "The gh login to act as. By default, gh's active login.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+     }
+    },
+    "required": [
+     "owner",
+     "proposal"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true
+   }
+  }
+ ]
+}

@@ -1,26 +1,32 @@
-# Is the repo governed by The Index?
+# Is the repo governed by a board?
 
 On-demand detail for `skills/orchestrate-github/SKILL.md`, "Action routing",
 question 2.
 Read it when a GitHub action request needs the governed-or-not answer, or an
-item ID.
+item key.
 
-A repo is governed when The Index's GitHub App is installed on it. Check, in
-order:
-
-1. `mcp__the-index__check_repo_access(repo)` — the authoritative answer,
-   straight from the App's installation list.
-2. Fallback, only when that call fails or errors:
-   `mcp__the-index__list_items(limit: 100)` and scan for the repo
-   among item `repo` fields. A hit proves governed; a miss is **inconclusive**
-   — say so, and ask the user through `AskUserQuestion` rather than silently
-   treating the repo as ungoverned.
+A repo is governed when a workbench-board board serves it. Call
+`mcp__plugin_workbench-dev-team_workbench-board__describe_board(repo:
+"<owner/repo>")`. The answer `governed: true` means a board serves the repo,
+and `governed: false` means none does. If the call fails or errors, the answer
+is **inconclusive**. Say so, and ask the user through `AskUserQuestion` rather
+than silently treat the repo as ungoverned.
 
 Cache the answer per repo for the rest of the session.
 
-To dispatch Lestrade, or Holmes in Index mode, you also need the **item ID** for
-the issue/PR (Holmes's Local mode needs none — it reads no board):
-`mcp__the-index__find_item(repo, issue_number)`. If that call fails or errors,
-fall back to the `list_items` scan. If the repo is governed but the item can't
-be resolved (webhook lag, item not on the board), **stop and report** — never
-fall back to `gh` for agent work products.
+To dispatch Lestrade, or Holmes in Board mode, you also need the **item key**
+for the issue or PR, `owner/repo#n` (Holmes's Local mode needs none, because
+it reads no board). Call
+`mcp__plugin_workbench-dev-team_workbench-board__get_item(item:
+"<owner/repo#n>", role: "<the agent you dispatch>")`.
+
+- **`found: true`** — dispatch with `Item ID: <owner/repo#n>`.
+- **`found: false`** is a normal answer, and its `reason` says why.
+  `repo_not_on_board` and `not_on_board` mean the item has no board item. Each
+  routing-table row names its no-item route: a PR review goes to Holmes Local
+  mode, and for a fix or for triage you ask the user whether to add the issue
+  to the board or work it off the board (Watson Direct mode, or criteria
+  drafted inline). `no_such_item` means the repo has
+  no issue or PR with that number: stop, and ask the user which one they meant.
+- **The call fails or errors** — **stop and report**. Never fall back to `gh`
+  for agent work products.

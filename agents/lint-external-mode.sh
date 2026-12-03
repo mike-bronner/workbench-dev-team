@@ -10,6 +10,8 @@ bad() { FAIL=$((FAIL + 1)); echo "  ❌ $1"; }
 PIPELINE="$ROOT/references/watson/external-mode-pipeline.md"
 LOCAL="$ROOT/references/holmes/local-review.md"
 FILES=("$DIR/watson-external.md" "$DIR/holmes-external.md" "$DIR/lestrade-external.md" "$PIPELINE")
+OLD_BOARD='mcp__the-index__'
+BOARD_TOOL="${OLD_BOARD%__}|mcp__plugin_workbench-dev-team_workbench-board"
 WRITE_VERB='gh (pr (create|ready|merge|review|comment|edit|close|reopen)|issue (comment|create|edit|close|reopen|delete)|api [^`]*(-X|--method)[ =]?(POST|PUT|PATCH|DELETE)|api [^`]*(-f|-F|--field|--raw-field|--input) )'
 
 for file in "${FILES[@]}"; do
@@ -18,10 +20,10 @@ for file in "${FILES[@]}"; do
     bad "$name is missing"
     continue
   fi
-  if grep -q 'mcp__the-index' "$file"; then
-    bad "$name names a tool of The Index: $(grep -n 'mcp__the-index' "$file" | head -1)"
+  if grep -qE "$BOARD_TOOL" "$file"; then
+    bad "$name names a board tool: $(grep -nE "$BOARD_TOOL" "$file" | head -1)"
   else
-    ok "$name names no tool of The Index"
+    ok "$name names no board tool"
   fi
   verbs="$(grep -nE "$WRITE_VERB" "$file" | grep -viE 'never|refuses' || true)"
   if [ -n "$verbs" ]; then
@@ -39,6 +41,14 @@ probe "a POST through gh api" 'gh api --method POST repos/o/r/issues/1/comments 
 probe "a field through gh api" 'gh api repos/o/r/issues/1/comments -f body=x' caught
 probe "a pr create" 'gh pr create --draft' caught
 probe "a GET through gh api" 'gh api repos/o/r --jq .default_branch' passed
+
+board_probe() {
+  if printf '%s\n' "$2" | grep -qE "$BOARD_TOOL"; then got=caught; else got=passed; fi
+  if [ "$got" = "$3" ]; then ok "board-tool probe: $1"; else bad "board-tool probe: $1 ($got)"; fi
+}
+board_probe "a tool of the old board server" "call ${OLD_BOARD}add_comment" caught
+board_probe "a workbench-board tool" 'call mcp__plugin_workbench-dev-team_workbench-board__move_item' caught
+board_probe "a memory tool" 'call mcp__plugin_workbench-core_memory__search' passed
 
 expect() {
   local name="${1#"$ROOT"/}"

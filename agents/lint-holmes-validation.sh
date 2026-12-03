@@ -73,7 +73,7 @@ ROOT = sys.argv[1]
 FILES = [
     "agents/holmes.md",
     "agents/holmes-local.md",
-    "agents/holmes-index.md",
+    "agents/holmes-board.md",
     "agents/holmes-lens.md",
     "references/holmes/local-review.md",
     "references/holmes/review-phases.md",
@@ -237,7 +237,7 @@ for rel in FILES:
 CLEANUP_FILES = [
     "agents/holmes.md",
     "agents/holmes-local.md",
-    "agents/holmes-index.md",
+    "agents/holmes-board.md",
     "agents/holmes-lens.md",
 ]
 CLEANUP_PHRASES = [
