@@ -142,7 +142,7 @@ for (const [what, call, isRefused] of [
   check(((await reviewRefusal(call)) !== undefined) === isRefused, `${isRefused ? 'refused' : 'passes'}: ${what}`)
 }
 check((await reviewRefusal(bash(`touch ${SB}/tmp/probe`), { roots: [] }))?.includes('no scratch root was found'), 'with no scratch root at all, every write is refused')
-check((await reviewRefusal(bash(`echo x >! ${SB}/repo/README.md`), { cwd: `${SB}/tmp` }))?.includes('cannot be resolved'), "zsh's >! takes the next word as its target")
+check((await reviewRefusal(bash(`echo x >! ${SB}/repo/README.md`), { cwd: `${SB}/tmp` }))?.includes(`\`${SB}/repo/README.md\` is outside the scratch roots`), "zsh's >! takes the next word as its target")
 check((await reviewRefusal(bash(`echo x >>!${SB}/repo/README.md`), { cwd: `${SB}/tmp` }))?.includes('outside the scratch roots'), "zsh's >>! writes outside scratch")
 check((await reviewRefusal(bash(`echo x >!${SB}/tmp/probe`), { cwd: `${SB}/tmp` })) === undefined, "zsh's >! into scratch passes")
 check((await reviewRefusal(bash('touch x'), { cwd: undefined }))?.includes('cannot be resolved'), 'with no working directory, a relative path is refused')

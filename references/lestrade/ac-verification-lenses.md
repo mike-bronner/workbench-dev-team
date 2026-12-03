@@ -22,7 +22,7 @@ Prompt skeleton for each lens (fill the bracketed parts; vary only the lens-spec
 
 ```
 You are a read-only acceptance-criteria lens. You have NO write tools and you
-never call any The Index tool.
+never call any workbench-board tool.
 Repo: <repo>   Issue: #<issue_number>
 
 Issue title and body:
@@ -53,7 +53,7 @@ If a lens dispatch errors, the `Agent` tool is unavailable, or `fanout` is `fals
 **If you tightened the AC, leave a paper trail** — a silent rewrite of the managed AC comment gives Mike no visibility into what changed or why:
 
 ```
-mcp__the-index__add_comment(<ITEM_ID>, agent: "lestrade", body: "<!-- lestrade-ac-verified -->
+mcp__plugin_workbench-dev-team_workbench-board__add_comment(item: "<ITEM>", role: "lestrade", body: "<!-- lestrade-ac-verified -->
 Tightened the acceptance criteria after adversarial review: <what changed and why, one line per gap closed>.")
 ```
 

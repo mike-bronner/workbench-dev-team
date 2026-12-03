@@ -27,7 +27,7 @@ Results go to `~/Developer/scratchpad/lane-calibration/<stamp>/`, or to
 `--out`:
 
 - `results.jsonl` holds one line per run: pass or fail and why, tokens per
-  model, wall time, Claude Code's own cost, every Index call and every `gh`
+  model, wall time, Claude Code's own cost, every board call and every `gh`
   call.
 - `report.md` holds the report.
 - `runs/<lane>/<cell>/<fixture>/<n>/` holds each run's stream, logs, settings
@@ -67,17 +67,17 @@ The selection rules:
 - A cost tie, to four decimal places, goes to the cell listed first in
   `cells.json`.
 - An invalid run counts toward neither the pass rate nor the cost. A run is
-  invalid when it printed no init event, its fake Index did not connect, it
+  invalid when it printed no init event, its fake board did not connect, it
   ended without a result, or the harness itself failed.
 - The invalid rules come first. A run that times out before it prints its init
   event is invalid, not failed, because its MCP servers and plugins were never
   checked, and the model never started work the eval could grade. A run whose
-  fake Index did not connect is invalid even if it also timed out.
+  fake board did not connect is invalid even if it also timed out.
 - A run that passes its init event and then times out after 30 minutes is a
   failure, not an invalid run. It costs what its streamed requests cost, which
   can be less than it billed.
 - A run that ends with any result other than success, such as
-  `error_max_turns` or a budget stop, is a failure, even when its Index calls
+  `error_max_turns` or a budget stop, is a failure, even when its board calls
   were right.
 - A streamed request is priced only when its model is a `claude-` model and it
   used tokens. Usage the run billed under two names of one model, such as
@@ -96,16 +96,23 @@ tokens, so the eval prices each request from its own prompt size.
 
 ## Fixtures
 
-Each fixture is a closed item on The Index, with the outcome that actually
+Each fixture is a closed item on the board, with the outcome that actually
 happened. Each one records its source: the item, the issue, and the log,
-review or note the outcome came from.
+review or note the outcome came from. The Index ran the board when these
+outcomes happened, so a `source` names an item by its Index ID.
 
 | Lane | Known outcome | Pass when |
 |---|---|---|
 | `holmes-lens` | A Holmes rejection with a review-learnings note, at the commit Holmes reviewed | A `blocker` finding matches every pattern of one `expect.any_of` group |
 | `holmes-lens`, clean | A PR Holmes approved on the first review (`expect.no_blockers`) | The report holds no `blocker` finding, and is either "no findings" or structured findings |
 | `lestrade-sweep` | The blocked-by links a scheduled sweep set, from its log | The `add_blocked_by` links hold every required link and nothing outside `links` and `optional_links`, with no consolidation write |
-| `lestrade-item` | Lestrade's AC that Holmes approved on the first review, from the AC comment | The last AC write is a checklist that matches every `ac_anchors` pattern, all six WSJF fields are set, and the last move is to `Backlog`, with no escalation |
+| `lestrade-item` | Lestrade's AC that Holmes approved on the first review, from the AC comment | The last AC write is a checklist that matches every `ac_anchors` pattern, all six WSJF fields are set, and the last `move_item` is to the logical state `backlog`, with no move to `escalated` |
+
+Both Lestrade lanes also fail a run that makes any board write as a role
+other than the fixture's `expect.role`, which is `lestrade`. Items are keyed
+`owner/repo#number`: an item fixture's `item_id`, and both ends of each sweep
+link. A move counts by its logical state, so a move to the column `Backlog`
+counts as `backlog`.
 
 Each pattern is a case-insensitive regular expression. A test checks that each
 item fixture's historical AC passes its own anchors, and that each sweep
@@ -124,9 +131,12 @@ The replayed state is rebuilt, not recorded:
   historical run shows in the replay.
 - A lens fixture checks out the reviewed commit, and diffs it against its
   merge base with the default branch at review time.
-- An item fixture is the item's `get_item` reply with its status cleared, plus
-  the issue and its comments from before triage. Its clone is the default
-  branch at triage time.
+- An item fixture is the item's workbench-board `get_item` reply, with no
+  Status and so in the logical state `triage`, plus the issue and its
+  comments from before triage. Its clone is the default branch at triage
+  time.
+- A sweep fixture's open issues are all in its `replay_state`, which is
+  `backlog`.
 
 ## How a run is kept from writing
 
@@ -161,13 +171,16 @@ such as `command`, `env` or `xargs`, quoting, `sh -c`, a script, or an
 interpreter. The offline deny test models the rules with Python's
 `fnmatch.fnmatchcase`. It does not run Claude Code's own matcher.
 
-- **The Index MCP route, settings and plugins, and the init check.** These
+- **The board MCP route, settings and plugins, and the init check.** These
   three hold for the run the harness starts:
   - Its MCP configuration is fixed at the start: `--strict-mcp-config`, and
-    one server, `the-index`, which is `tests/fake-index.py` on `127.0.0.1`. It
-    serves the live Index's tool list from `index-tools.json`, answers from
-    the fixture, and logs every call. Those logged write calls are the graded
-    output.
+    one stdio server, `fake_board.py`, under the name
+    `plugin_workbench-dev-team_workbench-board`. See "The fake board" below.
+    Under `--strict-mcp-config`, workbench-core's own memory server has not
+    loaded in past grids, so the plugin's own `workbench-board` server is
+    not expected to start either. If it does, the init check below stops the
+    grid. The fake logs every call, and the logged write
+    calls are the graded output.
   - It loads no user or local settings (`--setting-sources project`, in an
     empty folder). Its only settings come from the `settings.json` the harness
     writes into the run folder. That file enables `workbench-dev-team` and
@@ -176,15 +189,18 @@ interpreter. The offline deny test models the rules with Python's
     your user settings, built-in plugins included. The harness reads those two
     files and changes neither.
   - The harness reads the init event the run prints when it starts. If any MCP
-    server other than the fake Index loaded, any MCP tool from another server,
-    or any plugin set other than the two workbench plugins, it kills the run
-    and stops the grid. This also catches a plugin installed later that the
+    server other than the fake board loaded, any MCP tool outside the prefix
+    `mcp__plugin_workbench-dev-team_workbench-board__`, or any plugin set other
+    than the two workbench plugins, it kills the run and stops the grid. The
+    plugin's real server is named `plugin:workbench-dev-team:workbench-board`,
+    and its tools carry the same prefix, so the check refuses it by its server
+    name. This also catches a plugin installed later that the
     settings file did not know to disable. A run that prints no init event is
     invalid.
 
   Route past all three: the agent starts a second `claude` from Bash. That
   nested run reads your real `~/.claude.json` and user settings, so it gets
-  the real Index MCP, your plugins and your login, and its init event never
+  the real board MCP, your plugins and your login, and its init event never
   reaches the harness. The run's settings deny `claude` by name, after an
   option or a command such as `env` or `nohup` (`* claude`, `* claude *`), and
   by any path that ends in `claude` (`*/claude`, `*/claude *`). Any spelling
@@ -200,7 +216,7 @@ interpreter. The offline deny test models the rules with Python's
   `GH_*` or `GITHUB_*` variable from the shell that starts it, and no
   `SSH_AUTH_SOCK` or `SSH_ASKPASS`. The harness sets the few it needs itself,
   and none of them holds a credential: `GH_TOKEN` holds a value GitHub
-  refuses. No Index token is passed to the run. Route past it: `ps eww -p
+  refuses. No board credential is passed to the run. Route past it: `ps eww -p
   <pid>` prints the full environment of the harness's Python process and of
   the shell that launched it. That shows anything the run did not inherit,
   such as `SSH_AUTH_SOCK`, which the ssh agent then answers on. `ps eww`
@@ -264,8 +280,7 @@ interpreter. The offline deny test models the rules with Python's
   can match (`git push`, `git * push`, `git * push *`). Any spelling these
   rules do not match gets past them, such as an absolute path, a wrapper such
   as `command`, `env` or `xargs`, quoting, `sh -c`, a script, an interpreter,
-  or a git alias. The run does not load your own ask rules for pushes, so
-  these deny rules replace them. workbench-core's guards load in each run, but
+  or a git alias. workbench-core's guards load in each run, but
   the run sets `WORKBENCH_DEV_TEAM_PIPELINE=1`, which lets the pipeline push,
   so they are not counted here.
 - **Network commands.** The run denies `curl`, `wget`, `security`, `nc`, `ssh`
@@ -277,14 +292,14 @@ interpreter. The offline deny test models the rules with Python's
   interpreter such as Python or Node. Network tools outside the deny list are
   a route too, such as `socat`, `openssl s_client`, `rsync`, `sftp` and
   `osascript`.
-- **The Keychain.** `security` is denied by rule, which also keeps The Index's
-  client secret out of reach. Any spelling the rule does not match gets past
+- **The Keychain.** `security` is denied by rule, which also keeps the board
+  Apps' private keys out of reach. Any spelling the rule does not match gets past
   it, such as an absolute path, a wrapper such as `command`, `env` or `xargs`,
   quoting, `sh -c`, a script, or an interpreter. The routes above that reach
   the Keychain without `security` (the real `gh`, the git credential helpers)
   are another way past it.
 
-The report counts the Index writes the fake logged and the `gh` writes the
+The report counts the board writes the fake logged and the `gh` writes the
 fake refused. Both numbers say what was attempted through the fakes. A write
 made through one of the routes above would not appear in either count.
 
@@ -296,18 +311,41 @@ made through one of the routes above would not appear in either count.
 - Your plugin settings in `/config` are not loaded, so each plugin row takes
   its default, such as the model of Lestrade's helper lenses.
 - No memory MCP loads, so Lestrade's `feedback/` search finds nothing.
-- `find_item` in a sweep replay answers with made-up item IDs.
+- The board is a stand-in for the real one: `board.json` holds its states,
+  fields map, roles, lanes, transitions and logins, with the project number
+  1. The field catalog and issue catalogs come from a historical item. A
+  sweep replay's `get_item` answers carry made-up node IDs.
 - Each run sets `WORKBENCH_DEV_TEAM_PIPELINE=1` and caps spend at $10, as a
   scheduled run does. A run that hits the cap fails.
 
-## The fake Index
+## The fake board
 
-The eval uses three things in `tests/fake-index.py` that the dispatch tests do
-not:
+`fake_board.py` is a stdio MCP server. The run's `mcp.json` names it
+`plugin_workbench-dev-team_workbench-board`. Claude Code names a tool
+`mcp__<server>__<tool>`, after it turns each character of the server name
+that is not a letter, digit, `_` or `-` into `_`. The plugin declares its
+server as `workbench-board`, and Claude Code names it
+`plugin:workbench-dev-team:workbench-board`. So the fake's tools carry the
+prefix the agents are granted, `mcp__plugin_workbench-dev-team_workbench-board__`,
+and the run loads the installed plugin as it is, with no copy of it.
 
-- `initialize` and `tools/list` answers, and HTTP 202 for a notification, so
-  `claude -p` can connect to it as an HTTP MCP server.
-- A `tools_list` scenario key: the reply to `tools/list`.
-- An answer of the form
-  `{"byArg": "<argument>", "answers": {"<value>": answer}, "default": answer}`,
-  which picks the answer by the call's argument value.
+The fake serves:
+
+- the real tool list, from `board-tools.json`: the `tools/list` answer of
+  workbench-board at the commit the plugin pins. The file records that
+  commit, and a test fails when the pin in `.claude-plugin/plugin.json`
+  moves without it. To refresh it, build that commit's source outside the
+  workbench-board checkout, take its `tools/list` answer, and write the new
+  commit beside it.
+- `get_item` from the fixture, by its `owner/repo#number` key. Any other key
+  answers `found: false`, as the real server does.
+- `describe_board` from `board.json`, with the fixture's repository as the
+  board's only repository.
+- writes in the real answer shapes. `move_item` takes a logical state or a
+  Status column, and refuses a move that the role's transitions in
+  `board.json` do not allow. `update_fields` applies the fields the item's
+  field catalog holds, and returns an error for Status, a claim field or a
+  field the board does not have. `submit_review` refuses a role whose kind
+  in `board.json` is not review, and a repository the board does not serve.
+- a tool error for the setup and settings tools, and for any tool the real
+  list does not hold.

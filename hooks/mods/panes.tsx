@@ -65,12 +65,12 @@ export function runsTree({ Box, Text }: Draw, view: RunsView, room: number): Ren
   )
 }
 
-const LANE_TITLE = { unrefined: 'Unrefined (Lestrade)', review: 'Review (Holmes)', development: 'Development (Watson)' } as const
+const LANE_TITLE = { lestrade: 'Lestrade', holmes: 'Holmes', watson: 'Watson' } as const
 
 // How many items a lane holds: the count, or "25+" when the list came back full.
 const countOf = (lane: { limit: number; items: BoardItem[] }): string => (lane.items.length >= lane.limit ? `${lane.limit}+` : String(lane.items.length))
 
-const refOf = (item: BoardItem): string => `${item.number === null ? `item ${item.id}` : `${item.isPr ? 'PR ' : ''}#${item.number}`} ${item.repo ?? ''}`.trimEnd()
+const refOf = (item: BoardItem): string => `${item.isPr ? 'PR ' : ''}${item.key}`
 
 // How many items each lane lists under its count.
 export const TOP_ITEMS = 3
@@ -86,12 +86,11 @@ function laneRows({ Box, Text }: Draw, name: keyof typeof LANE_TITLE, lane: Boar
       </Box>
     )
   }
-  const claimed = name === 'development' ? lane.items.filter(item => item.claimedAt !== null).length : 0
   return (
     <Box key={`lane-${name}`} flexDirection="column">
       <Text>
         <Text bold>{LANE_TITLE[name]}</Text>
-        {` ${countOf(lane)}${claimed > 0 ? ` · ${claimed} claimed` : ''}`}
+        {`${lane.states.length > 0 ? ` (${lane.states.join(', ')})` : ''} ${countOf(lane)}`}
       </Text>
       {lane.items.slice(0, TOP_ITEMS).map(item => (
         <Text dimColor wrap="truncate-end">
@@ -105,10 +104,9 @@ function laneRows({ Box, Text }: Draw, name: keyof typeof LANE_TITLE, lane: Boar
 export function boardTree(draw: Draw, view: BoardView, cadenceMs: number): RenderElement {
   const { Box, Text } = draw
   const board = view.board
-  const claimed = board && !('error' in board.development) ? board.development.items.filter(item => item.claimedAt !== null) : []
   const status =
     view.attemptedAt === 0
-      ? 'Fetching the board from The Index.'
+      ? 'Fetching the board.'
       : `${board && view.boardAt !== undefined ? `Fetched ${clockOf(view.boardAt)}` : 'Not fetched'} · next fetch after ${clockOf(view.attemptedAt + cadenceMs)}`
   return (
     <Box flexDirection="column">
@@ -120,17 +118,9 @@ export function boardTree(draw: Draw, view: BoardView, cadenceMs: number): Rende
           <Text color="error">{`The last fetch failed: ${view.error}`}</Text>
         </Box>
       )}
-      {board && laneRows(draw, 'unrefined', board.unrefined)}
-      {board && laneRows(draw, 'review', board.review)}
-      {board && laneRows(draw, 'development', board.development)}
-      {claimed.length > 0 && (
-        <Box key="claimed" flexDirection="column">
-          <Text bold>Claimed</Text>
-          {claimed.map(item => (
-            <Text wrap="truncate-end">{`  ${refOf(item)}  since ${item.claimedAt}`}</Text>
-          ))}
-        </Box>
-      )}
+      {board && laneRows(draw, 'lestrade', board.lestrade)}
+      {board && laneRows(draw, 'holmes', board.holmes)}
+      {board && laneRows(draw, 'watson', board.watson)}
       {view.escalated.length > 0 && (
         <Box key="escalated" flexDirection="column">
           <Text bold color="warning">

@@ -16,8 +16,8 @@ export type Family = 'watson' | 'holmes' | 'lestrade'
 // its token, so a mode type dispatched by name still runs the mode its prompt
 // calls for.
 const FAMILIES: Readonly<Record<Family, readonly string[]>> = {
-  watson: ['watson', 'watson-direct', 'watson-index', 'watson-external'],
-  holmes: ['holmes', 'holmes-local', 'holmes-index', 'holmes-external'],
+  watson: ['watson', 'watson-direct', 'watson-board', 'watson-external'],
+  holmes: ['holmes', 'holmes-local', 'holmes-board', 'holmes-external'],
   lestrade: ['lestrade', 'lestrade-item', 'lestrade-sweep', 'lestrade-external'],
 }
 
@@ -29,13 +29,10 @@ export function familyOf(subagentType: string | undefined): Family | undefined {
 }
 
 const SPACE = '[ \\t\\r\\v\\f]*'
-const ITEM_ID = new RegExp(`^${SPACE}Item ID:${SPACE}[0-9]+${SPACE}$`)
-const BARE_INTEGER = new RegExp(`^${SPACE}[0-9]+${SPACE}$`)
-const BARE_ID = new RegExp(
-  `^${SPACE}(?:[0-9]+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|PVTI_[A-Za-z0-9_-]+)${SPACE}$`,
-)
+const ITEM_KEY = '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*'
+const ITEM_ID = new RegExp(`^${SPACE}Item ID:${SPACE}(${ITEM_KEY})${SPACE}$`)
 const REPO_SWEEP = new RegExp(`^${SPACE}Repo sweep:${SPACE}[^ \\t\\r\\v\\f/]+/[^ \\t\\r\\v\\f/]+${SPACE}$`)
-const external = (kind: string): RegExp => new RegExp(`^${SPACE}External ${kind}:${SPACE}[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*${SPACE}$`)
+const external = (kind: string): RegExp => new RegExp(`^${SPACE}External ${kind}:${SPACE}${ITEM_KEY}${SPACE}$`)
 const EXTERNAL_ISSUE = external('issue')
 const EXTERNAL_REVIEW = external('review')
 const EXTERNAL_CRITERIA = external('criteria')
@@ -47,10 +44,9 @@ function isWhole(prompt: string, ...tokens: RegExp[]): boolean {
   return lines.length === 1 && tokens.some(token => token.test(lines[0] ?? ''))
 }
 
-// The item id of a prompt that is the whole token `Item ID: <n>`, or undefined.
 export function itemIdOf(prompt: string): string | undefined {
   if (!isWhole(prompt, ITEM_ID)) return undefined
-  return /[0-9]+/.exec(prompt.split('\n').find(line => NONBLANK.test(line)) ?? '')?.[0]
+  return ITEM_ID.exec(prompt.split('\n').find(line => NONBLANK.test(line)) ?? '')?.[1]
 }
 
 // The mode agent a dispatch runs, as a full type. Anything but a whole-prompt
@@ -61,12 +57,12 @@ export function modeTypeOf(family: Family, prompt: string): string {
   switch (family) {
     case 'watson':
       if (isWhole(prompt, EXTERNAL_ISSUE)) return `${PLUGIN}:watson-external`
-      return `${PLUGIN}:${isWhole(prompt, ITEM_ID, BARE_ID) ? 'watson-index' : 'watson-direct'}`
+      return `${PLUGIN}:${isWhole(prompt, ITEM_ID) ? 'watson-board' : 'watson-direct'}`
     case 'holmes':
       if (isWhole(prompt, EXTERNAL_REVIEW)) return `${PLUGIN}:holmes-external`
-      return `${PLUGIN}:${isWhole(prompt, ITEM_ID, BARE_ID) ? 'holmes-index' : 'holmes-local'}`
+      return `${PLUGIN}:${isWhole(prompt, ITEM_ID) ? 'holmes-board' : 'holmes-local'}`
     case 'lestrade':
-      if (isWhole(prompt, ITEM_ID, BARE_INTEGER)) return `${PLUGIN}:lestrade-item`
+      if (isWhole(prompt, ITEM_ID)) return `${PLUGIN}:lestrade-item`
       if (isWhole(prompt, REPO_SWEEP)) return `${PLUGIN}:lestrade-sweep`
       if (isWhole(prompt, EXTERNAL_CRITERIA)) return `${PLUGIN}:lestrade-external`
       return `${PLUGIN}:lestrade`
@@ -105,7 +101,7 @@ export function knobsOf(configText: string | undefined, family: Family): Knobs {
 
 export const CONFIG_MODES: Readonly<Record<string, Family>> = {
   [`${PLUGIN}:holmes-local`]: 'holmes',
-  [`${PLUGIN}:holmes-index`]: 'holmes',
+  [`${PLUGIN}:holmes-board`]: 'holmes',
   [`${PLUGIN}:holmes-external`]: 'holmes',
   [`${PLUGIN}:lestrade-item`]: 'lestrade',
 }
@@ -149,7 +145,7 @@ export const withConfigLine = (prompt: string, line: string): string =>
 
 export const LENS_TYPE = `${PLUGIN}:holmes-lens`
 
-const HOLMES_MODE = /(^|[:/])holmes(-local|-index|-external)?$/iu
+const HOLMES_MODE = /(^|[:/])holmes(-local|-board|-external)?$/iu
 export const isHolmesMode = (type: string | undefined): boolean => type !== undefined && HOLMES_MODE.test(type.trim())
 
 // The type a Holmes spawn runs as: holmes-lens, whatever the call named, or a

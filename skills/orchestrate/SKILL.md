@@ -15,7 +15,7 @@ Load each with this one, before its path:
 
 - `/workbench-dev-team:orchestrate-github` — any GitHub action: a PR review,
   a comment, an issue, a merge, triage, a status check, or opening a PR.
-- `/workbench-dev-team:orchestrate-modes` — an `Item ID: <n>` or
+- `/workbench-dev-team:orchestrate-modes` — an `Item ID: <owner/repo#n>` or
   `Repo sweep: <owner/repo>` dispatch, Holmes on Direct-mode work or a
   committed range, or the dispatcher, a mode, the model or the effort.
 
@@ -23,24 +23,24 @@ Load each with this one, before its path:
 
 | Agent | `subagent_type` | Role | Input contract |
 |---|---|---|---|
-| Inspector Lestrade | `workbench-dev-team:lestrade` | Triage — AC + WSJF; blocker sweeps | `Item ID: <n>` (triage one item) **or** `Repo sweep: <owner/repo>` (a repo's blocker sweep) |
-| Dr. Watson | `workbench-dev-team:watson` | Development | `Item ID: <n>` (board item) **or** the six-slot brief (Direct mode, ad-hoc dev) |
-| Sherlock Holmes | `workbench-dev-team:holmes` | Code review | `Item ID: <n>` (board PR review) **or** the six-slot brief (Local mode, uncommitted tree or committed range) |
+| Inspector Lestrade | `workbench-dev-team:lestrade` | Triage — AC + WSJF; blocker sweeps | `Item ID: <owner/repo#n>` (triage one item) **or** `Repo sweep: <owner/repo>` (a repo's blocker sweep) |
+| Dr. Watson | `workbench-dev-team:watson` | Development | `Item ID: <owner/repo#n>` (board item) **or** the six-slot brief (Direct mode, ad-hoc dev) |
+| Sherlock Holmes | `workbench-dev-team:holmes` | Code review | `Item ID: <owner/repo#n>` (board PR review) **or** the six-slot brief (Local mode, uncommitted tree or committed range) |
 
 ## Agent choice — three specialists, and how to tell them apart
 
 **Three destinations, and the shape of the request names which one.**
 
 - **Development — Watson.** The request ends in a changed file: code, tests,
-  config, docs, a one-line fix, in Index mode or Direct mode. Never
+  config, docs, a one-line fix, in Board mode or Direct mode. Never
   `general-purpose` for work that produces a diff.
 - **Triage — Lestrade.** The request is about an item nobody has specified yet:
   write the acceptance criteria, score it, size it, find what blocks it.
 - **Review — Holmes.** The request judges work already written, and the answer is
-  a verdict rather than a diff. Index mode when a board item and its PR exist;
-  Local mode when the work is still an uncommitted tree, which is how every
-  Watson Direct-mode run comes back, or a PR with no board item, reviewed as
-  its committed range.
+  a verdict rather than a diff. Board mode when a board item and its PR exist;
+  Local mode for Watson's Direct-mode commits, reviewed as their committed
+  range, for an uncommitted tree, or a PR with no board item, reviewed as its
+  committed range.
 
 `/develop` §1 holds the discovery rule. Never restate or pre-decide it in a
 prompt. Why: `references/brief-rationale.md`.
@@ -59,8 +59,8 @@ read-only research and reviews of a finished tree. Never serialize out of habit.
 
 **Local work has no count cap.** Local work is this session, Watson's Direct
 mode, Holmes's Local mode, and research. Dispatch as many sub-agents as there
-are independent units. The Index pipeline stays limited: one Watson per
-scheduled tick, and every Index-mode cap stays.
+are independent units. The board pipeline stays limited: one Watson per
+scheduled tick, and every Board-mode cap stays.
 
 **Same-repo work splits into parallel units you provision.** A unit touches only
 its own files and needs no other unit's work. Give each a ledger worktree and
@@ -71,7 +71,7 @@ brief: the short one then waits behind the long one. How:
 
 **Only for units you dispatched,** unasked, land each after review with
 `git merge --squash` into the feature tree, never `--no-ff`, cherry-pick,
-rebase or reset. One commit follows the green final run. Only then remove each
+rebase or reset. Commit each landing right away. Only then remove each
 worktree, branch and database. Catch up or sync unasked, never while units
 are out. To sync a branch with its own remote, run `git fetch --all`, then
 `git pull`, then `git push`, never a rebase or a hand-run merge.
@@ -121,45 +121,43 @@ Why: `references/brief-rationale.md`.
    else — for Watson's Direct mode, Holmes's Local mode, and the read-only
    `Explore`, `Plan`, and `general-purpose` runs alike (why:
    `references/brief-rationale.md`). Three shapes are exempt: the two
-   machine-built tokens (`Item ID: <n>` and `Repo sweep: <owner/repo>`, between
-   them every Lestrade dispatch and every Holmes Index-mode dispatch), and a
+   machine-built tokens (`Item ID: <owner/repo#n>` and `Repo sweep: <owner/repo>`, between
+   them every Lestrade dispatch and every Holmes Board-mode dispatch), and a
    specialist's own fan-out, inside the orchestrator boundary. Read the fan-out
    exemption as a boundary, never as a list of agents (why:
-   `references/brief-rationale.md`). A Watson or Holmes `Item ID: <n>` run
+   `references/brief-rationale.md`). A Watson or Holmes `Item ID: <owner/repo#n>` run
    needs no `Acceptance:` slot: the item's acceptance criteria, written by
    Lestrade at triage, are its Acceptance list.
 
-### Direct-mode work comes back uncommitted
+### Direct-mode work comes back committed
 
-**Watson's Direct mode ends in an uncommitted tree, a diff summary, the full
-`git status` list, and a proposed message.** You take the uncommitted tree from
-there. The status list can hold files Watson did not make, such as the human's
-own edits, so read the tree itself, never only the report's file list. Never
-send the agent back to commit: Holmes reviews the tree, and the task gets one
-commit, of the tree the green final run saw.
+**Commit as the work goes, and push nothing until the end.** Watson commits
+his Direct-mode work on the brief's branch, and hands back the commits, a diff
+summary, and the full `git status` list. Commit your own changes the same way.
+The status list can hold files Watson did not make, such as the human's own
+edits, so read the tree itself, never only the report's file list. Holmes
+reviews the commits as their committed range.
 
-**The full suite runs once, last.** This is the one test timeline:
+**The full suite runs once, last.** Any agent may run any test, the full suite
+included. This is the one test timeline:
 
-- Watson runs the tests he wrote and the existing tests that cover the files
-  he changed. No sub-agent runs the full suite: it hands back.
-- A Holmes review pass runs only the tests that cover the change.
-- When every Holmes concern is fixed, or no review ran, ask the human through
-  `AskUserQuestion` whether they run the full suite or Holmes does. On the
-  Holmes pick, dispatch Holmes on a brief whose `Goal:` begins
-  `Final suite run:`. A red run goes to Watson as a bounded fix, and the
-  question repeats.
-- **Commit and push after a green run, unasked.** A plain commit and an
-  ordinary push run with no question, on any branch. These always ask: a
-  merge or pull into the default branch, a rebasing pull, a release, a history
-  rewrite, a branch reset, a remote-tracking ref update, `gh alias set`, and a
-  default-branch API write.
-- On an Index-mode PR, CI is that final run, and Holmes adds none. In a
+- Watson runs the tests that prove his change.
+- A Holmes review pass runs the tests that cover the change.
+- When every Holmes concern is fixed, or no review ran, dispatch Holmes on a
+  brief whose `Goal:` begins `Final suite run:`. Ask the human nothing first.
+  Its `Workdir:` names the branch and no range: Holmes runs the suite on the
+  branch as it stands.
+- A red run goes to Watson as a bounded fix, and the final run repeats.
+- **After a green run, push once, unasked.** A plain commit and an ordinary
+  push run with no question, on any branch. Then ask the human whether the
+  branch lands through a pull request or a local merge: the merge-approval
+  question. These always ask: a merge or pull into the default branch, a
+  rebasing pull, a release, a history rewrite, a branch reset, a
+  remote-tracking ref update, `gh alias set`, and a default-branch API write.
+- On a Board-mode PR, CI is that final run, and Holmes adds none. In a
   plugin repo, Watson also runs `claude plugin test .`.
 
-No brief slot asks for a test run outside this timeline. Never run the full
-suite yourself. workbench-core's Full-suite gate enforces this rule. A deny
-from the gate means the rule worked. Do not route around it: ask the human who
-runs it.
+No brief slot asks for a test run outside this timeline.
 Why: `references/brief-rationale.md`.
 
 ## The brief — six slots, on every handoff
@@ -214,8 +212,8 @@ Each slot's full rule, and what a brief must carry:
 - **`Unit:`** — optional, never a slot:
   `Unit: 2 of 4, the focus ring. Meets AC3, AC4.` The full criteria list may
   stay in `Acceptance:` for context.
-- **`Done when:`** — where the task stops, such as the change handed back
-  uncommitted, not what the result must satisfy.
+- **`Done when:`** — where the task stops, such as the change committed and
+  handed back, not what the result must satisfy.
 
 Every slot is required, and every dev-team agent refuses a brief that drops one.
 **There is no length limit on the reasoning in `Context:`:** write it at

@@ -8,8 +8,10 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import type { MockClock } from 'claude-code/testing'
 import type { On, PromptComposeSection } from 'claude-code'
 
+import { pluginRootContextOf } from '../hooks/mods/plugin-root'
 import { OMITS_CLAUDE_MD, RULES, RULES_ID, SECTION, isRulesLane, withRules } from '../hooks/mods/session-rules'
 import { placeShared as withShared } from './placement'
+import { PLUGIN_ROOT } from './world'
 
 const HOME = '/Users/tester'
 const NOTICES = `${HOME}/.claude-workbench/warmup-notices.md`
@@ -116,9 +118,11 @@ describe('AC2: the dev-team section is byte-identical across a reload, a notices
   })
 
   test('the rules keep their pinned bytes, and leave commit approval to workbench-core as of 2026-10-22', () => {
-    expect(RULES.length).toBe(1239)
-    expect(fingerprint(RULES)).toBe('6181a899')
-    expect(RULES).toContain('The orchestrator takes the uncommitted tree from there.')
+    expect(RULES.length).toBe(1449)
+    expect(fingerprint(RULES)).toBe('47b42381')
+    expect(RULES).toContain('During development Watson and the orchestrator commit as the work goes, and push nothing until the end.')
+    expect(RULES).toContain('Holmes runs the full suite at the end with no question first')
+    expect(RULES).not.toContain('uncommitted')
     expect(RULES).not.toMatch(/Commit it|approv|\bpicks?\b|typed|AskUserQuestion|release|whole tree|one commit/i)
   })
 })
@@ -233,7 +237,7 @@ describe('the rules never run into the next text, under either hook nesting', ()
 
 describe('lanes: every session gets the rules but a WORKBENCH_SKIP_WARMUP=1 run', () => {
   test('a top-level --agent run gets them', async ($, on) => {
-    engine(on, { env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:watson-index' } })
+    engine(on, { env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:watson-board' } })
     expect(ours((await $.prompt.compose(COMPOSE)).sections)).toEqual([PLACED])
   })
 
@@ -262,10 +266,10 @@ describe('SubagentStart: a sub-agent gets the rules as context', () => {
     expect(result.additionalContext).toEqual(['BENEATH', RULES])
   })
 
-  test('a dev-team agent gets them too', async ($, on) => {
+  test('a dev-team agent gets them too, then its plugin root', async ($, on) => {
     engine(on)
     const result = await $.classic.SubagentStart(subagentStart('workbench-dev-team:watson-direct'))
-    expect(result.additionalContext).toEqual(['BENEATH', RULES])
+    expect(result.additionalContext).toEqual(['BENEATH', RULES, pluginRootContextOf(PLUGIN_ROOT)])
   })
 
   test('a fork gets none, since its inherited system prompt already holds the section', async ($, on) => {

@@ -1,33 +1,38 @@
 ---
-description: Configure the workbench-dev-team plugin — verify prerequisites, check Keychain credentials, register The Index MCP, move an old agent config into /config, install the dispatcher, and install the Dispatch prompt into the workbench-dev-team-dispatch scheduled task. Re-run after a plugin update, after a cadence change, or to refresh the OAuth bearer token (annual).
+description: Configure the workbench-dev-team plugin — verify prerequisites, check Keychain credentials, prepare each board through workbench-board's setup tools, name the board owners in /config, move an old agent config into /config, install the dispatcher, and install the Dispatch prompt into the workbench-dev-team-dispatch scheduled task. Re-run after a plugin update, after a cadence change, or to add a board owner.
 disable-model-invocation: true
 ---
 
 The user has invoked `/workbench-dev-team:setup`. Walk them through the one-time
-(or annual-refresh) configuration of the plugin.
+configuration of the plugin.
 
-This command is fully idempotent — re-running is safe at any time. It will skip
-already-satisfied steps, refresh the OAuth bearer token (1-year lifetime),
-replace the installed dispatcher with the current one, and refresh the Dispatch
-task's prompt and schedule.
+This command is fully idempotent — re-running is safe at any time. It skips
+already-satisfied steps, changes nothing on a board that is already set up,
+replaces the installed dispatcher with the current one, and refreshes the
+Dispatch task's prompt and schedule.
 
 Dispatch is the Claude scheduled task `workbench-dev-team-dispatch`. On every
-run it polls The Index and runs `~/.claude-workbench/bin/dispatch-agent.sh`
-once per item. Its prompt ships as `scheduled-tasks/orchestrator.md`. Setup
-installs the dispatcher, keeps the task's two allow rules, and creates the task
-when it is missing or updates its prompt and schedule when it exists. It never
-deletes or disables the task, and it never removes its allow rules.
+run it reads the boards through workbench-board and runs
+`~/.claude-workbench/bin/dispatch-agent.sh` once per item. Its prompt ships as
+`scheduled-tasks/orchestrator.md`. Setup installs the dispatcher, keeps the
+task's two allow rules, and creates the task when it is missing or updates its
+prompt and schedule when it exists. It never deletes or disables the task, and
+it never removes its allow rules.
 
-Every plain setting (models, efforts, budgets, fan-out, the Dispatch cadence)
-is a row in `/config`, not a question here. This command keeps only the steps
-that need a model: Keychain secrets the user stores, the questions it asks, and
-the scheduled-tasks tools that install the Dispatch task.
+Every plain setting (models, efforts, budgets, fan-out, the Dispatch cadence,
+the board owners) is a row in `/config`. This command keeps only the steps that
+need a model: Keychain secrets the user stores, the board tools, the questions
+it asks, and the scheduled-tasks tools that install the Dispatch task.
 
 ## Constants
 
 ```text
-The Index MCP URL:    https://the-index.mikebronner.dev/mcp
-The Index OAuth URL:  https://the-index.mikebronner.dev/oauth/token
+Board server:          workbench-board, declared in .claude-plugin/plugin.json.
+                       Claude Code starts it with npx from the pinned GitHub ref
+                       github:mike-bronner/workbench-board#<commit>, never from npm.
+Board tools:           mcp__plugin_workbench-dev-team_workbench-board__<tool>
+Board settings:        .workbench-board.yml in each owner's <owner>/.github repository
+App keys:              Keychain service workbench-board, accounts build-app and review-app
 Log directory:         ~/.claude-workbench/dev-team-logs
 Settings:              /config rows, kept in ~/.claude/settings.json
                        under pluginConfigs["workbench-dev-team@claude-workbench"]
@@ -72,7 +77,7 @@ Run a single Bash check for the host tools the rest of the script needs:
 
 ```bash
 missing=""
-for cmd in gh jq security git curl; do
+for cmd in gh jq security git node npx; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     missing="$missing $cmd"
   fi
@@ -82,14 +87,28 @@ if test -n "$missing"; then
   echo "   Install the missing tools and re-run /workbench-dev-team:setup."
   exit 1
 fi
-echo "✅ gh, jq, security, git, curl all present"
+node_major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null)
+case "$node_major" in
+  ''|*[!0-9]*) node_major=0 ;;
+esac
+if test "$node_major" -lt 22; then
+  echo "❌ Node.js $(node --version 2>/dev/null) is too old. workbench-board needs Node.js 22 or later."
+  exit 1
+fi
+if ! gh auth status >/dev/null 2>&1; then
+  echo "❌ gh is not logged in. Run gh auth login, then re-run /workbench-dev-team:setup."
+  exit 1
+fi
+echo "✅ gh (logged in), jq, security, git, node $(node --version), npx all present"
 ```
 
 Do not check for `claude` — we're already running inside a Claude Code session.
 
-`curl` fetches the OAuth token in Step 4, and the `/dev-team-board` pane mints
-its own token and fetches The Index with `curl` and `jq`, through
-`bin/dispatch-tick.sh --board`.
+Node.js 22 or later and `npx` run workbench-board, the plugin's board server.
+Claude Code starts it with `npx` from the pinned GitHub ref in
+`.claude-plugin/plugin.json`. workbench-board is not on npm, so never install
+it from npm. The board's setup tools in Step 4 act as the person's `gh` login,
+so `gh` must be logged in.
 `jq` is also here because the pipeline's permission hook
 (`hooks/scripts/pipeline-scope.sh`) reads its payload with it, and without it
 the hook allows nothing, so a missing tool blocks the pipeline rather than
@@ -97,13 +116,14 @@ letting it through unchecked. The review guard runs in the plugin's hooks
 module, on workbench-core's `$.workbench` noun, and needs no host tool.
 
 If any prerequisite is missing, stop and tell the user how to install it
-(`brew install gh jq` for the common case; `security` and `curl` ship with
-macOS; `git` comes with the Xcode Command Line Tools,
-`xcode-select --install`).
+(`brew install gh jq node` for the common case; `security` ships with macOS;
+`git` comes with the Xcode Command Line Tools, `xcode-select --install`). When
+Node.js was missing or too old, the board server did not start in this session
+either, so the user restarts Claude Code after the install.
 
 ## Step 3 — Check Keychain credentials
 
-Four entries are required. Check each one with its service spelled out, as
+Two entries are required. Check each one with its service spelled out, as
 below. The standing rule every session carries applies here: read only the
 Keychain entries setup's own processes use, store a secret only in the
 Keychain, and never show one. Setup still never stores a secret itself,
@@ -112,92 +132,367 @@ missing entry, give the human the `!` command to run, then run the check again.
 
 ```bash
 missing=""
-security find-generic-password -s the-index-mcp -a client-id >/dev/null 2>&1 \
-  && echo "✅ the-index-mcp / client-id" || missing="$missing the-index-mcp/client-id"
-security find-generic-password -s the-index-mcp -a client-secret >/dev/null 2>&1 \
-  && echo "✅ the-index-mcp / client-secret" || missing="$missing the-index-mcp/client-secret"
 security find-generic-password -s github-cli -a token >/dev/null 2>&1 \
   && echo "✅ github-cli / token" || missing="$missing github-cli/token"
 security find-generic-password -s claude-code -a oauth-token >/dev/null 2>&1 \
   && echo "✅ claude-code / oauth-token" || missing="$missing claude-code/oauth-token"
-[ -z "$missing" ] && echo "✅ All four Keychain entries are present" || echo "⚠  Missing:$missing"
+test -z "$missing" && echo "✅ Both Keychain entries are present" || echo "⚠  Missing:$missing"
 ```
 
 For each missing entry, show the human its command below, and ask them to run
-it in this session with the `!` prefix. Each `-w` comes last with no value, so
-`security` asks for the secret at a hidden prompt, and the secret never reaches
-the conversation or the shell history. The one exception is the gh entry: its
-`-w "$(gh auth token)"` puts the token on that command line while `security`
-runs, where another process on the machine could briefly see it.
+it in this session with the `!` prefix. No secret reaches the conversation, the
+shell history or a command line that another process can see.
 
-- `the-index-mcp / client-id`, The Index OAuth client ID:
-  `! security add-generic-password -s the-index-mcp -a client-id -U -w`
-- `the-index-mcp / client-secret`, The Index OAuth client secret:
-  `! security add-generic-password -s the-index-mcp -a client-secret -U -w`
 - `github-cli / token`, the GitHub token for dispatched agents. `gh` must be
-  logged in first (`gh auth login`). This one reads the token from `gh`, so
-  there is no prompt:
-  `! security add-generic-password -s github-cli -a token -U -w "$(gh auth token)"`
+  logged in first (`gh auth login`). This one reads the token from `gh`, and
+  `printf`, a shell builtin, hands it to `security` on its input. When `gh`
+  gives no token, it stores nothing:
+  `! t=$(gh auth token 2>/dev/null); if test -n "$t"; then printf 'add-generic-password -s github-cli -a token -U -w %s\n' "$t" | security -i; else echo "gh gave no token, so nothing was stored. Run gh auth login first."; fi`
 - `claude-code / oauth-token`, the Claude Code OAuth token for the headless
   `claude -p` runs Dispatch starts. The human gets one by running
   `claude setup-token` in a separate terminal (it starts with
-  `sk-ant-oat01-`), then pastes it at the prompt of:
+  `sk-ant-oat01-`), then pastes it at the hidden prompt of:
   `! security add-generic-password -s claude-code -a oauth-token -U -w`
 
 When the human says they ran them, run the check block again. If an entry is
 still missing, stop, and say which one.
 
-## Step 4 — Fetch OAuth bearer token
+## Step 4 — Prepare the boards with workbench-board
+
+workbench-board is the plugin's board server. Claude Code starts it from
+`.claude-plugin/plugin.json`, with `npx`, at a pinned GitHub ref. Each board
+owner keeps its settings in `.workbench-board.yml` in its `<owner>/.github`
+repository. The setup and settings tools below act as the person's `gh` login,
+take no `role`, and refuse in CI.
+
+Run 4a once, then 4b to 4f once per board owner, in order. 4c runs for every
+organization owner, and 4d and 4e run only when their condition holds. Each step checks first, and
+changes nothing when its state is already in place. So a re-run on a machine
+whose boards are set up writes nothing to GitHub, the Keychain or `/config`.
+
+### 4a. Load the board tools and pick the owners
+
+The tools are deferred, so load them first:
+
+```
+ToolSearch  query: select:mcp__plugin_workbench-dev-team_workbench-board__describe_board,mcp__plugin_workbench-dev-team_workbench-board__check_setup,mcp__plugin_workbench-dev-team_workbench-board__setup_board,mcp__plugin_workbench-dev-team_workbench-board__propose_settings,mcp__plugin_workbench-dev-team_workbench-board__open_settings_pr
+```
+
+If the tools do not load, the board server did not start. Tell the human to
+check Step 2, restart Claude Code, and re-run setup. Skip Steps 4 and 5, and
+say so in the Step 8 summary.
+
+Then read the owners the `boardOwners` row names:
 
 ```bash
-CLIENT_ID=$(security find-generic-password -s "the-index-mcp" -a "client-id" -w)
-CLIENT_SECRET=$(security find-generic-password -s "the-index-mcp" -a "client-secret" -w)
+jq -r '.pluginConfigs["workbench-dev-team@claude-workbench"].options.boardOwners // ""' "$HOME/.claude/settings.json" 2>/dev/null
+```
 
-TOKEN_RESP=$(curl -q -sS -X POST "https://the-index.mikebronner.dev/oauth/token" \
-  -H "Content-Type: application/x-www-form-urlencoded" \
-  --data-urlencode "grant_type=client_credentials" \
-  --data-urlencode "client_id=$CLIENT_ID" \
-  --data-urlencode "client_secret=$CLIENT_SECRET" \
-  --data-urlencode "scope=index.mcp.read index.mcp.write")
+The owners are the GitHub logins it names, separated by commas or spaces.
 
-TOKEN=$(echo "$TOKEN_RESP" | jq -r '.access_token // empty')
-if [ -z "$TOKEN" ]; then
-  echo "❌ Could not fetch OAuth token"
-  echo "   Response: $TOKEN_RESP"
+- **When it names none**, ask through `AskUserQuestion` which owner's board the
+  team works. Offer `gh`'s active login (`gh api user --jq .login`) and each of
+  its organizations (`gh api user/orgs --jq '.[].login'`).
+- **When it names some**, ask whether to add another owner. Recommend "No, keep
+  the owners it names".
+
+### 4b. Read the owner's board
+
+Call `mcp__plugin_workbench-dev-team_workbench-board__describe_board` with
+`owner`. Then:
+
+- **The call fails.** The owner's settings file exists but does not load. Show
+  the error, which names no secret, and stop Step 4 for this owner. Never
+  propose a new file over one that fails to load. The human fixes the file in
+  `<owner>/.github`, then re-runs setup.
+- **`boards` is empty.** The owner has no settings file, so 4d runs.
+- **`boards` lists boards.** Compare each one with the two tables in 4d: its
+  `states` and each role's `lane` and `transitions`. When all of them match,
+  4d does not run. Otherwise tell the human what differs, and 4d runs and
+  opens a pull request that replaces the file.
+
+The owner type is each board's `owner_type`. With no board yet, read it with
+`gh api users/<owner> --jq .type`: `Organization` or `User`. Go on to 4c.
+
+### 4c. Create the build and review Apps (organization only)
+
+On an organization, the roles act as two GitHub Apps. The build App is shared
+by Lestrade and Watson. The review App is Holmes's, because GitHub refuses a
+review by the pull request's author. Run 4c for every organization owner,
+whatever 4b found, because this Mac can lack a key that the settings already
+name, as on a second machine or after a lost Keychain entry. A user-owned
+board uses token identities, so skip 4c there.
+
+Run this block with `BOARD_OWNER` set to the owner, and `PLUGIN_MANIFEST` set
+to `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`. It checks the Keychain
+for each App's key without reading the key. For each App with no key, it
+prints the `init` command at the ref the plugin starts the server from:
+
+```bash
+# >>> board-apps >>>
+BA_OWNER="${BOARD_OWNER:-}"
+BA_MANIFEST="${PLUGIN_MANIFEST:-}"
+case "$BA_OWNER" in
+  ''|-*|*-|*[!A-Za-z0-9-]*) BA_LOGIN=no ;;
+  *) BA_LOGIN=yes ;;
+esac
+if test "$BA_LOGIN" != yes || test "${#BA_OWNER}" -gt 39; then
+  echo "❌ '$BA_OWNER' is not a GitHub login. No App was checked."
   exit 1
 fi
-echo "✅ Fetched bearer token (1-year lifetime)"
+BA_PKG=$(jq -r '.mcpServers["workbench-board"].args[-1] // "" | ((capture("^\\$\\{WORKBENCH_BOARD_PACKAGE:-(?<p>.+)\\}$") | .p) // .)' "$BA_MANIFEST" 2>/dev/null)
+BA_PKG="${WORKBENCH_BOARD_PACKAGE:-$BA_PKG}"
+BA_REPO="github:mike-bronner/workbench-board#"
+BA_REF="${BA_PKG#"$BA_REPO"}"
+case "$BA_PKG" in
+  "$BA_REPO"*) BA_PINNED=yes ;;
+  *) BA_PINNED=no ;;
+esac
+case "$BA_REF" in
+  ''|*[!A-Za-z0-9._-]*) BA_PINNED=no ;;
+esac
+if test "$BA_PINNED" != yes; then
+  echo "❌ The plugin does not start workbench-board from a pinned GitHub ref. No App was checked. Update or re-install the plugin."
+  exit 1
+fi
+if ! command -v security >/dev/null 2>&1; then
+  echo "❌ security is missing, so the App keys could not be checked."
+  exit 1
+fi
+for BA_APP in build review; do
+  security find-generic-password -s workbench-board -a "$BA_APP-app" >/dev/null 2>&1
+  BA_RC=$?
+  if test "$BA_RC" -eq 0; then
+    echo "BOARD_APP $BA_APP present"
+  elif test "$BA_RC" -eq 44; then
+    echo "BOARD_APP $BA_APP missing: npx -y $BA_PKG init $BA_APP --org $BA_OWNER"
+  else
+    echo "❌ The Keychain could not be read for the $BA_APP App's key. Unlock it, then re-run setup."
+    exit 1
+  fi
+done
+# <<< board-apps <<<
 ```
 
-The token has roughly a 1-year lifetime — re-run this command annually (or
-whenever the OAuth client secret rotates) to refresh it.
+- **`BOARD_APP <app> present`.** The App exists and its key is in the
+  Keychain. Skip it. `init` refuses an App whose key the Keychain holds.
+- **`BOARD_APP <app> missing: <command>`.** Creating an App changes the
+  organization, so it needs the human's yes. Ask through `AskUserQuestion`.
+  The first and recommended option is "Setup starts `init` in a Terminal tab,
+  and you click Create and Install". The other is "Skip, and set up the board
+  later".
 
-## Step 5 — Register The Index MCP with Claude Code
+After the yes, start the printed command yourself in a visible Terminal tab,
+with its output written to a log in the session scratchpad, and watch the log
+with the `Read` tool:
 
-Claude Code's HTTP MCP client doesn't implement the OAuth 2.1
-`client_credentials` grant — `--client-id`/`--client-secret` flags are for
-interactive auth-code flows only. Headless registration uses the bearer token
-fetched in Step 4 via `--header`:
+```text
+osascript -e 'tell application "Terminal" to do script "<command> 2>&1 | tee <session scratchpad>/board-init-<app>.log"'
+```
+
+The human clicks only **Create GitHub App** and then **Install**. `init`
+prints the App's id and slug, which are not secret, and never prints the key.
+It stores the key in the Keychain, on `security`'s input, as service
+`workbench-board` and account `build-app` or `review-app`. Keep each App id
+for 4d. When an App's key was already present but 4d needs its id, ask the
+human for the App ID on the App's page in the organization's settings.
+
+If `init` fails, read its last log line to the human, and stop Step 4 for this
+owner. When the human clicked after `init` stopped waiting, the App exists with
+no stored key. The human removes that App in the organization's App settings,
+then re-runs setup.
+
+### 4d. Propose the settings and open their pull request
+
+Run 4d only when 4b found no settings file, or one that differs from the two
+tables below.
+
+1. Ask the human for the board's project number. `gh project list --owner
+   <owner>` lists them.
+2. Call `mcp__plugin_workbench-dev-team_workbench-board__propose_settings` with
+   `owner` and `project`. On an organization, pass `build_app_id` and
+   `review_app_id` from 4c. On a user-owned board, the proposal uses token
+   identities.
+3. Check the `proposal` it returns against the two tables below. The proposal
+   already maps all eight logical states and holds the three roles with these
+   lanes and transitions, so a difference is a defect to report, not an edit
+   to make. Leave its identities, claim fields and Flare map as they are.
+
+   The eight logical states, in this order, each mapped to one of the board's
+   Status columns:
+
+   | Logical state | What the plugin does there |
+   |---|---|
+   | `triage` | Lestrade writes the acceptance criteria. |
+   | `backlog` | The item waits for the human. |
+   | `ready` | Watson picks the item up. |
+   | `development` | Watson builds it. |
+   | `review` | Holmes reviews the pull request. |
+   | `approved` | The pull request waits for the human's merge. |
+   | `escalated` | The item waits for the human's decision. |
+   | `done` | The work is merged. |
+
+   `propose_settings` matches each state to a column by common names. A state
+   with no matching column gets a new column name, with `on_board: false`, and
+   `setup_board` adds that column in 4e. `unmapped_columns` lists the board's
+   columns that no state uses. Show the human the `states` and the
+   `unmapped_columns`. When the human wants a state on another column, edit
+   that state's column in `proposal.boards[0].statuses`.
+
+   Each role's lane and transitions:
+
+   | Role | Lane | Transitions |
+   |---|---|---|
+   | `lestrade` | `triage` | `triage` to `backlog` or `escalated` |
+   | `watson` | `ready`, `development` | `ready` to `development`; `development` to `review` or `triage`; `approved` to `review`; `ready`, `development`, `review` or `approved` to `escalated` |
+   | `holmes` | `review` | `review` to `approved`, `development` or `escalated` |
+
+   The proposal's board has no `fields` map, so add one at
+   `proposal.boards[0].fields`. Give it an entry for each WSJF field the board
+   has, mapped to the board's own field name: `business_value`,
+   `time_criticality`, `risk_reduction` and `job_size`. Set `priority` only
+   when the board's priority field is not named `Priority`, because
+   workbench-board uses the field named `Priority` when `priority` is left
+   out. An agent skips scoring when a WSJF field is missing.
+4. Call `propose_settings` again with only `owner` and the edited `proposal`,
+   to check it. When it refuses, fix what its messages name and check again.
+   When `inputs_needed` is not empty, fill each input first.
+5. Show the human the `file` and the `notes`. Ask through `AskUserQuestion`
+   whether to open the pull request.
+6. After the yes, call
+   `mcp__plugin_workbench-dev-team_workbench-board__open_settings_pr` with
+   `owner` and the accepted `proposal`. It opens a pull request in
+   `<owner>/.github`, and never merges it. A second run opens no second pull
+   request. When `<owner>/.github` is missing, read its answer to the human.
+
+The settings apply only after the human merges the pull request. Stop Step 4
+for this owner here. In the Step 8 summary, give the pull request's URL, and
+ask the human to merge it and re-run setup.
+
+### 4e. Repair the board
+
+Call `mcp__plugin_workbench-dev-team_workbench-board__check_setup` with
+`owner`, and read each entry of its `boards`:
+
+- **A board has `needs_setup` null.** The tool could not inspect the board.
+  Show its `error`, and stop Step 4 for this owner.
+- **A board has `conflicts`.** Show each conflict, and stop Step 4 for this
+  owner. `setup_board` refuses every board of the owner while one has a
+  conflict. The human fixes the field on the board, then re-runs setup.
+- **A board has `needs_setup` true, and no board has a conflict.** Call
+  `mcp__plugin_workbench-dev-team_workbench-board__setup_board` with `owner`.
+  It adds the missing Status columns, the claim and priority fields, and the
+  issue type PBI. It never renames, reorders, retypes or removes anything.
+  Read its top-level `message` to the human, and each `boards[]` entry's
+  `added` and `failed`. When `ok` is false, stop Step 4 for this owner.
+- **Every board has `needs_setup` false.** Call nothing more here. A re-run
+  lands here.
+
+`issue_type` is an object. In `check_setup`'s answer, read each board's
+`issue_type.state`. In `setup_board`'s answer, read the top-level
+`issue_type.result`. When either is `disabled`, tell the human to turn the PBI
+issue type back on in the organization's settings.
+
+`workflows` is an object too. A new GitHub project turns on built-in
+workflows, such as "Item closed" and "Pull request merged". Each one sets an
+item's Status by itself, outside the roles' transitions. In `check_setup`'s
+answer, read each board's `workflows`, whichever case above applies:
+
+- **`workflows.status_setting` lists names.** Warn the human, and name each
+  workflow. Tell them to open the project on GitHub, then its Workflows, and
+  turn off each one the team's flow does not want. A workflow they keep must
+  set a column that a state maps. When `workflows.warning` is present, show it
+  and the `workflows.unmapped_columns`. An item a workflow puts in one of those
+  columns has no state, so every move of it is refused.
+- **`workflows.status_setting` is null.** The workflows could not be read.
+  Show `workflows.error`, and tell the human to check the project's Workflows
+  by hand.
+- **`workflows.status_setting` is empty.** Say nothing about workflows. A
+  re-run with no such workflow lands here.
+- **A board has no `workflows`.** The board server is older than this check.
+  Tell the human the workflows were not checked.
+
+A workflow warning never stops Step 4. GitHub does not say which column a
+workflow sets, and `check_setup` lists a kept workflow on a mapped column too,
+so a stop would never clear.
+
+### 4f. Confirm the board
+
+Call `describe_board` with `owner` again, and `check_setup` again when 4e ran
+`setup_board`. Confirm each of these:
+
+- Every board's `states` names all eight logical states from the 4d table.
+- `roles` holds `lestrade`, `watson` and `holmes`, each with a `login` that is
+  not null. A null `login` comes with an `error` that says only which role's
+  identity is not available. On an organization, check that the App's key is
+  in the Keychain and the App is installed on the owner.
+- `check_setup` reports `needs_setup` exactly false for every board. `null`
+  means the board could not be inspected, and it fails this check. Every role
+  has `resolves` and `reads_board` true. On an organization, `app_installed`
+  is true for each role that acts as an App.
+
+When any check fails, name it, stop Step 4 for this owner, and say so in the
+Step 8 summary. Only an owner that passes every check goes on to Step 5.
+
+## Step 5 — Name the owners in boardOwners
+
+The plugin passes the `boardOwners` row to the board server as
+`WORKBENCH_BOARD_OWNERS`. The server loads those owners' boards when it starts,
+so a list or a pick covers them before any of their items is touched. An owner
+named there must have a settings file, so name only an owner that passed 4f.
+
+Run this block once per such owner, with `BOARD_OWNER` set to it. It adds the
+owner when the row does not name it yet, in any case, and writes nothing when
+it does:
 
 ```bash
-claude mcp remove the-index 2>/dev/null || true
-claude mcp add the-index "https://the-index.mikebronner.dev/mcp" \
-  --transport http \
-  --scope user \
-  --header "Authorization: Bearer $TOKEN"
-
-sleep 1
-if claude mcp list 2>&1 | grep -q "the-index.*Connected"; then
-  echo "✅ The Index MCP registered (user scope) and connected"
-else
-  echo "⚠  'claude mcp list' does not yet show Connected — registration may take a moment"
-  echo "   Verify after the next Claude Code restart."
+# >>> board-owners >>>
+BO_SETTINGS="${WORKBENCH_SETTINGS_FILE:-$HOME/.claude/settings.json}"
+BO_KEY="workbench-dev-team@claude-workbench"
+BO_OWNER="${BOARD_OWNER:-}"
+case "$BO_OWNER" in
+  ''|-*|*-|*[!A-Za-z0-9-]*) BO_LOGIN=no ;;
+  *) BO_LOGIN=yes ;;
+esac
+if test "$BO_LOGIN" != yes || test "${#BO_OWNER}" -gt 39; then
+  echo "❌ '$BO_OWNER' is not a GitHub login. boardOwners was not changed."
+  exit 1
 fi
+BO_OLD='{}'
+if test -f "$BO_SETTINGS"; then
+  if ! jq -e 'type == "object"' "$BO_SETTINGS" >/dev/null 2>&1; then
+    echo "❌ $BO_SETTINGS is not a JSON object. boardOwners was not changed. Set it in /config."
+    exit 1
+  fi
+  BO_OLD=$(cat "$BO_SETTINGS")
+fi
+if ! BO_HAVE=$(printf '%s\n' "$BO_OLD" | jq -r --arg k "$BO_KEY" '.pluginConfigs[$k].options.boardOwners // "" | if type == "string" then . else error("not a string") end' 2>/dev/null); then
+  echo "❌ $BO_SETTINGS has no readable plugin settings. boardOwners was not changed. Set it in /config."
+  exit 1
+fi
+BO_LIST=$(printf '%s\n' "$BO_HAVE" | tr ', \t' '\n\n\n' | grep -v '^$')
+if printf '%s\n' "$BO_LIST" | grep -Fqxi -- "$BO_OWNER"; then
+  echo "✅ boardOwners already names $BO_OWNER: $BO_HAVE"
+else
+  BO_NEW=$(printf '%s\n%s\n' "$BO_LIST" "$BO_OWNER" | grep -v '^$' | paste -sd, -)
+  if ! printf '%s\n' "$BO_NEW" | jq -Rc '{boardOwners: .}' | command claude plugin configure "$BO_KEY" --values-stdin >/dev/null 2>&1; then
+    echo "❌ claude plugin configure refused boardOwners. It was not changed. Set it in /config."
+    exit 1
+  fi
+  BO_GOT=$(jq -r --arg k "$BO_KEY" '.pluginConfigs[$k].options.boardOwners // empty' "$BO_SETTINGS" 2>/dev/null)
+  if test "$BO_GOT" != "$BO_NEW"; then
+    echo "❌ boardOwners is not $BO_NEW in $BO_SETTINGS after the write. Set it in /config."
+    exit 1
+  fi
+  echo "✅ boardOwners is now $BO_NEW"
+fi
+# <<< board-owners <<<
 ```
 
-**Note for the user:** The MCP is registered at user scope, so all future Claude
-Code sessions (including the headless `claude -p` invocations used by Dispatch)
-will see it. The current session may need a restart to pick it up.
+The server reads the row when it starts. After a change, tell the human that
+the change applies to a new Claude Code session, and to the next Dispatch run.
+If this block exits non-zero, read its last line to the human, and say so in
+the Step 8 summary. The board itself is ready either way.
 
 ## Step 6 — Create the log directory, and move an old agent config into /config
 
@@ -719,7 +1014,7 @@ summary.
 
 The Dispatch task runs `bash "$HOME/.claude-workbench/bin/dispatch-agent.sh"`
 once per item, and the dev-team mod runs the same file in place of an
-interactive Watson `Item ID: <n>` dispatch. The dispatcher holds the circuit
+interactive Watson `Item ID: <owner/repo#n>` dispatch. The dispatcher holds the circuit
 breaker, the budgets, the reprieve, and the spawn. It lives at that stable
 path, not in the plugin cache, whose path carries the version and moves on
 every update. A plugin update does not refresh it, so this step does.
@@ -830,6 +1125,11 @@ block exits non-zero, stop Step 7 entirely, so the task is not written either.
 # >>> dispatcher-install >>>  (markers used by commands/test-dispatch-setup.sh — keep them)
 DI_SRC="${SRC_ROOT:-}/bin"
 DI_BIN="$HOME/.claude-workbench/bin"
+DI_ROOT=$(cd "${SRC_ROOT:-/nonexistent}" 2>/dev/null && pwd -P)
+if [ -z "$DI_ROOT" ] || [ ! -f "$DI_ROOT/.claude-plugin/plugin.json" ]; then
+  echo "❌ ${SRC_ROOT:-The plugin source} holds no .claude-plugin/plugin.json, so the dispatcher was not installed. Nothing changed."
+  exit 1
+fi
 for DI_F in dispatch-agent.sh trusted-comments.sh test-dispatch-agent.sh test-circuit-breaker.sh test-pr-watch.sh; do
   if [ ! -f "$DI_SRC/$DI_F" ]; then
     echo "❌ $DI_SRC/$DI_F is missing, so the dispatcher was not installed. Nothing changed."
@@ -845,12 +1145,14 @@ done
 if ! { mkdir -p "$DI_BIN" \
     && install -m 755 "$DI_SRC/trusted-comments.sh" "$DI_BIN/trusted-comments.sh.new" \
     && install -m 755 "$DI_SRC/dispatch-agent.sh" "$DI_BIN/dispatch-agent.sh.new" \
+    && printf '%s\n' "$DI_ROOT" > "$DI_BIN/plugin-root.new" \
     && mv -f "$DI_BIN/trusted-comments.sh.new" "$DI_BIN/trusted-comments.sh" \
+    && mv -f "$DI_BIN/plugin-root.new" "$DI_BIN/plugin-root" \
     && mv -f "$DI_BIN/dispatch-agent.sh.new" "$DI_BIN/dispatch-agent.sh"; }; then
-  echo "❌ Could not write $DI_BIN/dispatch-agent.sh and trusted-comments.sh. The dispatcher installed before, if any, still runs."
+  echo "❌ Could not write $DI_BIN/dispatch-agent.sh, trusted-comments.sh and plugin-root. The dispatcher installed before, if any, still runs."
   exit 1
 fi
-echo "✅ Dispatcher installed and self-tested: $DI_BIN/dispatch-agent.sh"
+echo "✅ Dispatcher installed and self-tested: $DI_BIN/dispatch-agent.sh, loading the plugin at $DI_ROOT"
 # <<< dispatcher-install <<<
 ```
 
@@ -859,6 +1161,21 @@ reprieve multiple, the defaults that apply when a `/config` row is unset, the
 circuit-breaker pre-flight with its one-shot reprieve marker, and the PR watch.
 The PR watch judges comments with `trusted-comments.sh`, so it is installed
 beside the dispatcher.
+
+The block also writes `~/.claude-workbench/bin/plugin-root`, the absolute path
+of the plugin it installs from. The installed dispatcher starts every agent with
+`--plugin-dir` set to that root, so its agents always come from the same plugin
+version as the dispatcher. A dispatcher run from a checkout or the plugin cache
+has no `plugin-root` file beside it, and loads the plugin folder above its own
+`bin/`. The dispatcher refuses every dispatch, and spawns nothing, when:
+
+- the recorded root is missing,
+- the recorded root is relative or empty,
+- the recorded root holds no `.claude-plugin/plugin.json`, or
+- no root is recorded and the folder above `bin/` holds no
+  `.claude-plugin/plugin.json`.
+
+For a recorded root, it says to run setup again.
 
 **If this block exits non-zero, read its last line to the human, go on to 7c,
 and skip 7e.** The Dispatch task keeps running the dispatcher and the prompt it
@@ -976,7 +1293,7 @@ exited non-zero. Say why in the Step 8 summary.
 Otherwise use the `Read` tool on the **absolute path** 7d printed as
 `Dispatch prompt:`. That file is already stripped, so pass its contents
 verbatim. Never strip the source file by hand. The description is
-`"Dispatch — poll The Index every {MINUTES} min and fire workbench-dev-team agents on pending items."`,
+`"Dispatch — read the boards every {MINUTES} min and fire workbench-dev-team agents on pending items."`,
 with the minutes 7d printed.
 
 - **When `DISPATCH_TASK` is `found`**, call
@@ -1000,7 +1317,9 @@ Print a clean summary block:
   workbench-dev-team setup complete
 ═══════════════════════════════════════════
 
-  The Index MCP:   https://the-index.mikebronner.dev/mcp
+  Boards:           {BOARDS}
+  Board owners:     boardOwners = {BOARD_OWNERS}
+                    (or: ⚠ {OWNERS_PROBLEM})
   Log directory:    ~/.claude-workbench/dev-team-logs
   Settings:         /config, workbench-dev-team rows
                     {MIGRATION}
@@ -1025,6 +1344,15 @@ Print a clean summary block:
 
 Fill each slot from the step that produced it:
 
+- `{BOARDS}`: one line per owner from Step 4. For an owner that passed 4f,
+  write `<owner>#<project>: ready`, then each role's login, such as
+  `lestrade=<login> watson=<login> holmes=<login>`. For any other owner, write
+  `⚠ <owner>:` and the step that stopped, its reason, and the human's next
+  step, such as "merge <pull request URL>, then re-run setup". When 4e warned
+  about workflows, add a line for the owner: `⚠ workflows that set Status:`
+  and their names, or `⚠ workflows not checked`.
+- `{BOARD_OWNERS}`: the row's value after Step 5.
+- `{OWNERS_PROBLEM}`: Step 5's last line, when it exited non-zero.
 - `{MIGRATION}`: Step 6b's result. `old config moved, kept as <file>`, with one
   more line per `MIGRATE_SKIPPED` value. Omit the line when there was no old
   config.
@@ -1048,14 +1376,17 @@ failure this summary exists to surface.
 
 ## Notes
 
-- **Idempotency.** All four keychain checks, the MCP registration (`remove ||
-  true` then `add`), the `mkdir -p`, the dispatcher install (a staged copy
-  renamed over the old one), and the allow rules (added only when absent) are
-  safe to re-run. Step 7e updates the task it finds rather than creating a
-  second one. Step 6b renames the old
-  config once it has moved, so a re-run never moves it over a later `/config`
-  edit. Step 4 always fetches a fresh token, which is exactly the desired
-  behavior on re-run (annual refresh is the dominant use case).
+- **Idempotency.** On a machine whose boards are set up, a re-run changes
+  nothing. Both Keychain checks only read. Step 4b finds the settings file, so
+  no proposal and no pull request is made. Step 4c finds both App keys, so no
+  App is created, and `init` refuses one whose key is there anyway. Step 4e
+  calls `setup_board` only when `check_setup` reports `needs_setup`. Step 5
+  writes `boardOwners` only when the row does not name the owner. The
+  `mkdir -p`, the dispatcher install (a staged copy renamed over the old one),
+  and the allow rules (added only when absent) are safe to re-run. Step 7e
+  updates the task it finds rather than creating a second one. Step 6b renames
+  the old config once it has moved, so a re-run never moves it over a later
+  `/config` edit.
 - **Why dev-team owns commit attribution.** The harness re-injects a
   `Co-Authored-By: Claude` commit trailer (and a PR footer) whenever the
   `attribution` key is absent from `settings.json` — so the key is an orphan that
@@ -1069,9 +1400,6 @@ failure this summary exists to surface.
   is preserved), refuse to touch a malformed `settings.json`, validate the
   produced JSON before replacing the real file, and write nothing when the file
   already matches the chosen end-state.
-- **OAuth token lifetime.** The Index issues 1-year tokens via
-  client_credentials. Schedule a calendar reminder, or just re-run this command
-  any time `claude mcp list` shows `the-index` as `Failed to connect`.
 - **Why Step 7a resolves its own source.** Discovered 2026-08-27: the live
   Dispatch prompt was missing the in-flight dispatch lock shipped in v0.37.0+
   and had been stale for 23 days, across two apparently-successful setup runs.
@@ -1097,14 +1425,19 @@ failure this summary exists to surface.
   the `/config` rows, and Step 7e installs it, so a re-run after a plugin update
   refreshes the live task. Setup still never deletes or disables the task.
   `bin/dispatch-tick.sh` stays in the plugin, because the `/dev-team-board`
-  pane fetches The Index through `bin/dispatch-tick.sh --board`.
-- **Tests.** `commands/test-dispatch-setup.sh` runs the `dispatcher-install`,
-  `dispatcher-allow`, `dispatch-prompt` and `dispatch-schedule` blocks,
-  extracted from between this file's sentinels, against a throwaway `HOME`, so
-  nothing is installed. The prompt case runs on the shipped
-  `scheduled-tasks/orchestrator.md`. `commands/test-config-pin.sh` runs Step 6's
+  pane reads the board through `bin/dispatch-tick.sh --board`.
+- **Tests.** `commands/test-dispatch-setup.sh` runs the `board-apps`,
+  `board-owners`, `dispatcher-install`, `dispatcher-allow`, `dispatch-prompt`
+  and `dispatch-schedule` blocks, extracted from between this file's sentinels,
+  against a throwaway `HOME`, so nothing is installed. The board blocks run
+  with a `PATH` that holds only stubs and the tools they need, so they never
+  reach the real Keychain or the real `claude`. The prompt case runs on the
+  shipped `scheduled-tasks/orchestrator.md`. `commands/test-config-pin.sh` runs Step 6's
   pin check, pin replacement and move the same way, with `claude` stubbed.
   `commands/lint-setup-dispatch.sh` fails when a step of this file names a
   launchd job, or a scheduled-tasks tool other than the list, create and update
-  tools, or passes `enabled`. The `dispatcher-allow` tests show that setup
-  removes no allow rule.
+  tools, or passes `enabled`. It also fails when this file registers an MCP
+  server, names an OAuth token flow, installs from npm, or runs `npx` at
+  anything but workbench-board's pinned GitHub ref, and when Step 4 stops
+  naming a board tool or one of the eight logical states. The
+  `dispatcher-allow` tests show that setup removes no allow rule.

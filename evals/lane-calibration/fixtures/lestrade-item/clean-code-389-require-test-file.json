@@ -2,7 +2,7 @@
   "lane": "lestrade-item",
   "name": "clean-code-389-require-test-file",
   "repo": "mike-bronner/clean-code",
-  "item_id": 620,
+  "item_id": "mike-bronner/clean-code#389",
   "as_of": "2026-09-28T20:06:14Z",
   "commit": "4bf3ddfb73540f0ba9371f687a19ee49737d255a",
   "known_outcome": "Triaged to Backlog with size=M bv=high rr=low ts=normal estimate=5 priority=3.2. Holmes approved the PR on its first review against these AC.",
@@ -13,86 +13,30 @@
     "ac_comment": "https://github.com/mike-bronner/clean-code/issues/389#issuecomment-5877571524"
   },
   "item": {
-    "assignees": [],
-    "content_node_id": "I_kwDOTXIXrs8AAAABTv-CFA",
-    "created_at": "2026-09-28T19:52:51+00:00",
-    "event_action": "created",
-    "event_type": "projects_v2_item",
-    "id": 620,
-    "installation_id": 121915255,
-    "in_flight_at": null,
-    "issue_number": 389,
-    "labels": [],
-    "project_node_id": "PVT_kwDOEA1bdM4BTeiF",
-    "pr_number": null,
-    "repo": "mike-bronner/clean-code",
-    "state": "OPEN",
-    "status": null,
-    "title": "RequireTestFile ignores tests/Unit and tests/Feature in Laravel apps",
-    "updated_at": "2026-09-28T20:06:14Z",
-    "url": "https://github.com/mike-bronner/clean-code/issues/389",
-    "field_changes": [],
-    "issue_fields": [
-      {
-        "id": "IFSS_kgDOAmguKg",
-        "name": "Priority",
-        "options": [
-          {
-            "id": "IFSSO_kgDOBDY44w",
-            "name": "Urgent"
-          },
-          {
-            "id": "IFSSO_kgDOBDY45A",
-            "name": "High"
-          },
-          {
-            "id": "IFSSO_kgDOBDY45Q",
-            "name": "Medium"
-          },
-          {
-            "id": "IFSSO_kgDOBDY45g",
-            "name": "Low"
-          }
-        ]
+    "found": true,
+    "item": {
+      "key": "mike-bronner/clean-code#389",
+      "repo": "mike-bronner/clean-code",
+      "number": 389,
+      "kind": "issue",
+      "title": "RequireTestFile ignores tests/Unit and tests/Feature in Laravel apps",
+      "url": "https://github.com/mike-bronner/clean-code/issues/389",
+      "state": "OPEN",
+      "status": null,
+      "logical_state": "triage",
+      "labels": [],
+      "assignees": [],
+      "created_at": "2026-09-28T19:52:51+00:00",
+      "updated_at": "2026-09-28T20:06:14Z",
+      "board": {
+        "owner": "mike-bronner",
+        "number": 1
       },
-      {
-        "id": "IFSS_kgDOAmguLQ",
-        "name": "Effort",
-        "options": [
-          {
-            "id": "IFSSO_kgDOBDY45w",
-            "name": "High"
-          },
-          {
-            "id": "IFSSO_kgDOBDY46A",
-            "name": "Medium"
-          },
-          {
-            "id": "IFSSO_kgDOBDY46Q",
-            "name": "Low"
-          }
-        ]
-      }
-    ],
-    "issue_types": [
-      {
-        "id": "IT_kwDOEA1bdM4B59eI",
-        "name": "Acceptance Criteria"
-      },
-      {
-        "id": "IT_kwDOEA1bdM4B59eK",
-        "name": "PBI"
-      },
-      {
-        "id": "IT_kwDOEA1bdM4B593j",
-        "name": "Product Goal"
-      },
-      {
-        "id": "IT_kwDOEA1bdM4CC2_s",
-        "name": "Sprint Goal"
-      }
-    ],
-    "project_fields": [
+      "item_id": "PVTI_eval_389",
+      "content_id": "I_kwDOTXIXrs8AAAABTv-CFA"
+    },
+    "fields": [],
+    "field_catalog": [
       {
         "id": "PVTF_lADOEA1bdM4BTeiFzhAtQn0",
         "name": "Title",
@@ -318,6 +262,66 @@
         "name": "Closed",
         "type": "CLOSED"
       }
+    ],
+    "issue_types": [
+      {
+        "id": "IT_kwDOEA1bdM4B59eI",
+        "name": "Acceptance Criteria"
+      },
+      {
+        "id": "IT_kwDOEA1bdM4B59eK",
+        "name": "PBI"
+      },
+      {
+        "id": "IT_kwDOEA1bdM4B593j",
+        "name": "Product Goal"
+      },
+      {
+        "id": "IT_kwDOEA1bdM4CC2_s",
+        "name": "Sprint Goal"
+      }
+    ],
+    "issue_fields": [
+      {
+        "id": "IFSS_kgDOAmguKg",
+        "name": "Priority",
+        "options": [
+          {
+            "id": "IFSSO_kgDOBDY44w",
+            "name": "Urgent"
+          },
+          {
+            "id": "IFSSO_kgDOBDY45A",
+            "name": "High"
+          },
+          {
+            "id": "IFSSO_kgDOBDY45Q",
+            "name": "Medium"
+          },
+          {
+            "id": "IFSSO_kgDOBDY45g",
+            "name": "Low"
+          }
+        ]
+      },
+      {
+        "id": "IFSS_kgDOAmguLQ",
+        "name": "Effort",
+        "options": [
+          {
+            "id": "IFSSO_kgDOBDY45w",
+            "name": "High"
+          },
+          {
+            "id": "IFSSO_kgDOBDY46A",
+            "name": "Medium"
+          },
+          {
+            "id": "IFSSO_kgDOBDY46Q",
+            "name": "Low"
+          }
+        ]
+      }
     ]
   },
   "github": {
@@ -336,7 +340,8 @@
   },
   "held_acceptance_criteria": "<!-- acceptance-criteria -->\n\n## Acceptance Criteria\n\n- [ ] With default properties, a concrete class at `app/Providers/AppServiceProvider.php` whose only test is `tests/Unit/Providers/AppServiceProviderTest.php` gets no `RequireTestFile.Missing` warning.\n- [ ] With default properties, the same class gets no warning when its only test is `tests/Feature/Providers/AppServiceProviderTest.php`.\n- [ ] With default properties, a class under `src/` behaves the same way: `src/Foo/Bar.php` with only `tests/Unit/Foo/BarTest.php` gets no warning.\n- [ ] With default properties, a class directly under a source root gets no warning when its only test sits directly under a suite directory. The existing fixture `src/Split.php` with `tests/Unit/SplitTest.php` is this case.\n- [ ] With default properties, a test at `tests/{path}/{name}Test.php` still counts, so a package layout keeps passing.\n- [ ] With default properties, a test at the mirrored path under any other directory directly below `tests/` also counts, for example `tests/Integration/Providers/AppServiceProviderTest.php`. The default does not depend on a fixed list of suite names.\n- [ ] With default properties, the sniff still warns on `app/Providers/AppServiceProvider.php` in each of these cases, each pinned by its own test: the only test is `tests/Unit/AppServiceProviderTest.php` (wrong level), `tests/Unit/Providers/Extra/AppServiceProviderTest.php` (one level too deep), `tests/Unit/Extra/Providers/AppServiceProviderTest.php` (extra level above the mirrored path), or `tests/Unit/Providers/OtherTest.php` (wrong name).\n- [ ] A ruleset that sets `testDirectory` or `testPathTemplate` to a non-default value gets the single-location result it got before this change. At least one test sets the property through ruleset properties, and asserts that `src/Split.php` with only `tests/Unit/SplitTest.php` still warns under `testPathTemplate` set to `{name}Test.php`. The existing `tests/*` test-root case still passes.\n- [ ] The `RequireTestFile.Missing` warning names each location pattern the sniff checked. A test on `src/Untested.php` under defaults asserts the message contains both the package-layout path and the suite-directory form. The source code `RequireTestFile.Missing` is unchanged.\n- [ ] A source path containing a glob metacharacter never counts an unrelated test under a suite directory as its test. One test pins a negative case, such as `src/Od*d.php` with only `tests/Unit/OdadTest.php`, which must warn. One test pins a positive case, such as `src/Odd[Name].php` with `tests/Unit/Odd[Name]Test.php`, which must not warn.\n- [ ] Every existing case in `tests/Standards/RequireTestFileTest.php` passes unmodified, except the `src/Split.php` row under \"a test below the configured test root\". That row is moved to the no-warning side and its label describes the new behavior. No existing test is deleted. This keeps the exemptions (abstract classes, `excludePatterns`, `STDIN`, paths outside `sourceDirectories`) and the no-`tests/`-directory case covered.\n- [ ] The README entry for `CleanCode.Testing.RequireTestFile` lists the default test locations literally, and says that a custom `testDirectory` or `testPathTemplate` replaces them.\n- [ ] `composer test`, `composer lint`, and `composer lint:self` pass, with no new `phpcs:ignore`, no skipped tests, and no new ruleset exclusions.\n",
   "expect": {
-    "move": "Backlog",
+    "role": "lestrade",
+    "move": "backlog",
     "fields": [
       "Size",
       "Business Value",

@@ -1,13 +1,5 @@
 // What a main-session Agent call to a dev-team agent turns into, before it
 // reaches agent.spawn, as pure functions. hooks/register.ts holds the hook.
-//
-//   1. A Watson Index-mode run goes through the dispatcher. Its prompt is the
-//      whole token `Item ID: <n>`, and only bin/dispatch-agent.sh can give the
-//      run its pipeline flag, so the hook runs the installed dispatcher in place
-//      of the Agent call and answers the call with the dispatcher's first line:
-//      dispatched, SKIP, ESCALATE or REPRIEVE. agent.spawn cannot answer a call
-//      with text (its result is a started agent or a refusal), so this lives on
-//      the Agent tool call itself, which a hook may answer with its own record.
 
 import type { ToolResultOf } from 'claude-code'
 
@@ -16,17 +8,14 @@ import { PLUGIN, familyOf, itemIdOf } from './spawn'
 // Where /workbench-dev-team:setup installs the dispatcher, under $HOME.
 export const DISPATCHER = '.claude-workbench/bin/dispatch-agent.sh'
 
-// The item id a Watson Index-mode dispatch names, or undefined when the call
-// is anything else: another agent, a brief, or a bare id (the dispatch gate
-// refuses a bare id from the main session, so it never reaches the dispatcher).
-export function indexDispatchOf(subagentType: unknown, prompt: unknown): string | undefined {
+export function boardDispatchOf(subagentType: unknown, prompt: unknown): string | undefined {
   if (typeof subagentType !== 'string' || typeof prompt !== 'string') return undefined
   if (familyOf(subagentType) !== 'watson') return undefined
   return itemIdOf(prompt)
 }
 
 // The command the hook runs: bash and the installed script, no shell between.
-export const dispatcherArgv = (home: string, itemId: string): string[] => ['bash', `${home}/${DISPATCHER}`, 'watson', itemId]
+export const dispatcherArgv = (home: string, itemKey: string): string[] => ['bash', `${home}/${DISPATCHER}`, 'watson', itemKey]
 
 const firstLine = (text: string): string | undefined => text.split('\n').find(line => line.trim() !== '')?.trim()
 
@@ -43,16 +32,16 @@ export function dispatchOutcome(run: { exitCode: number; stdout: string; stderr:
 
 export function dispatchDeny(why: string): string {
   return [
-    `🛑 Blocked: a Watson Index-mode dispatch, because ${why}.`,
+    `🛑 Blocked: a Watson Board-mode dispatch, because ${why}.`,
     '',
-    'Dispatch gate (workbench-dev-team). A Watson `Item ID: <n>` dispatch runs through ~/.claude-workbench/bin/dispatch-agent.sh, which the dev-team mod runs in place of the Agent call. ' +
+    'Dispatch gate (workbench-dev-team). A Watson `Item ID: <owner/repo#n>` dispatch runs through ~/.claude-workbench/bin/dispatch-agent.sh, which the dev-team mod runs in place of the Agent call. ' +
       'Nothing was spawned and no board item moved. Relay this to the human, and do not retry through the Agent tool.',
   ].join('\n')
 }
 
 // What the model reads beside the line: what each first line means.
 export const DISPATCH_CONTEXT =
-  'The dev-team mod ran ~/.claude-workbench/bin/dispatch-agent.sh in place of this Agent call, because only the dispatcher gives a Watson Index-mode run its pipeline flag. ' +
+  'The dev-team mod ran ~/.claude-workbench/bin/dispatch-agent.sh in place of this Agent call, because only the dispatcher gives a Watson Board-mode run its pipeline flag. ' +
   'No sub-agent started here, so no completion notification will come. The result is the dispatcher\'s first line. ' +
   '"dispatched watson pid=... log=..." means the run started: track it from that log, and look there for "Permission denied:" lines, one per refused call. ' +
   '"REPRIEVE" means a human re-activated an escalated item, and the run started with a raised budget. ' +
@@ -81,7 +70,7 @@ export function dispatchResult(line: string, prompt: string): ToolResultOf<'Agen
   }
 }
 
-export const DIGEST_MODE = `${PLUGIN}:holmes-index`
+export const DIGEST_MODE = `${PLUGIN}:holmes-board`
 export const digestArgv = (pluginRoot: string): string[] => ['bash', `${pluginRoot}/bin/dispatch-agent.sh`, '--compact-digest']
 
 export const DIGEST_LABEL = 'Digest notice:'

@@ -3,6 +3,7 @@
   "name": "zed-laravel-member-navigation",
   "repo": "mike-bronner/zed-laravel",
   "as_of": "2026-08-28T13:42:56Z",
+  "replay_state": "backlog",
   "known_outcome": "The sweep linked #296 to #295 (stacked branch, already linked) and #339 to #296 (follow-up bugs in code #296 introduces).",
   "source": {
     "sweep_log": "lestrade-sweep-mike-bronner-zed-laravel-20260828-064256.log",
@@ -466,20 +467,21 @@
     "pulls": []
   },
   "expect": {
+    "role": "lestrade",
     "links": [
       [
-        296,
-        295
+        "mike-bronner/zed-laravel#296",
+        "mike-bronner/zed-laravel#295"
       ],
       [
-        339,
-        296
+        "mike-bronner/zed-laravel#339",
+        "mike-bronner/zed-laravel#296"
       ]
     ],
     "optional_links": [
       [
-        282,
-        277
+        "mike-bronner/zed-laravel#282",
+        "mike-bronner/zed-laravel#277"
       ]
     ]
   }

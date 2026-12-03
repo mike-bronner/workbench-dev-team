@@ -3,17 +3,21 @@ set -u
 
 REPO="${1:-}" NUMBER="${2:-}"
 [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] && [[ "$NUMBER" =~ ^[0-9]+$ ]] \
-  || { echo "usage: $0 <owner/repo> <issue_or_pr_number> [--no-issue-author] [--pr] [app-slug]..." >&2; exit 2; }
+  || { echo "usage: $0 <owner/repo> <issue_or_pr_number> [--no-issue-author] [--pr] [<role>=<login>]..." >&2; exit 2; }
 shift 2
 trust_author=1 pr=0
 [ "${1:-}" = --no-issue-author ] && { trust_author=0; shift; }
 [ "${1:-}" = --pr ] && { pr=1; shift; }
-for slug in "$@"; do
-  [[ "$slug" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "$0: not an App slug: $slug" >&2; exit 2; }
+external=0
+[ "${WORKBENCH_DEV_TEAM_EXTERNAL:-}" = 1 ] && external=1
+pair='^[a-z][a-z0-9-]*=[A-Za-z0-9][A-Za-z0-9-]*(\[bot\])?$'
+for arg in "$@"; do
+  [[ "$arg" =~ $pair ]] || { [ "$external" = 1 ] && [[ "$arg" =~ ^[a-z][a-z0-9-]*$ ]]; } \
+    || { echo "$0: not a <role>=<login> pair: $arg" >&2; exit 2; }
 done
 
 me=
-if [ "${WORKBENCH_DEV_TEAM_EXTERNAL:-}" = 1 ]; then
+if [ "$external" = 1 ]; then
   me=$(gh api user --jq .login) || exit 2
   [[ "$me" =~ ^[A-Za-z0-9-]+$ ]] || { echo "$0: gh api user named no login" >&2; exit 2; }
 fi
@@ -54,20 +58,29 @@ if [ "$pr" = 1 ]; then
     | select(.state? != "PENDING" and (.body // "") != "") | .created_at = .submitted_at]' <<< "$reviews") || exit 2
   pages=$(printf '%s\n%s\n%s' "$pages" "$inline" "$reviews")
 fi
-jq -s --arg author "$author" --arg me "$me" --args '($ARGS.positional | map(select(startswith("owner:")) | ltrimstr("owner:"))) as $owners
-  | ($ARGS.positional | map(select(startswith("app:")) | ltrimstr("app:") + "[bot]")) as $apps
-  | {"inspector-g-lestrade": "lestrade", "mr-sherlock-holmes": "holmes", "dr-john-h-watson": "watson"} as $agents
+jq -s --arg author "$author" --arg me "$me" --args 'def board_role($named):
+    (.user.login? // "") as $login | (.user.type? == "Bot") as $bot
+    | select(.user.type? | IN("Bot", "User"))
+    | (([(.body // "") | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(. != "")] | last // ""
+        | capture("^<!-- workbench-board:role=(?<r>[a-z][a-z0-9-]*) -->$").r) // null) as $mark
+    | [$named[] | select(.login != null and .login == $login)] as $mine
+    | [$mine[] | select(if $mark != null then .role == $mark else $bot and ($mine | length) == 1 end)][0].role // empty;
+  ($ARGS.positional | map(select(startswith("owner:")) | ltrimstr("owner:"))) as $owners
+  | ($ARGS.positional | map(select(startswith("role:")) | ltrimstr("role:") | capture("^(?<role>[^=]+)(=(?<login>.+))?$"))) as $named
+  | if ($named | map(.role) | unique | length) < ($named | length) then error("a role is named twice") else . end
   | [.[] | if type == "array" then .[] else error("not a comment list") end
   | (.user.login? // "") as $login
   | (if $me != "" and .user.type? == "User" and $login == $me
       then [(.body // "") | split("\n")[] | gsub("^\\s+|\\s+$"; "") | capture("^<!-- workbench:(?<a>[a-z]+) -->$").a] | unique
       else [] end) as $marks
+  | ([board_role($named)][0]) as $role
   | if $marks != [] then
-      ([$apps[] | select(($marks | length) == 1 and $agents[rtrimstr("[bot]")] == $marks[0])][0] // empty) as $app
-      | {author: $app, created_at, body}
+      ([$named[] | select(($marks | length) == 1 and .role == $marks[0])][0] // empty)
+      | {author: (.login // ("workbench:" + .role)), role}
+    elif $role != null then {author: $login, role: $role}
     else
-      select((.user.type? == "Bot" and ($login | IN($apps[])))
-        or (.user.type? == "User" and ($login == "mikebronner" or ($author != "" and $login == $author) or ($login | ascii_downcase | IN($owners[])))))
-      | {author: .user.login, created_at, body} + (if .path? then {path} else {} end)
-    end]' \
-  "${@/#/app:}" "${owners[@]/#/owner:}" <<< "$pages" || exit 2
+      select(.user.type? == "User" and ($login == "mikebronner" or ($author != "" and $login == $author) or ($login | ascii_downcase | IN($owners[]))))
+      | {author: .user.login}
+    end
+    + {created_at, body} + (if .path? then {path} else {} end)]' \
+  "${@/#/role:}" "${owners[@]/#/owner:}" <<< "$pages" || exit 2

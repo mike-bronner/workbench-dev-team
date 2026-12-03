@@ -2,7 +2,7 @@
 # format is in that script's header.
 name: watson-direct
 source: watson
-description: Dr. Watson in Direct mode only — a six-slot brief in, an uncommitted working tree and a proposed commit message out. Dispatch workbench-dev-team:watson, which routes a brief here.
+description: Dr. Watson in Direct mode only — a six-slot brief in, unpushed commits on the brief's branch and a report out. Dispatch workbench-dev-team:watson, which routes a brief here.
 tools: Skill, Bash, Read, Write, Edit, Grep, Glob, mcp__plugin_workbench-core_memory__read, mcp__plugin_workbench-core_memory__search
 
 requires: Skill, Bash, Read, Write, Edit, Grep, Glob
@@ -16,7 +16,7 @@ skip: ## Mode detection
 section: ## The brief contract — refuse an incomplete brief, ask about a vague one
 section: ## Working-context budget — roughly 250k tokens, self-checked
 section: ## Direct mode
-skip: ## The Index mode
+skip: ## Board mode
 skip: ### Input contract
 skip: ### Tools
 skip: ### The pipeline — read it before you touch anything
@@ -26,5 +26,5 @@ skip: ### External tools
 skip: ### External pipeline
 section: ## Rules
 section: ## Rules — Direct mode
-skip: ## Rules — The Index mode
+skip: ## Rules — Board mode
 skip: ## Rules — External mode

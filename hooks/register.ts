@@ -5,11 +5,6 @@
 // this file, because the engine follows `$` into no imported function, and a
 // plugin registers each event once.
 //
-// The scheduled path never reaches agent.spawn: it starts the mode type
-// directly (`claude -p --agent workbench-dev-team:watson-index`), and
-// bin/dispatch-agent.sh passes the rows' model and effort as flags. The
-// other hooks run in that process too.
-//
 // The /config rows reach this module as its options. Claude Code reloads the
 // module when one changes, so `register` runs again with the new values.
 
@@ -18,20 +13,20 @@ import type { EngineInterface, Register, Timer, TurnUsage } from 'claude-code'
 
 import type { RunsView } from '../types'
 
-import { BOARD_TIMEOUT_MS, EMPTY_BOARD, afterFetch, boardArgv, boardOutcome, cadenceMsOf, escalatedOf, isDue } from './mods/board'
+import { BOARD_TIMEOUT_MS, EMPTY_BOARD, afterFetch, boardArgv, boardEnv, boardOutcome, cadenceMsOf, escalatedOf, isDue } from './mods/board'
 
 import { budgetNotice, contextOf, isOverBudget } from './mods/budget'
 import { externalFault, isExternalType } from './mods/external-guard'
 import {
   DIGEST_MODE,
   DISPATCH_CONTEXT,
+  boardDispatchOf,
   digestArgv,
   digestNoticeOf,
   dispatchDeny,
   dispatcherArgv,
   dispatchOutcome,
   dispatchResult,
-  indexDispatchOf,
   isForcedBackground,
 } from './mods/dispatch'
 import type { ModHook } from './mods/fallback'
@@ -43,6 +38,7 @@ import { isReviewerType, judgeWrites, refusalOf, reviewBash, reviewEdit } from '
 import { BOARD_PANE, RUNS_PANE, boardTree, runsTree } from './mods/panes'
 import type { LogEnd } from './mods/runs'
 import { LOG_DIR, RUNS_REFRESH_MS, endsOf, livePairsOf, markersOf, newestRuns, rowsOf, scanArgv } from './mods/runs'
+import { pluginRootContextOf } from './mods/plugin-root'
 import { RULES, isRulesLane, isRulesSubagent, withRules } from './mods/session-rules'
 import { hasBareMktemp, hasLiveChild, isDeletable, mktempDeny, prefixOf, rootOf, scratchContextOf, sweepOf } from './mods/scratch'
 import type { CallerLane, ResumedAgent } from './mods/spawn'
@@ -72,12 +68,12 @@ import {
   withConfigLine,
   workdirOf,
 } from './mods/spawn'
-import type { Call, Facts, Ledger } from './mods/verdict-guard'
+import type { Call, FactScript, Facts, Ledger } from './mods/verdict-guard'
 import {
   CORE_CONFIG,
   DIGEST_PATH,
   EMPTY_LEDGER,
-  INDEX_MODE,
+  BOARD_MODE,
   LOCAL_DIGEST_DENY,
   LOCAL_MODE,
   EXTERNAL_MODE,
@@ -85,6 +81,7 @@ import {
   CHECKS_ARGV,
   approvalOf,
   checksOf,
+  factArgs,
   factOf,
   whyOf,
   isBoardWrite,
@@ -376,15 +373,10 @@ async function measure($: EngineInterface, agentId: string | undefined, usage: T
   $.ui.log(notice, { to: 'transcript' })
 }
 
-// ── The Index dispatcher ─────────────────────────────────────────────────────
-
-// The Agent call's answer for a Watson Index-mode dispatch: the dispatcher's
-// first line, or a refusal. It never falls through to a spawn, which would
-// start a run without its pipeline flag.
-async function runDispatcher($: EngineInterface, itemId: string, prompt: string) {
+async function runDispatcher($: EngineInterface, itemKey: string, prompt: string) {
   const home = await $.env.get('HOME').catch(() => undefined)
   if (!home) return { deny: dispatchDeny('HOME is not set, so the dispatcher cannot be found') }
-  const run = await $.process.run(dispatcherArgv(home, itemId), { timeoutMs: 120_000 }).catch(() => undefined)
+  const run = await $.process.run(dispatcherArgv(home, itemKey), { timeoutMs: 120_000 }).catch(() => undefined)
   if (run === undefined) return { deny: dispatchDeny('the dispatcher could not run') }
   const outcome = dispatchOutcome(run)
   if ('deny' in outcome) return outcome
@@ -499,7 +491,7 @@ async function holmesRunOf($: EngineInterface, agentId: string | undefined): Pro
     $.ui.log(VERDICT_UNKNOWN_RUN, { to: 'transcript' })
     return undefined
   })
-  return run?.type === INDEX_MODE || run?.type === LOCAL_MODE || run?.type === EXTERNAL_MODE ? run : undefined
+  return run?.type === BOARD_MODE || run?.type === LOCAL_MODE || run?.type === EXTERNAL_MODE ? run : undefined
 }
 
 async function ledgerOf($: EngineInterface, run: Run): Promise<Ledger> {
@@ -514,8 +506,10 @@ async function updateLedger($: EngineInterface, run: Run, change: (ledger: Ledge
   }
 }
 
-async function scriptRun($: EngineInterface, script: string, ...args: string[]) {
-  return $.process.run(['bash', `${$.plugin.root}/bin/${script}`, ...args], { timeoutMs: 30_000 }).catch(() => undefined)
+async function scriptRun($: EngineInterface, script: FactScript, repo: string, number: number, ledger: Ledger) {
+  const built = factArgs(script, repo, number, ledger)
+  if ('missing' in built) return built
+  return $.process.run(['bash', `${$.plugin.root}/bin/${script}`, ...built.args], { timeoutMs: 30_000 }).catch(() => undefined)
 }
 
 async function factsOf($: EngineInterface, holmes: Run, ledger: Ledger, call: Call): Promise<Facts> {
@@ -523,7 +517,7 @@ async function factsOf($: EngineInterface, holmes: Run, ledger: Ledger, call: Ca
   if (repo === undefined || issue === undefined) return {}
   let pr = ledger.pr
   if (pr === undefined) {
-    const run = await scriptRun($, 'holmes-find-pr.sh', repo, String(issue))
+    const run = await scriptRun($, 'holmes-find-pr.sh', repo, issue, ledger)
     const found = factOf(run)
     if (found === undefined) return { why: { pr: whyOf(run) } }
     pr = found === null ? null : found !== undefined && /^[0-9]+$/.test(found) ? Number(found) : undefined
@@ -534,13 +528,13 @@ async function factsOf($: EngineInterface, holmes: Run, ledger: Ledger, call: Ca
   const body = typeof call.body === 'string' ? call.body : ''
   const facts: Facts = { pr, why: {} }
   if (tool === 'submit_review' || tool === 'add_comment') {
-    const run = await scriptRun($, 'holmes-decision-request.sh', repo, String(pr))
+    const run = await scriptRun($, 'holmes-decision-request.sh', repo, pr, ledger)
     const decision = factOf(run)
     if (decision === 'decision-request' || decision === 'review') facts.decision = decision
     else facts.why = { ...facts.why, decision: whyOf(run) }
   }
   if ((tool === 'submit_review' && call.decision === 'request_changes') || (tool === 'add_comment' && body.trimStart().startsWith('🛑 **Escalating'))) {
-    const run = await scriptRun($, 'holmes-strike-count.sh', repo, String(pr))
+    const run = await scriptRun($, 'holmes-strike-count.sh', repo, pr, ledger)
     const strikes = factOf(run)
     if (strikes !== undefined && strikes !== null && /^[0-9]+$/.test(strikes)) facts.strikes = Number(strikes)
     else facts.why = { ...facts.why, strikes: whyOf(run) }
@@ -552,7 +546,7 @@ async function factsOf($: EngineInterface, holmes: Run, ledger: Ledger, call: Ca
     facts.why = { ...facts.why, checks: read.checks === undefined ? whyOf(run) : read.names.join(', ') }
   }
   if (tool === 'submit_review' && call.decision === 'approve') {
-    const run = await scriptRun($, 'holmes-approval-policy.sh', repo, String(pr))
+    const run = await scriptRun($, 'holmes-approval-policy.sh', repo, pr, ledger)
     const policy = factOf(run)
     facts.approval = approvalOf(policy)
     if (facts.approval === 'person') facts.why = { ...facts.why, approval: typeof policy === 'string' ? policy.split('\n').slice(1).map(line => line.replace(/^- /u, '')).join('; ') : whyOf(run) }
@@ -594,7 +588,7 @@ async function verdictDeny($: EngineInterface, run: Run, call: Call): Promise<st
 }
 
 async function recordVerdict($: EngineInterface, run: Run, call: Call, result: unknown): Promise<void> {
-  if (run.type !== INDEX_MODE) return
+  if (run.type !== BOARD_MODE) return
   const isError = (result as { isError?: unknown } | undefined)?.isError === true
   await updateLedger($, run, ledger => observe(ledger, call, result, isError))
 }
@@ -613,7 +607,7 @@ async function closeCheckouts($: EngineInterface, run: Run): Promise<void> {
 
 const RUNS_COMMAND = 'dev-team-runs'
 const BOARD_COMMAND = 'dev-team-board'
-const PANE_TITLE = { [RUNS_PANE]: 'Dev-team runs', [BOARD_PANE]: 'The Index board' } as const
+const PANE_TITLE = { [RUNS_PANE]: 'Dev-team runs', [BOARD_PANE]: 'Dev-team board' } as const
 
 const runsAtom = atom({ plugin: 'workbench-dev-team', key: 'runs' } as const, { rows: [] } as RunsView)
 const boardAtom = atom({ plugin: 'workbench-dev-team', key: 'board' } as const, EMPTY_BOARD)
@@ -621,7 +615,7 @@ const boardAtom = atom({ plugin: 'workbench-dev-team', key: 'board' } as const, 
 // What the panes keep between refreshes in one load of the module: each read
 // log's end by name, with the size and mtime it was read at, whether a refresh
 // of each pane is under way, and the refresh timer.
-type PaneMemory = { ends: Map<string, { stamp: string; end: LogEnd }>; isRunsBusy: boolean; isBoardBusy: boolean; timer?: Timer }
+type PaneMemory = { ends: Map<string, { stamp: string; end: LogEnd }>; isRunsBusy: boolean; isBoardBusy: boolean; boardEnv: Record<string, string>; timer?: Timer }
 
 async function logDirOf($: EngineInterface): Promise<string | undefined> {
   const home = await $.env.get('HOME').catch(() => undefined)
@@ -674,10 +668,6 @@ async function refreshRuns($: EngineInterface, memory: PaneMemory): Promise<void
   }
 }
 
-// The escalated items, read from the log folder on every refresh, and the
-// board from The Index when the cadence allows. The attempt is recorded before
-// the client runs, so no later refresh, and no reload, starts a second one
-// inside the cadence.
 async function refreshBoard($: EngineInterface, memory: PaneMemory, cadenceMs: number): Promise<void> {
   const dir = await logDirOf($)
   const entries = dir === undefined ? [] : await $.fs.list(dir).catch(() => [])
@@ -689,7 +679,7 @@ async function refreshBoard($: EngineInterface, memory: PaneMemory, cadenceMs: n
   memory.isBoardBusy = true
   try {
     await update($, boardAtom, view => ({ ...view, attemptedAt: now }))
-    const run = await $.process.run(boardArgv($.plugin.root), { timeoutMs: BOARD_TIMEOUT_MS }).catch(() => undefined)
+    const run = await $.process.run(boardArgv($.plugin.root), { env: memory.boardEnv, timeoutMs: BOARD_TIMEOUT_MS }).catch(() => undefined)
     const outcome = boardOutcome(run)
     await update($, boardAtom, view => afterFetch(view, now, outcome))
   } finally {
@@ -725,7 +715,7 @@ export const register: Register = (on, options) => {
 
   // The panes. Neither one writes: see refreshRuns and refreshBoard.
   const cadenceMs = cadenceMsOf(options.dispatchCadenceMinutes)
-  const memory: PaneMemory = { ends: new Map(), isRunsBusy: false, isBoardBusy: false }
+  const memory: PaneMemory = { ends: new Map(), isRunsBusy: false, isBoardBusy: false, boardEnv: boardEnv(options.boardOwners) }
 
   const activity = new Map<string, Activity>()
   const watches = new Map<string, Watch>()
@@ -747,7 +737,7 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     void sweepFallbackFiles($).catch(() => undefined)
     await $.command.register({ name: RUNS_COMMAND, description: 'Show live and recent dev-team runs from the dispatch logs', immediate: true }).catch(() => undefined)
-    await $.command.register({ name: BOARD_COMMAND, description: "Show The Index board's lanes, fetched once per dispatch cadence at most", immediate: true }).catch(() => undefined)
+    await $.command.register({ name: BOARD_COMMAND, description: "Show the dev-team board's lanes, fetched once per dispatch cadence at most", immediate: true }).catch(() => undefined)
     const open = await $.ui.panes().catch(() => [])
     if (open.some(pane => pane.id === RUNS_PANE || pane.id === BOARD_PANE)) startRefresh($, memory, cadenceMs)
     return next(e)
@@ -871,7 +861,8 @@ export const register: Register = (on, options) => {
     const rules = isRulesSubagent(e.agent_type) && (await isRulesSession($)) ? [RULES] : []
     const run = isDevTeamType(e.agent_type) ? { type: e.agent_type, key: e.agent_id } : undefined
     const scratch = await scratchContextFor($, run).catch(() => undefined)
-    const added = [...rules, ...(scratch === undefined ? [] : [scratch])]
+    const root = run === undefined ? [] : [pluginRootContextOf($.plugin.root)]
+    const added = [...rules, ...(scratch === undefined ? [] : [scratch]), ...root]
     return added.length === 0 ? result : { ...result, additionalContext: [...(result.additionalContext ?? []), ...added] }
   })
 
@@ -965,8 +956,8 @@ export const register: Register = (on, options) => {
         // asks the lane, and a lookup that fails there reads as the main session.
         const isMain = e.agentId === undefined && (await $.workbench.callerLane({}).catch(() => 'main' as const)) === 'main'
         if (isMain) {
-          const itemId = indexDispatchOf(e.subagent_type, e.prompt)
-          if (itemId !== undefined) return runDispatcher($, itemId, e.prompt)
+          const itemKey = boardDispatchOf(e.subagent_type, e.prompt)
+          if (itemKey !== undefined) return runDispatcher($, itemKey, e.prompt)
           if (isForcedBackground(e.subagent_type, e.run_in_background)) backgrounded.add(e.tool_use_id)
         }
       }

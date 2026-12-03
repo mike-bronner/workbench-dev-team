@@ -3,6 +3,7 @@
   "name": "mega-s01e04-plan-blockers",
   "repo": "mike-bronner/mega-s01e04-before-i-looked",
   "as_of": "2026-10-30T02:47:38Z",
+  "replay_state": "backlog",
   "known_outcome": "The sweep linked #2-#6 to #1, #7 to #3 and #4, and #8 to #7, from each issue's own \"Blocked by\" line. It named #3<-#2, #5<-#3, #6<-#3 and #6<-#4 as possible links and left them off.",
   "source": {
     "sweep_log": "lestrade-sweep-mike-bronner-mega-s01e04-before-i-looked-20261029-194738.log",
@@ -118,56 +119,57 @@
     "pulls": []
   },
   "expect": {
+    "role": "lestrade",
     "links": [
       [
-        2,
-        1
+        "mike-bronner/mega-s01e04-before-i-looked#2",
+        "mike-bronner/mega-s01e04-before-i-looked#1"
       ],
       [
-        3,
-        1
+        "mike-bronner/mega-s01e04-before-i-looked#3",
+        "mike-bronner/mega-s01e04-before-i-looked#1"
       ],
       [
-        4,
-        1
+        "mike-bronner/mega-s01e04-before-i-looked#4",
+        "mike-bronner/mega-s01e04-before-i-looked#1"
       ],
       [
-        5,
-        1
+        "mike-bronner/mega-s01e04-before-i-looked#5",
+        "mike-bronner/mega-s01e04-before-i-looked#1"
       ],
       [
-        6,
-        1
+        "mike-bronner/mega-s01e04-before-i-looked#6",
+        "mike-bronner/mega-s01e04-before-i-looked#1"
       ],
       [
-        7,
-        3
+        "mike-bronner/mega-s01e04-before-i-looked#7",
+        "mike-bronner/mega-s01e04-before-i-looked#3"
       ],
       [
-        7,
-        4
+        "mike-bronner/mega-s01e04-before-i-looked#7",
+        "mike-bronner/mega-s01e04-before-i-looked#4"
       ],
       [
-        8,
-        7
+        "mike-bronner/mega-s01e04-before-i-looked#8",
+        "mike-bronner/mega-s01e04-before-i-looked#7"
       ]
     ],
     "optional_links": [
       [
-        3,
-        2
+        "mike-bronner/mega-s01e04-before-i-looked#3",
+        "mike-bronner/mega-s01e04-before-i-looked#2"
       ],
       [
-        5,
-        3
+        "mike-bronner/mega-s01e04-before-i-looked#5",
+        "mike-bronner/mega-s01e04-before-i-looked#3"
       ],
       [
-        6,
-        3
+        "mike-bronner/mega-s01e04-before-i-looked#6",
+        "mike-bronner/mega-s01e04-before-i-looked#3"
       ],
       [
-        6,
-        4
+        "mike-bronner/mega-s01e04-before-i-looked#6",
+        "mike-bronner/mega-s01e04-before-i-looked#4"
       ]
     ]
   }

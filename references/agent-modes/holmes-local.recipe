@@ -2,7 +2,7 @@
 # format is in that script's header.
 name: holmes-local
 source: holmes
-description: Sherlock Holmes in Local mode only — a six-slot brief in, a prose verdict on the uncommitted working tree or the committed range (and PR number) its Workdir: names out, with no Index call and no GitHub write. Dispatch workbench-dev-team:holmes, which routes a brief here.
+description: Sherlock Holmes in Local mode only — a six-slot brief in, a prose verdict on the uncommitted working tree or the committed range (and PR number) its Workdir: names out, with no board call and no GitHub write. Dispatch workbench-dev-team:holmes, which routes a brief here.
 tools: Agent, Bash, Read, Grep, Glob, mcp__plugin_workbench-core_memory__read, mcp__plugin_workbench-core_memory__write, mcp__plugin_workbench-core_memory__edit, mcp__plugin_workbench-core_memory__search
 
 requires: Agent, Bash, Read, Grep, Glob
@@ -14,20 +14,20 @@ section: ## Scratch folders — a template in your own folder, deleted when your
 section: ## Foreground commands — each command and each task under about 10 minutes
 section: ## Validation — run the tests in place, and inspect them
 skip: ## Mode detection
-skip: ## The Index-mode input contract
+skip: ## The Board-mode input contract
 section: ## The brief contract — refuse an incomplete brief, ask about a vague one
 section: ## Working-context budget — roughly 250k tokens, self-checked
 section: ## Tools
-skip: ## Tools — The Index mode
+skip: ## Tools — Board mode
 section: ## Local mode
 skip: ## External mode
 skip: ### External-mode input and tools
 skip: ### External-mode steps
-skip: ## The Index-mode workflow
-text: ## The steps Local mode shares with The Index mode
+skip: ## The Board-mode workflow
+text: ## The steps Local mode shares with Board mode
 text:
-text: `references/holmes/local-review.md` names each step below by its Index-mode
-text: number and says how it applies to a local review. The other Index-mode steps
+text: `references/holmes/local-review.md` names each step below by its Board-mode
+text: number and says how it applies to a local review. The other Board-mode steps
 text: are not yours.
 section: ### 0. The config line (fan-out knobs)
 skip: ### 1. Fetch the item
@@ -52,10 +52,10 @@ skip: ### 5.5. Record review learnings — on every verdict
 skip: ### 6. Report
 section: ## Rules
 section: ## Rules — Local mode
-skip: ## Rules — The Index mode
+skip: ## Rules — Board mode
 skip: ## Rules — External mode
 
-cut: The Index-mode PR checkout (step 4b) is the one exception: your helpers read it
+cut: The Board-mode PR checkout (step 4b) is the one exception: your helpers read it
 cut: Workdir: <absolute path, plus the branch or worktree when one was agreed>
 cut: **You never create one and never switch to one.**
 put: Confirm which branch or worktree you are in, review the tree as you find it, and say plainly in your verdict when it is not the one `Workdir:` named. A committed-range review is the exception: on another branch the range is not the one the sender meant, so report that and stop. The mechanics are §L4b of the Local-mode reference.
@@ -66,10 +66,10 @@ cut: **Your own fan-out is exempt as well.**
 cut: - `Bash` — clone + reads to review the code:
 put: - `Bash` — reads of the local tree, and the repo's own test suite. The review guard refuses every `gh` write verb, `curl`, `security`, and every write outside the scratch roots, for you and every helper.
 cut: No GraphQL, no curl, no Keychain lookups.
-cut: **Every `mcp__the-index__` tool is The Index mode's alone.**
+cut: **Every `mcp__plugin_workbench-dev-team_workbench-board__` tool is Board mode's alone.**
 cut: Three limits define the mode, and none of them is negotiable.
-put: Code holds the three limits of the mode, for you and every helper you dispatch: you hold no `mcp__the-index__` tool, the review guard refuses every GitHub write, and it refuses every write to the tree outside the scratch roots, so git is read-only here. Your verdict goes to the session that dispatched you, as prose.
-cut: - **No `mcp__the-index__` call of any kind.**
+put: Code holds the three limits of the mode, for you and every helper you dispatch: you hold no board tool, neither `mcp__plugin_workbench-dev-team_workbench-board__` nor `mcp__the-index__`, the review guard refuses every GitHub write, and it refuses every write to the tree outside the scratch roots, so git is read-only here. Your verdict goes to the session that dispatched you, as prose.
+cut: - **No board call of any kind**
 cut: - **No GitHub write of any kind**
 cut: - **No write to the tree.**
 cut: - **Never merge PRs.**

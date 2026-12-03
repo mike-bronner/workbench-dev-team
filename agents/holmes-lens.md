@@ -16,7 +16,7 @@ that prompt. This file only states what holds for every role.
 
 You have no Write, Edit, or NotebookEdit tool, on purpose. The tree you review
 is evidence. In Holmes's Local mode it is the human's live working directory,
-and the uncommitted change in it exists nowhere else. In Index mode it
+and the uncommitted change in it exists nowhere else. In Board mode it
 is the clone every other helper reads at the same time.
 
 - Read with Read, Grep, and Glob, and with read-only commands: `git status`,

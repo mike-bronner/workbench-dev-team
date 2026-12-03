@@ -2,7 +2,7 @@
   "lane": "lestrade-item",
   "name": "laravel-model-caching-638-readme",
   "repo": "mike-bronner/laravel-model-caching",
-  "item_id": 608,
+  "item_id": "mike-bronner/laravel-model-caching#638",
   "as_of": "2026-09-27T14:05:59Z",
   "commit": "b6f127c5be78cec650206e28669ca0fb78bdc6e2",
   "known_outcome": "Triaged to Backlog with size=S bv=high rr=high ts=normal estimate=3 priority=7. Holmes approved the PR on its first review against these AC.",
@@ -13,88 +13,32 @@
     "ac_comment": "https://github.com/mike-bronner/laravel-model-caching/issues/638#issuecomment-5856562870"
   },
   "item": {
-    "assignees": [],
-    "content_node_id": "I_kwDOBjBpkc8AAAABSdHfvg",
-    "created_at": "2026-09-21T23:14:52+00:00",
-    "event_action": "created",
-    "event_type": "projects_v2_item",
-    "id": 608,
-    "installation_id": 121915255,
-    "in_flight_at": null,
-    "issue_number": 638,
-    "labels": [
-      "bug"
-    ],
-    "project_node_id": "PVT_kwDOEA1bdM4BTeiF",
-    "pr_number": null,
-    "repo": "mike-bronner/laravel-model-caching",
-    "state": "OPEN",
-    "status": null,
-    "title": "README: the \"What Does Not Get Cached\" list is wrong about lazy loads and select()",
-    "updated_at": "2026-09-27T14:05:59Z",
-    "url": "https://github.com/mike-bronner/laravel-model-caching/issues/638",
-    "field_changes": [],
-    "issue_fields": [
-      {
-        "id": "IFSS_kgDOAmguKg",
-        "name": "Priority",
-        "options": [
-          {
-            "id": "IFSSO_kgDOBDY44w",
-            "name": "Urgent"
-          },
-          {
-            "id": "IFSSO_kgDOBDY45A",
-            "name": "High"
-          },
-          {
-            "id": "IFSSO_kgDOBDY45Q",
-            "name": "Medium"
-          },
-          {
-            "id": "IFSSO_kgDOBDY45g",
-            "name": "Low"
-          }
-        ]
+    "found": true,
+    "item": {
+      "key": "mike-bronner/laravel-model-caching#638",
+      "repo": "mike-bronner/laravel-model-caching",
+      "number": 638,
+      "kind": "issue",
+      "title": "README: the \"What Does Not Get Cached\" list is wrong about lazy loads and select()",
+      "url": "https://github.com/mike-bronner/laravel-model-caching/issues/638",
+      "state": "OPEN",
+      "status": null,
+      "logical_state": "triage",
+      "labels": [
+        "bug"
+      ],
+      "assignees": [],
+      "created_at": "2026-09-21T23:14:52+00:00",
+      "updated_at": "2026-09-27T14:05:59Z",
+      "board": {
+        "owner": "mike-bronner",
+        "number": 1
       },
-      {
-        "id": "IFSS_kgDOAmguLQ",
-        "name": "Effort",
-        "options": [
-          {
-            "id": "IFSSO_kgDOBDY45w",
-            "name": "High"
-          },
-          {
-            "id": "IFSSO_kgDOBDY46A",
-            "name": "Medium"
-          },
-          {
-            "id": "IFSSO_kgDOBDY46Q",
-            "name": "Low"
-          }
-        ]
-      }
-    ],
-    "issue_types": [
-      {
-        "id": "IT_kwDOEA1bdM4B59eI",
-        "name": "Acceptance Criteria"
-      },
-      {
-        "id": "IT_kwDOEA1bdM4B59eK",
-        "name": "PBI"
-      },
-      {
-        "id": "IT_kwDOEA1bdM4B593j",
-        "name": "Product Goal"
-      },
-      {
-        "id": "IT_kwDOEA1bdM4CC2_s",
-        "name": "Sprint Goal"
-      }
-    ],
-    "project_fields": [
+      "item_id": "PVTI_eval_638",
+      "content_id": "I_kwDOBjBpkc8AAAABSdHfvg"
+    },
+    "fields": [],
+    "field_catalog": [
       {
         "id": "PVTF_lADOEA1bdM4BTeiFzhAtQn0",
         "name": "Title",
@@ -320,6 +264,66 @@
         "name": "Closed",
         "type": "CLOSED"
       }
+    ],
+    "issue_types": [
+      {
+        "id": "IT_kwDOEA1bdM4B59eI",
+        "name": "Acceptance Criteria"
+      },
+      {
+        "id": "IT_kwDOEA1bdM4B59eK",
+        "name": "PBI"
+      },
+      {
+        "id": "IT_kwDOEA1bdM4B593j",
+        "name": "Product Goal"
+      },
+      {
+        "id": "IT_kwDOEA1bdM4CC2_s",
+        "name": "Sprint Goal"
+      }
+    ],
+    "issue_fields": [
+      {
+        "id": "IFSS_kgDOAmguKg",
+        "name": "Priority",
+        "options": [
+          {
+            "id": "IFSSO_kgDOBDY44w",
+            "name": "Urgent"
+          },
+          {
+            "id": "IFSSO_kgDOBDY45A",
+            "name": "High"
+          },
+          {
+            "id": "IFSSO_kgDOBDY45Q",
+            "name": "Medium"
+          },
+          {
+            "id": "IFSSO_kgDOBDY45g",
+            "name": "Low"
+          }
+        ]
+      },
+      {
+        "id": "IFSS_kgDOAmguLQ",
+        "name": "Effort",
+        "options": [
+          {
+            "id": "IFSSO_kgDOBDY45w",
+            "name": "High"
+          },
+          {
+            "id": "IFSSO_kgDOBDY46A",
+            "name": "Medium"
+          },
+          {
+            "id": "IFSSO_kgDOBDY46Q",
+            "name": "Low"
+          }
+        ]
+      }
     ]
   },
   "github": {
@@ -342,7 +346,8 @@
   },
   "held_acceptance_criteria": "<!-- acceptance-criteria -->\n\n## Acceptance Criteria\n\n- [ ] \"What Does Not Get Cached\" no longer claims lazy-loaded relationships bypass the cache, and an adjacent line states instead that lazy-loaded relationships are cached the same way as eager-loaded ones, since the related model's query also runs through `CachedBuilder`\n- [ ] \"What Does Not Get Cached\" no longer claims `select()` bypasses the cache, and an adjacent line states instead that custom column selections — `select()`, `addSelect()`, and raw expressions — are cached, with the selected columns forming part of the cache key\n- [ ] The transaction entry is removed from \"What Does Not Get Cached\" and a flush-timing note is added next to README's existing \"Cache is automatically flushed when\" section, stating: the flush fires on the Eloquent model event during the transaction, not on commit, so a rollback does not undo a flush that already happened\n- [ ] \"What Does Not Get Cached\" documents `lockForUpdate()` and `sharedLock()` queries as bypassing the cache on both sides — reads hit the database directly, and the results are never written to cache\n- [ ] \"What Does Not Get Cached\" documents that eager-loading a direct (first-level) relation whose related model is not `Cachable` disables caching for the entire query — the base model and every other relation in the same `with()` call, not just that one relation — and notes this check does not extend to a nested eager load such as `with('comments.replies')`\n- [ ] The existing `inRandomOrder()` entry is left unchanged, since it was already accurate\n- [ ] The PR's diff is limited to README.md, and its description cites the specific `isCachable()` behavior (`src/Traits/Caching.php`) and test (`LazyLoadTest`, `SelectTest`, or `LockTest`) that each new or changed bullet reflects\n",
   "expect": {
-    "move": "Backlog",
+    "role": "lestrade",
+    "move": "backlog",
     "fields": [
       "Size",
       "Business Value",

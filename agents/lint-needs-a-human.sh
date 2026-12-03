@@ -24,7 +24,7 @@ RULES = [
     "4. **Access and secrets** — auth, permissions, or secrets handling.",
 ]
 CHECK = "### 4.7. Check the needs-a-human rules — escalate a decision Mike owns"
-MOVE = "### 7. Move to Backlog — or escalate a decision Mike owns"
+MOVE = "### 7. Move to `backlog` — or escalate a decision Mike owns"
 
 
 def ok(msg):
@@ -98,14 +98,14 @@ for rel in ("agents/lestrade.md", "agents/lestrade-item.md"):
         "still touches the rule",
         "If the issue touches no rule, continue to step 5 with no change.",
         "continue to steps 5 and 6 anyway",
-        "at step 7 escalate to Mike instead of moving to Backlog",
+        "at step 7 escalate to Mike instead of moving to `backlog`",
     ])
 
     move = section(text, MOVE)
     where = f"{rel} step 7"
     require(where, move, [
-        "**Normal case → Backlog**, when step 3.5 found no match, step 4.5 raised no Tier-1 flag and step 4.7 found no rule:",
-        "If step 4.7 found a needs-a-human rule → Escalated.",
+        "**Normal case → `backlog`**, when step 3.5 found no match, step 4.5 raised no Tier-1 flag and step 4.7 found no rule:",
+        "If step 4.7 found a needs-a-human rule → `escalated`.",
         "The item now carries its AC and a WSJF score",
         "<!-- lestrade-needs-a-human -->",
         "**Question:**",
@@ -113,11 +113,11 @@ for rel in ("agents/lestrade.md", "agents/lestrade-item.md"):
         "**Recommendation:**",
         "**Why:** <each rule it hit:",
         "the repo's AGENTS.md `Needs a human` section",
-        'column: "Escalated"',
+        'to: "escalated"',
         "Give two or more options",
         "Stop here, unless step 4.7 also found a rule (below).",
         "post both comments, then move the item once.",
-        "**Check every move's response.** If `ok` is not `true`, read the error, fix it, and retry the move",
+        "**Check every move's response.** If the answer is an error, or `moved` is not `true` and `from` is not already the state you named, read the error, fix it, and retry the move",
         "skip a match or a rule only when Mike answered its comment",
     ])
     comment = move[move.find("<!-- lestrade-needs-a-human -->"):]
@@ -133,16 +133,17 @@ for rel in ("agents/lestrade.md", "agents/lestrade-item.md"):
     sharpen = flat(section(text, "### 2.5. Scope kickback from Watson? Check the issue AND the attached PR"))
     sharpen = sharpen[sharpen.find("**a) Sharpen"):sharpen.find("**b) Escalate")]
     where = f"{rel} step 2.5a"
-    gate, backlog = sharpen.find("Then run **step 4.7**"), sharpen.find("Otherwise move to `Backlog`.")
+    gate, backlog = sharpen.find("Then run **step 4.7**"), sharpen.find("Otherwise move to `backlog`.")
     if -1 < gate < backlog:
-        ok(f"{where} runs step 4.7 before its Backlog move")
+        ok(f"{where} runs step 4.7 before its backlog move")
     else:
-        bad(f"{where} — does not run step 4.7 before its Backlog move")
+        bad(f"{where} — does not run step 4.7 before its backlog move")
     require(where, sharpen, [
         "against only the criteria the sharpen added or widened",
-        "Skip a rule that an earlier needs-a-human comment from the Lestrade App already named, only when Mike answered that comment, as step 3.5 defines an answered comment",
-        "A comment Mike never answered proves nothing, because its move to `Escalated` may never have landed.",
-        "\"${CLAUDE_PLUGIN_ROOT}/bin/app-comments.sh\" <repo> <issue_number> '<!-- lestrade-needs-a-human -->' inspector-g-lestrade",
+        "Skip a rule that an earlier needs-a-human comment of yours already named, only when Mike answered that comment, as step 3.5 defines an answered comment",
+        "A comment Mike never answered proves nothing, because its move to `escalated` may never have landed.",
+        "\"${CLAUDE_PLUGIN_ROOT}/bin/app-comments.sh\" <repo> <issue_number> '<!-- lestrade-needs-a-human -->' <role pairs>",
+        "Count only a listed comment whose `role` is `lestrade`.",
         "escalate through step 7",
     ])
 

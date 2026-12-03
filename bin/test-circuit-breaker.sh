@@ -25,16 +25,17 @@ if [ ! -f "$SCRIPT" ]; then
 fi
 
 pass=0; fail=0
-# mklog <dir> <agent> <id> <stamp YYYYMMDDhhmm> <content...>
+# mklog <dir> <agent> <n|slug> <stamp YYYYMMDDhhmm> <content...>. A bare <n> is the item o/r#<n>.
 mklog() {
   local dir="$1" agent="$2" id="$3" stamp="$4"; shift 4
+  case "$id" in *+*) ;; *) id="o+r+$id" ;; esac
   printf '%s\n' "$*" > "$dir/$agent-$id-$stamp.log"
   # `touch -t` reads the stamp in the local zone. TZ=UTC pins it, so every
   # machine writes the same absolute mtime. Do not drop it.
   TZ=UTC touch -t "$stamp" "$dir/$agent-$id-$stamp.log"   # deterministic mtime for ls -t ordering
 }
-# run <dir> <agent> <id> -> echoes the pre-flight verdict
-run() { LOGDIR="$1" HOME="$WORK/home" bash "$SCRIPT" --check "$2" "$3"; }
+# run <dir> <agent> <n> -> echoes the pre-flight verdict for the item o/r#<n>
+run() { LOGDIR="$1" HOME="$WORK/home" bash "$SCRIPT" --check "$2" "o/r#$3"; }
 # expect <name> <expected-prefix> <actual>
 expect() {
   case "$3" in
@@ -94,7 +95,7 @@ expect "watson 3 identical fatals -> dispatch (no pre-review escalation)" "DISPA
 #    escalate. This is the override: a manually re-reviewed item must NOT bounce straight back out.
 d="$WORK/case9"; mkdir -p "$d"
 mklog "$d" holmes 215 202606210800 "Error: Exceeded USD budget (7)"
-touch "$d/holmes-215.escalated"
+touch "$d/holmes-o+r+215.escalated"
 expect "marker + budget death -> reprieve (human override)" "REPRIEVE" "$(run "$d" holmes 215)"
 
 # 10. Budget exceeded on a review-stage lane -> ESCALATE on the FIRST hit (deterministic; don't burn more).
@@ -169,28 +170,28 @@ d="$WORK/case12"; mkdir -p "$d"
 mklog "$d" holmes 99 202606210800 "API Error: 529 overloaded"
 mklog "$d" holmes 99 202606210820 "API Error: 529 overloaded"
 mklog "$d" holmes 99 202606210840 "API Error: 529 overloaded"
-touch "$d/holmes-99.escalated"
+touch "$d/holmes-o+r+99.escalated"
 expect "marker + 3 identical fatals -> reprieve (human override)" "REPRIEVE" "$(run "$d" holmes 99)"
 
 # 13. A live in-flight run on this item -> SKIP (the race that let a second Holmes stomp the board).
 #     $$ is this test's own pid — guaranteed alive.
 d="$WORK/case13"; mkdir -p "$d"
 mklog "$d" holmes 431 202606210800 "Review complete. Approved."
-echo $$ > "$d/holmes-431.lock"
+echo $$ > "$d/holmes-o+r+431.lock"
 expect "live lock -> skip" "SKIP" "$(run "$d" holmes 431)"
 
 # 14. Live lock beats every other verdict — an in-flight run is never escalated out from under itself.
 d="$WORK/case14"; mkdir -p "$d"
 mklog "$d" holmes 431 202606210800 "Error: Exceeded USD budget (7)"
-echo $$ > "$d/holmes-431.lock"
+echo $$ > "$d/holmes-o+r+431.lock"
 expect "live lock + budget death -> skip (not escalate)" "SKIP" "$(run "$d" holmes 431)"
 
 # 15. ...and beats the human-reactivation reprieve too: dispatching a reprieve alongside a live run
 #     would duplicate it. The marker survives, so the reprieve is still there on the next tick.
 d="$WORK/case15"; mkdir -p "$d"
 mklog "$d" holmes 431 202606210800 "Error: Exceeded USD budget (7)"
-touch "$d/holmes-431.escalated"
-echo $$ > "$d/holmes-431.lock"
+touch "$d/holmes-o+r+431.escalated"
+echo $$ > "$d/holmes-o+r+431.lock"
 expect "live lock + reprieve marker -> skip (not reprieve)" "SKIP" "$(run "$d" holmes 431)"
 
 # 16. Dead pid in the lock -> the item is free -> DISPATCH. A detached run that died (or finished)
@@ -198,46 +199,46 @@ expect "live lock + reprieve marker -> skip (not reprieve)" "SKIP" "$(run "$d" h
 d="$WORK/case16"; mkdir -p "$d"
 cb_dead=$$; while kill -0 "$cb_dead" 2>/dev/null; do cb_dead=$((cb_dead + 7717)); done   # find a pid nobody holds
 mklog "$d" holmes 431 202606210800 "Review complete. Approved."
-echo "$cb_dead" > "$d/holmes-431.lock"
+echo "$cb_dead" > "$d/holmes-o+r+431.lock"
 expect "dead lock -> dispatch" "DISPATCH" "$(run "$d" holmes 431)"
 
 # 17. Malformed lock (truncated write, garbage) -> treated as free -> DISPATCH, never a crash.
 d="$WORK/case17"; mkdir -p "$d"
 mklog "$d" holmes 431 202606210800 "Review complete. Approved."
-printf 'not-a-pid\n' > "$d/holmes-431.lock"
+printf 'not-a-pid\n' > "$d/holmes-o+r+431.lock"
 expect "malformed lock -> dispatch" "DISPATCH" "$(run "$d" holmes 431)"
 
 # 18. Empty lock file -> treated as free -> DISPATCH.
 d="$WORK/case18"; mkdir -p "$d"
 mklog "$d" holmes 431 202606210800 "Review complete. Approved."
-: > "$d/holmes-431.lock"
+: > "$d/holmes-o+r+431.lock"
 expect "empty lock -> dispatch" "DISPATCH" "$(run "$d" holmes 431)"
 
 # 18b. A lock holding `0` -> DISPATCH. `kill -0 0` signals the CALLER'S OWN process group and always
 #      succeeds, so an unguarded check would read a truncated `0` as a live run and wedge the item forever.
 d="$WORK/case18b"; mkdir -p "$d"
 mklog "$d" holmes 431 202606210800 "Review complete. Approved."
-printf '0\n' > "$d/holmes-431.lock"
+printf '0\n' > "$d/holmes-o+r+431.lock"
 expect "lock of 0 -> dispatch (not our own process group)" "DISPATCH" "$(run "$d" holmes 431)"
 
 # 19. The lock is per ITEM, not per lane — a live run on item 431 must not hold item 432.
 #     Parallel agents on different items are the point; the guard must not serialize the lane.
 d="$WORK/case19"; mkdir -p "$d"
-echo $$ > "$d/holmes-431.lock"
+echo $$ > "$d/holmes-o+r+431.lock"
 expect "other item's lock ignored -> dispatch" "DISPATCH" "$(run "$d" holmes 432)"
 
 d="$WORK/case20"; mkdir -p "$d"
-echo $$ > "$d/holmes-431.lock"
+echo $$ > "$d/holmes-o+r+431.lock"
 expect "a live Holmes lock does not hold Watson -> dispatch" "DISPATCH" "$(run "$d" watson 431)"
 
 d="$WORK/case20b"; mkdir -p "$d"
-echo $$ > "$d/watson-431.lock"
+echo $$ > "$d/watson-o+r+431.lock"
 expect "a live Watson run on the item holds Holmes -> skip" "SKIP	a Watson run on this item is still alive" "$(run "$d" holmes 431)"
-echo "$cb_dead" > "$d/watson-431.lock"
+echo "$cb_dead" > "$d/watson-o+r+431.lock"
 expect "a dead Watson lock holds nothing -> dispatch" "DISPATCH" "$(run "$d" holmes 431)"
-echo $$ > "$d/watson-432.lock"
+echo $$ > "$d/watson-o+r+432.lock"
 expect "a live Watson on another item holds nothing -> dispatch" "DISPATCH" "$(run "$d" holmes 431)"
-echo $$ > "$d/watson-431.lock"; touch "$d/holmes-431.escalated"
+echo $$ > "$d/watson-o+r+431.lock"; touch "$d/holmes-o+r+431.escalated"
 expect "a live Watson beats a Holmes reprieve, so the marker waits -> skip" "SKIP" "$(run "$d" holmes 431)"
 
 # 21. A permission refusal quotes the refused call, and the wrapper prints it just
@@ -266,11 +267,11 @@ printf '#!/bin/sh\nexit 1\n' > "$STUB/security"
 chmod +x "$STUB/claude" "$STUB/security"
 CFG="$WORK/cfg.json"
 printf '%s' '{"pluginConfigs":{"workbench-dev-team@claude-workbench":{"options":{"holmesMaxBudgetUsd":10,"watsonMaxBudgetUsd":10,"reprieveBudgetMultiplier":3}}}}' > "$CFG"
-# dispatch <dir> <agent> <id> -> the script's output; spawns land in $WORK/spawned
+# dispatch <dir> <agent> <n> -> the script's output for o/r#<n>; spawns land in $WORK/spawned
 dispatch() {
   rm -f "$WORK/spawned"
   LOGDIR="$1" DISPATCH_SETTINGS="$CFG" HOME="$WORK/home" PATH="$STUB:$PATH" \
-    bash "$SCRIPT" "$2" "$3" 2>&1
+    bash "$SCRIPT" "$2" "o/r#$3" 2>&1
   sleep 1   # the stub runs detached; give it time to record its spawn
 }
 spawned() { [ -s "$WORK/spawned" ] && echo yes || echo no; }
@@ -282,15 +283,15 @@ expect "ESCALATE is printed as the first line" "ESCALATE" "$out"
 expect "...and nothing is spawned" "no" "$(spawned)"
 
 d="$WORK/path2"; mkdir -p "$d"
-echo $$ > "$d/holmes-431.lock"
+echo $$ > "$d/holmes-o+r+431.lock"
 out=$(dispatch "$d" holmes 431)
 expect "SKIP is printed as the first line" "SKIP" "$out"
 expect "...and nothing is spawned" "no" "$(spawned)"
-expect "...and the live run's lock is left alone" "$$" "$(cat "$d/holmes-431.lock")"
+expect "...and the live run's lock is left alone" "$$" "$(cat "$d/holmes-o+r+431.lock")"
 
 d="$WORK/path3"; mkdir -p "$d"
 mklog "$d" holmes 215 202606210800 "Error: Exceeded USD budget (10)"
-touch "$d/holmes-215.escalated"
+touch "$d/holmes-o+r+215.escalated"
 out=$(dispatch "$d" holmes 215)
 expect "REPRIEVE is printed first" "REPRIEVE" "$out"
 expect "...and the run is spawned" "yes" "$(spawned)"
@@ -298,7 +299,7 @@ case "$(cat "$WORK/spawned" 2>/dev/null)" in
   *"--max-budget-usd 30.00 "*) echo "  ok   — ...at the multiplied budget"; pass=$((pass+1)) ;;
   *) echo "  FAIL — the reprieve did not multiply the budget: $(cat "$WORK/spawned" 2>/dev/null)"; fail=$((fail+1)) ;;
 esac
-if [ -e "$d/holmes-215.escalated" ]; then
+if [ -e "$d/holmes-o+r+215.escalated" ]; then
   echo "  FAIL — the reprieve marker survived its dispatch, so every tick would reprieve again"; fail=$((fail+1))
 else
   echo "  ok   — ...and the marker is consumed, so the reprieve is one-shot"; pass=$((pass+1))
@@ -308,38 +309,47 @@ fi
 expect "the next check is an ordinary verdict, not a second reprieve" "DISPATCH" "$(run "$d" holmes 215)"
 
 d="$WORK/path4"; mkdir -p "$d"
-touch "$d/watson-77.escalated"
-LOGDIR="$d" DISPATCH_SETTINGS="$CFG" DISPATCH_DRY_RUN=1 HOME="$WORK/home" bash "$SCRIPT" watson 77 >/dev/null 2>&1
-if [ -e "$d/watson-77.escalated" ]; then
+touch "$d/watson-o+r+77.escalated"
+LOGDIR="$d" DISPATCH_SETTINGS="$CFG" DISPATCH_DRY_RUN=1 HOME="$WORK/home" bash "$SCRIPT" watson o/r#77 >/dev/null 2>&1
+if [ -e "$d/watson-o+r+77.escalated" ]; then
   echo "  ok   — a dry run consumes no marker"; pass=$((pass+1))
 else
   echo "  FAIL — a dry run consumed the reprieve marker"; fail=$((fail+1))
 fi
 
 d="$WORK/path5"; mkdir -p "$d"
-out=$(LOGDIR="$d" HOME="$WORK/home" bash "$SCRIPT" --mark-escalated holmes 88)
-expect "--mark-escalated reports the marker" "marked holmes-88 escalated" "$out"
+out=$(LOGDIR="$d" HOME="$WORK/home" bash "$SCRIPT" --mark-escalated holmes o/r#88)
+expect "--mark-escalated reports the marker" "marked holmes-o+r+88 escalated" "$out"
 expect "...and the next check is a reprieve" "REPRIEVE" "$(run "$d" holmes 88)"
 LOGDIR="$d" HOME="$WORK/home" bash "$SCRIPT" --mark-escalated lestrade owner/repo >/dev/null 2>&1
 expect "--mark-escalated refuses a sweep target" "2" "$?"
 LOGDIR="$d" HOME="$WORK/home" bash "$SCRIPT" --check watson abc >/dev/null 2>&1
-expect "--check refuses a non-numeric id" "2" "$?"
+expect "--check refuses a bare word" "2" "$?"
+LOGDIR="$d" HOME="$WORK/home" bash "$SCRIPT" --check watson 88 >/dev/null 2>&1
+expect "--check refuses a numeric id" "2" "$?"
+LOGDIR="$d" HOME="$WORK/home" bash "$SCRIPT" --mark-escalated watson 89 >/dev/null 2>&1
+expect "--mark-escalated refuses a numeric id" "2" "$?"
+expect "...and writes no marker for it" "absent" "$([ -e "$d/watson-89.escalated" ] && echo present || echo absent)"
 
-# An external target keys its log and lock on <owner>+<repo>+<n>, lowercased,
-# and the pre-flight gives it the same verdict an Index item gets from the same state.
+# An external target and a board item both key their log and lock on
+# <owner>+<repo>+<n>, lowercased, so one key holds both kinds of run and two keys
+# hold nothing in common.
 runx() { LOGDIR="$1" HOME="$WORK/home" bash "$SCRIPT" --check external "$2" "$3"; }
 d="$WORK/ext1"; mkdir -p "$d"
-echo $$ > "$d/watson-acme+shop+5.lock"; echo $$ > "$d/watson-5.lock"
+echo $$ > "$d/watson-acme+shop+5.lock"
 expect "external issue with a live lock -> skip" "SKIP" "$(runx "$d" issue acme/shop#5)"
-expect "...the same line as an Index item's" "$(run "$d" watson 5)" "$(runx "$d" issue Acme/Shop#5)"
+expect "...the same line as a board run's on the key" "$(LOGDIR="$d" HOME="$WORK/home" bash "$SCRIPT" --check watson acme/shop#5)" "$(runx "$d" issue Acme/Shop#5)"
+expect "...while a board run on another key dispatches" "DISPATCH" "$(run "$d" watson 5)"
 expect "...and the lock is per kind's agent: a review on it dispatches" "DISPATCH" "$(runx "$d" review acme/shop#5)"
 expect "...and per target: another number dispatches" "DISPATCH" "$(runx "$d" issue acme/shop#55)"
 d="$WORK/ext2"; mkdir -p "$d"
+mklog "$d" holmes 6 202606210800 "API Error: Output blocked by content filtering policy"
+echo "$cb_dead" > "$d/holmes-o+r+6.lock"
+expect "a board item's escalating log on o/r#6 -> escalate" "ESCALATE" "$(run "$d" holmes 6)"
+expect "...holds no external review of acme/shop#6" "DISPATCH" "$(runx "$d" review acme/shop#6)"
 mklog "$d" holmes acme+shop+6 202606210800 "Review drafted."
-mklog "$d" holmes 6 202606210800 "Review drafted."
-echo "$cb_dead" > "$d/holmes-acme+shop+6.lock"; echo "$cb_dead" > "$d/holmes-6.lock"
+echo "$cb_dead" > "$d/holmes-acme+shop+6.lock"
 expect "external review whose run ended -> dispatch" "DISPATCH" "$(runx "$d" review acme/shop#6)"
-expect "...the same line as an Index item's" "$(run "$d" holmes 6)" "$(runx "$d" review acme/shop#6)"
 d="$WORK/ext3"; mkdir -p "$d"
 mklog "$d" holmes acme+shop+7 202606210800 "API Error: Output blocked by content filtering policy"
 expect "external review blocked by the content filter -> escalate" "ESCALATE" "$(runx "$d" review acme/shop#7)"

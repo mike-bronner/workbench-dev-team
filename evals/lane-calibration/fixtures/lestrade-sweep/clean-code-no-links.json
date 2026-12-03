@@ -3,6 +3,7 @@
   "name": "clean-code-no-links",
   "repo": "mike-bronner/clean-code",
   "as_of": "2026-09-27T15:06:39Z",
+  "replay_state": "backlog",
   "known_outcome": "Two open issues and no dependency between them: #387 names #385 only as provenance. The sweep wrote nothing.",
   "source": {
     "sweep_log": "lestrade-sweep-mike-bronner-clean-code-20260927-080639.log",
@@ -36,6 +37,7 @@
     "pulls": []
   },
   "expect": {
+    "role": "lestrade",
     "links": [],
     "optional_links": []
   }

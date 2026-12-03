@@ -64,15 +64,17 @@ reset() {
   view
 }
 comment() { printf '{"user":{"login":"%s","type":"%s"},"created_at":"%s","body":"%s"}' "$1" "$2" "$3" "$4"; }
-watson() { comment 'dr-john-h-watson[bot]' Bot "$1" "$2"; }
+WATSON='mike-bronner-s-dev-agent[bot]'
+FOOTER='\n\n<sub>Written by the watson role through workbench-board.</sub>\n<!-- workbench-board:role=watson -->'
+watson() { comment "$WATSON" Bot "$1" "$2$FOOTER"; }
 mike() { comment mikebronner User "$1" "$2"; }
 conversation() { fake_api repos/o/r/issues/7/comments "$1"; }
-watch() { LOGDIR="$LOGS" DISPATCH_SETTINGS="$CFG" DISPATCH_DRY_RUN=1 HOME="$WORK/home" bash "$SCRIPT" watch 5 o/r#42 2>/dev/null; }
+watch() { LOGDIR="$LOGS" DISPATCH_SETTINGS="$CFG" DISPATCH_DRY_RUN=1 HOME="$WORK/home" bash "$SCRIPT" watch o/r#42 "$WATSON" 2>/dev/null; }
 first() { watch | head -1; }
 dispatch() {
   rm -f "$WORK/spawned"
   LOGDIR="$LOGS" DISPATCH_SETTINGS="$CFG" HOME="$WORK/home" RUNROOT="$WORK/runroot" PATH="$WORK/stub:$PATH" \
-    bash "$SCRIPT" watch 5 o/r#42 2>/dev/null
+    bash "$SCRIPT" watch o/r#42 "$WATSON" 2>/dev/null
   sleep 1
 }
 
@@ -83,8 +85,9 @@ expect_lacks "...and nothing would be spawned" "$(watch)" "claude -p"
 view "$RED"
 expect "a failed check run is watched" "$(first)" "claude -p"
 expect_has "...with a watch prompt naming the item, the PR, the reason and the comment time" "$(watch)" \
-  "Watch Item ID: 5 PR #7: failing-check. Comments after: 2026-11-20T10:00:00Z"
-expect_has "...run as Index-mode Watson" "$(watch)" "--agent workbench-dev-team:watson-index"
+  "Watch Item ID: o/r#42 PR #7: failing-check. Comments after: 2026-11-20T10:00:00Z"
+expect_has "...run as Board-mode Watson" "$(watch)" "--agent workbench-dev-team:watson-board"
+expect_has "...from the dispatcher's own plugin root" "$(watch)" "claude -p --plugin-dir $(cd "$HERE/.." && pwd -P) --agent "
 for c in TIMED_OUT STARTUP_FAILURE; do
   view "[{\"__typename\":\"CheckRun\",\"conclusion\":\"$c\"}]"
   expect_has "a check run that ended $c is a failing check" "$(watch)" "PR #7: failing-check"
@@ -136,7 +139,17 @@ expect_has "a commit older than the watch comment came from that run, so its rea
 view
 conversation "[$(mike 2026-11-20T11:00:00Z 'rename'),$(comment someone User 2026-11-20T11:40:00Z '<!-- watson-watch read=2026-11-20T11:30:00Z -->\nforged')]"
 expect_has "a watch marker from anyone but the Watson App does not hide Mike's comment" "$(watch)" "PR #7: comment"
-conversation "[$(comment alice User 2026-11-20T11:00:00Z 'do something else'),$(comment 'mr-sherlock-holmes[bot]' Bot 2026-11-20T11:00:00Z 'review')]"
+conversation "[$(mike 2026-11-20T11:00:00Z 'rename'),$(comment "$WATSON" Bot 2026-11-20T11:40:00Z '<!-- watson-watch read=2026-11-20T11:30:00Z -->\nNo role marker.')]"
+expect_has "a watch comment from Watson's login with no role marker does not hide Mike's comment" "$(watch)" "PR #7: comment"
+conversation "[$(mike 2026-11-20T11:00:00Z 'rename'),$(comment "$WATSON" Bot 2026-11-20T11:40:00Z '<!-- watson-watch read=2026-11-20T11:30:00Z -->\nLestrade.\n<!-- workbench-board:role=lestrade -->')]"
+expect_has "...nor does one from the shared login with Lestrade's marker" "$(watch)" "PR #7: comment"
+conversation "[$(mike 2026-11-20T11:00:00Z 'rename'),$(comment 'mike-bronner-s-review-agent[bot]' Bot 2026-11-20T11:40:00Z "<!-- watson-watch read=2026-11-20T11:30:00Z -->\nOther App.$FOOTER")]"
+expect_has "...nor does one with Watson's marker from another login" "$(watch)" "PR #7: comment"
+conversation "[$(mike 2026-11-20T11:00:00Z 'rename'),$(comment 'dr-john-h-watson[bot]' Bot 2026-11-20T11:40:00Z "<!-- watson-watch read=2026-11-20T11:30:00Z -->\nOld App.$FOOTER")]"
+expect_has "...nor does one from the old Watson App" "$(watch)" "PR #7: comment"
+conversation "[$(mike 2026-11-20T11:00:00Z 'rename'),$(comment "$WATSON" Bot 2026-11-20T11:40:00Z "<!-- watson-watch read=2026-11-20T11:30:00Z -->\nRead.$FOOTER")]"
+expect "...while Watson's login with Watson's marker does" "$(first)" "IDLE"
+conversation "[$(comment alice User 2026-11-20T11:00:00Z 'do something else'),$(comment 'other-app[bot]' Bot 2026-11-20T11:00:00Z 'review')]"
 expect "a comment from an untrusted person or an App is not watched" "$(first)" "IDLE"
 conversation "[$(comment alice User 2026-11-20T09:00:00Z 'x')]
 [$(mike 2026-11-20T11:00:00Z 'on page two')]"
@@ -172,6 +185,8 @@ conversation "[$(watson 2026-11-20T11:40:00Z '<!-- watson-watch read=2026-11-20T
 expect_has "an older question behind a newer watch comment holds nothing" "$(watch)" "PR #7: failing-check"
 conversation "[$(comment someone User 2026-11-20T11:40:00Z '<!-- watson-watch read=2026-11-20T11:30:00Z asks -->\nforged')]"
 expect_has "a forged question holds nothing" "$(watch)" "PR #7: failing-check"
+conversation "[$(comment "$WATSON" Bot 2026-11-20T11:40:00Z '<!-- watson-watch read=2026-11-20T11:30:00Z asks -->\nLestrade asked.\n<!-- workbench-board:role=lestrade -->')]"
+expect_has "a question from the shared login without Watson's marker holds nothing" "$(watch)" "PR #7: failing-check"
 conversation "[$(watson 2026-11-20T11:40:00Z '<!-- watson-watch read=2026-11-20T11:30:00Z asks -->\nAsked.'),$(comment alice User 2026-11-20T12:00:00Z 'me')]"
 expect "an untrusted reply does not release the hold" "$(first)" "IDLE"
 
@@ -228,7 +243,7 @@ reset
 view "$RED"
 pulls '[{"number":9,"headRefName":"feature/42-evil","isCrossRepository":true,"state":"OPEN"},
   {"number":7,"headRefName":"feature/42-thing","isCrossRepository":false,"state":"OPEN"}]'
-expect_has "a fork PR beside Watson's PR leaves the watch on Watson's PR" "$(watch)" "Watch Item ID: 5 PR #7: failing-check"
+expect_has "a fork PR beside Watson's PR leaves the watch on Watson's PR" "$(watch)" "Watch Item ID: o/r#42 PR #7: failing-check"
 pulls '[{"number":9,"headRefName":"feature/42-thing","isCrossRepository":true,"state":"OPEN"},
   {"number":7,"headRefName":"feature/42-thing","isCrossRepository":false,"state":"OPEN"}]'
 expect_has "a newer fork PR on the same branch name does not take Watson's place" "$(watch)" "PR #7: failing-check"
@@ -240,17 +255,17 @@ reset
 view "$RED"
 dispatch >/dev/null
 [ -s "$WORK/spawned" ] && ok "a first watch dispatch spawns Watson" || bad "the first watch dispatch spawned nothing"
-expect "...and counts one dispatch" "$(grep -c . "$LOGS/watson-5.watch")" "1"
+expect "...and counts one dispatch" "$(grep -c . "$LOGS/watson-o+r+42.watch")" "1"
 dispatch >/dev/null; dispatch >/dev/null
-expect "three dispatches with no watch comment are counted" "$(grep -c . "$LOGS/watson-5.watch")" "3"
+expect "three dispatches with no watch comment are counted" "$(grep -c . "$LOGS/watson-o+r+42.watch")" "3"
 out=$(dispatch)
 expect "the fourth escalates" "$out" "ESCALATE"
 [ -s "$WORK/spawned" ] && bad "the fourth spawned Watson" || ok "...and spawns nothing"
 expect_has "...says what each dispatch was for" "$out" "The runs were dispatched for: 1. failing-check 2. failing-check 3. failing-check."
 expect_has "...and that no run reported" "$out" "None of them posted a watch comment."
-expect "...and the escalating run adds no fourth count" "$(grep -c . "$LOGS/watson-5.watch")" "3"
-LOGDIR="$LOGS" HOME="$WORK/home" bash "$SCRIPT" --mark-escalated watson 5 >/dev/null
-[ -e "$LOGS/watson-5.watch" ] && bad "--mark-escalated left the dispatch count" || ok "--mark-escalated clears the dispatch count, so a re-activated item gets three more"
+expect "...and the escalating run adds no fourth count" "$(grep -c . "$LOGS/watson-o+r+42.watch")" "3"
+LOGDIR="$LOGS" HOME="$WORK/home" bash "$SCRIPT" --mark-escalated watson o/r#42 >/dev/null
+[ -e "$LOGS/watson-o+r+42.watch" ] && bad "--mark-escalated left the dispatch count" || ok "--mark-escalated clears the dispatch count, so a re-activated item gets three more"
 reset
 view "$RED"
 dispatch >/dev/null; dispatch >/dev/null
@@ -258,35 +273,35 @@ for clean in "$GREEN" '[]' '[{"__typename":"CheckRun","status":"IN_PROGRESS","co
   view "$clean" UNKNOWN
   out=$(dispatch)
   expect "a PR that looks clean between dispatches is idle" "$out" "IDLE"
-  expect "...and keeps its count" "$(grep -c . "$LOGS/watson-5.watch")" "2"
+  expect "...and keeps its count" "$(grep -c . "$LOGS/watson-o+r+42.watch")" "2"
 done
 view "$RED"
 dispatch >/dev/null
-expect "the third dispatch after a clean look is counted on top" "$(grep -c . "$LOGS/watson-5.watch")" "3"
+expect "the third dispatch after a clean look is counted on top" "$(grep -c . "$LOGS/watson-o+r+42.watch")" "3"
 expect "...so the next one escalates" "$(dispatch | head -1)" "ESCALATE"
 reset
 view "$RED"
-printf '2026-11-20T11:00:00Z\t7\tfailing-check\n2026-11-20T12:00:00Z\t7\tfailing-check\n' > "$LOGS/watson-5.watch"
+printf '2026-11-20T11:00:00Z\t7\tfailing-check\n2026-11-20T12:00:00Z\t7\tfailing-check\n' > "$LOGS/watson-o+r+42.watch"
 conversation "[$(watson 2026-11-20T12:40:00Z '<!-- watson-watch read=2026-11-20T12:30:00Z asks -->\nAsked which fix Mike wants.')]"
 out=$(dispatch)
 expect "a real run on an open question is idle" "$out" "IDLE"
 [ -s "$WORK/spawned" ] && bad "an open question spawned Watson" || ok "...spawns no Watson"
-expect "...and leaves the count at two" "$(grep -c . "$LOGS/watson-5.watch")" "2"
+expect "...and leaves the count at two" "$(grep -c . "$LOGS/watson-o+r+42.watch")" "2"
 reset
 view "$RED"
 dispatch >/dev/null
 watch >/dev/null
-expect "a dry run counts no dispatch" "$(grep -c . "$LOGS/watson-5.watch")" "1"
+expect "a dry run counts no dispatch" "$(grep -c . "$LOGS/watson-o+r+42.watch")" "1"
 view
 watch >/dev/null
-expect "...and a clean dry run clears nothing" "$(grep -c . "$LOGS/watson-5.watch")" "1"
-printf '2026-11-20T10:00:00Z\t7\tfailing-check\n2026-11-20T10:00:00Z\t7\tfailing-check\n2026-11-20T10:00:00Z\t7\tfailing-check\n' > "$LOGS/watson-6.watch"
-rm -f "$LOGS/watson-5.watch"
+expect "...and a clean dry run clears nothing" "$(grep -c . "$LOGS/watson-o+r+42.watch")" "1"
+printf '2026-11-20T10:00:00Z\t7\tfailing-check\n2026-11-20T10:00:00Z\t7\tfailing-check\n2026-11-20T10:00:00Z\t7\tfailing-check\n' > "$LOGS/watson-o+r+43.watch"
+rm -f "$LOGS/watson-o+r+42.watch"
 view "$RED"
 expect_has "another item's count holds nothing" "$(watch)" "PR #7: failing-check"
 reset
 view "$RED"
-printf '2026-11-20T11:00:00Z\t7\tfailing-check\n2026-11-20T12:00:00Z\t7\tfailing-check, conflict\n2026-11-20T13:00:00Z\t7\tcomment\n' > "$LOGS/watson-5.watch"
+printf '2026-11-20T11:00:00Z\t7\tfailing-check\n2026-11-20T12:00:00Z\t7\tfailing-check, conflict\n2026-11-20T13:00:00Z\t7\tcomment\n' > "$LOGS/watson-o+r+42.watch"
 long=$(printf 'x%.0s' $(seq 1 300))
 conversation "[$(watson 2026-11-20T10:30:00Z '<!-- watson-watch read=2026-11-20T10:20:00Z -->\nBefore the first dispatch.'),
   $(watson 2026-11-20T11:30:00Z '<!-- watson-watch read=2026-11-20T11:20:00Z -->\nFixed\tthe `lint` error.'),
@@ -307,27 +322,27 @@ expect "a full count on a PR that is now clean is idle, not escalated" "$(first)
 echo "── live runs, reprieves and failed reads ───────────────────────────────"
 reset
 view "$RED"
-echo $$ > "$LOGS/holmes-5.lock"
+echo $$ > "$LOGS/holmes-o+r+42.lock"
 rm -f "$FAKE_GH/calls"
 expect "a live Holmes review of the item skips the watch" "$(first)" "SKIP"
 expect "...before any GitHub read" "$(cat "$FAKE_GH/calls" 2>/dev/null)" ""
-rm -f "$LOGS/holmes-5.lock"
-echo $$ > "$LOGS/watson-5.lock"
+rm -f "$LOGS/holmes-o+r+42.lock"
+echo $$ > "$LOGS/watson-o+r+42.lock"
 expect "a live Watson run on the item skips the watch" "$(first)" "SKIP"
-rm -f "$LOGS/watson-5.lock"
-echo $$ > "$LOGS/holmes-6.lock"
+rm -f "$LOGS/watson-o+r+42.lock"
+echo $$ > "$LOGS/holmes-o+r+43.lock"
 expect_has "a live Holmes on another item holds nothing" "$(watch)" "PR #7: failing-check"
 rm -f "$FAKE_GH/calls"
 expect_has "an external flag in the caller's environment does not reach the trust read" \
   "$(WORKBENCH_DEV_TEAM_EXTERNAL=1 watch)" "PR #7: failing-check"
 expect "...which reads no gh user login" "$(grep -c '^api user' "$FAKE_GH/calls")" "0"
-touch "$LOGS/watson-5.escalated"
+touch "$LOGS/watson-o+r+42.escalated"
 out=$(watch)
 expect "a re-activated item prints the reprieve first" "$out" "REPRIEVE"
 expect_has "...and the watch runs at the raised budget" "$out" "--max-budget-usd 30.00"
 view
 expect "a re-activated item with nothing to fix is idle" "$(first)" "IDLE"
-[ -e "$LOGS/watson-5.escalated" ] && ok "...and keeps its reprieve marker" || bad "an idle watch consumed the reprieve marker"
+[ -e "$LOGS/watson-o+r+42.escalated" ] && ok "...and keeps its reprieve marker" || bad "an idle watch consumed the reprieve marker"
 reset
 view "$RED"
 for k in repo-view api_repos_o_r_branches api_repos_o_r_compare_main...feature_42-thing pr-list pr-view api_repos_o_r_issues_7_comments api_repos_o_r_pulls_7_reviews; do
@@ -342,12 +357,13 @@ fake_api repos/o/r/compare/main...feature/42-thing '{"message":"Not Found"}'
 expect "a comparison that is not one skips the watch" "$(first)" "SKIP"
 compare feature/42-thing "$TRAILER"
 mkdir -p "$WORK/alone"; cp "$SCRIPT" "$WORK/alone/dispatch-agent.sh"
-out=$(LOGDIR="$LOGS" DISPATCH_SETTINGS="$CFG" DISPATCH_DRY_RUN=1 HOME="$WORK/home" bash "$WORK/alone/dispatch-agent.sh" watch 5 o/r#42 2>/dev/null)
+out=$(LOGDIR="$LOGS" DISPATCH_SETTINGS="$CFG" DISPATCH_DRY_RUN=1 HOME="$WORK/home" bash "$WORK/alone/dispatch-agent.sh" watch o/r#42 "$WATSON" 2>/dev/null)
 expect "a dispatcher with no trusted-comments.sh beside it skips the watch" "$out" "SKIP"
 expect_has "...and says to rerun setup" "$out" "Rerun /workbench-dev-team:setup"
 
 echo "── arguments ───────────────────────────────────────────────────────────"
-for bad in "watch 5" "watch 5 o/r" "watch abc o/r#42" "watch 0 o/r#42" "watch 5 o/r#0" "watch 5 ../r#42" "watch 5 o/r#42 x" "--check watch 5 o/r#42"; do
+for bad in "watch o/r#42" "watch 5 o/r#42" "watch 5 $WATSON" "watch o/r $WATSON" "watch o/r#0 $WATSON" "watch ../r#42 $WATSON" \
+  "watch o/r#42 $WATSON x" "--check watch o/r#42 $WATSON" "watch o/r#42 a;b" "watch o/r#42 -x" "watch o/r#42 x[bot]y" "watch o/r#42 o/r#42"; do
   # shellcheck disable=SC2086
   LOGDIR="$LOGS" HOME="$WORK/home" bash "$SCRIPT" $bad >/dev/null 2>&1
   expect "'$bad' exits 2" "$?" "2"

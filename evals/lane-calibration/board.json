@@ -1,0 +1,411 @@
+{
+  "board": {
+    "owner": "mike-bronner",
+    "owner_type": "organization",
+    "number": 1,
+    "states": {
+      "triage": "Inbox",
+      "backlog": "Backlog",
+      "ready": "Ready",
+      "development": "In Progress",
+      "review": "In Review",
+      "approved": "Approved",
+      "escalated": "Escalated",
+      "done": "Done"
+    },
+    "fields": {
+      "priority": "Priority",
+      "business_value": "Business Value",
+      "time_criticality": "Time Sensitive",
+      "risk_reduction": "Risk Reduction",
+      "job_size": "Size"
+    },
+    "claim_fields": {
+      "by": "Claimed by",
+      "at": "Claimed at"
+    },
+    "stale_claim_minutes": 240,
+    "roles": [
+      {
+        "name": "lestrade",
+        "kind": "triage",
+        "lane": [
+          "triage"
+        ],
+        "transitions": [
+          {
+            "from": "triage",
+            "to": "backlog"
+          },
+          {
+            "from": "triage",
+            "to": "escalated"
+          }
+        ],
+        "identity": "build-app",
+        "mode": "app",
+        "login": "mike-bronner-s-dev-agent[bot]"
+      },
+      {
+        "name": "watson",
+        "kind": "build",
+        "lane": [
+          "ready",
+          "development"
+        ],
+        "transitions": [
+          {
+            "from": "ready",
+            "to": "development"
+          },
+          {
+            "from": "development",
+            "to": "review"
+          },
+          {
+            "from": "review",
+            "to": "development"
+          },
+          {
+            "from": "approved",
+            "to": "done"
+          },
+          {
+            "from": "ready",
+            "to": "escalated"
+          },
+          {
+            "from": "development",
+            "to": "escalated"
+          },
+          {
+            "from": "review",
+            "to": "escalated"
+          },
+          {
+            "from": "approved",
+            "to": "escalated"
+          },
+          {
+            "from": "development",
+            "to": "triage"
+          }
+        ],
+        "identity": "build-app",
+        "mode": "app",
+        "login": "mike-bronner-s-dev-agent[bot]"
+      },
+      {
+        "name": "holmes",
+        "kind": "review",
+        "lane": [
+          "review"
+        ],
+        "transitions": [
+          {
+            "from": "review",
+            "to": "approved"
+          },
+          {
+            "from": "review",
+            "to": "development"
+          },
+          {
+            "from": "review",
+            "to": "escalated"
+          }
+        ],
+        "identity": "review-app",
+        "mode": "app",
+        "login": "mike-bronner-s-review-agent[bot]"
+      }
+    ]
+  },
+  "field_catalog": [
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhAtQn0",
+      "name": "Title",
+      "type": "TITLE"
+    },
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhAtQn4",
+      "name": "Assignees",
+      "type": "ASSIGNEES"
+    },
+    {
+      "id": "PVTSSF_lADOEA1bdM4BTeiFzhAtQn8",
+      "name": "Status",
+      "type": "SINGLE_SELECT",
+      "options": [
+        {
+          "id": "cbd7979f",
+          "name": "Inbox"
+        },
+        {
+          "id": "f75ad846",
+          "name": "Backlog"
+        },
+        {
+          "id": "61e4505c",
+          "name": "Ready"
+        },
+        {
+          "id": "47fc9ee4",
+          "name": "In Progress"
+        },
+        {
+          "id": "df73e18b",
+          "name": "In Review"
+        },
+        {
+          "id": "a2a5a03d",
+          "name": "Approved"
+        },
+        {
+          "id": "63246415",
+          "name": "Escalated"
+        },
+        {
+          "id": "98236657",
+          "name": "Done"
+        }
+      ]
+    },
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhAtQoA",
+      "name": "Labels",
+      "type": "LABELS"
+    },
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhAtQoE",
+      "name": "Linked pull requests",
+      "type": "LINKED_PULL_REQUESTS"
+    },
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhAtQoI",
+      "name": "Milestone",
+      "type": "MILESTONE"
+    },
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhAtQoM",
+      "name": "Repository",
+      "type": "REPOSITORY"
+    },
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhAtQoU",
+      "name": "Reviewers",
+      "type": "REVIEWERS"
+    },
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhAtQoY",
+      "name": "Parent issue",
+      "type": "PARENT_ISSUE"
+    },
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhAtQoc",
+      "name": "Sub-issues progress",
+      "type": "SUB_ISSUES_PROGRESS"
+    },
+    {
+      "id": "PVTSSF_lADOEA1bdM4BTeiFzhAtR0A",
+      "name": "Size",
+      "type": "SINGLE_SELECT",
+      "options": [
+        {
+          "id": "56a7b1fe",
+          "name": "XXS"
+        },
+        {
+          "id": "6c6483d2",
+          "name": "XS"
+        },
+        {
+          "id": "f784b110",
+          "name": "S"
+        },
+        {
+          "id": "7515a9f1",
+          "name": "M"
+        },
+        {
+          "id": "817d0097",
+          "name": "L"
+        },
+        {
+          "id": "db339eb2",
+          "name": "XL"
+        },
+        {
+          "id": "5f5fa3a6",
+          "name": "XXL"
+        }
+      ]
+    },
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhAtR0E",
+      "name": "Estimate",
+      "type": "NUMBER"
+    },
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhAtSFQ",
+      "name": "Priority",
+      "type": "NUMBER"
+    },
+    {
+      "id": "PVTSSF_lADOEA1bdM4BTeiFzhAtSYo",
+      "name": "Business Value",
+      "type": "SINGLE_SELECT",
+      "options": [
+        {
+          "id": "a74718d4",
+          "name": "minimal"
+        },
+        {
+          "id": "5128d06f",
+          "name": "low"
+        },
+        {
+          "id": "2940f8d9",
+          "name": "average"
+        },
+        {
+          "id": "50022154",
+          "name": "high"
+        },
+        {
+          "id": "1578c7e9",
+          "name": "great"
+        }
+      ]
+    },
+    {
+      "id": "PVTSSF_lADOEA1bdM4BTeiFzhAtSaA",
+      "name": "Risk Reduction",
+      "type": "SINGLE_SELECT",
+      "options": [
+        {
+          "id": "faec73a5",
+          "name": "minimal"
+        },
+        {
+          "id": "65e247a5",
+          "name": "low"
+        },
+        {
+          "id": "7ce3e86e",
+          "name": "average"
+        },
+        {
+          "id": "810a8319",
+          "name": "high"
+        },
+        {
+          "id": "a70e8a80",
+          "name": "extreme"
+        }
+      ]
+    },
+    {
+      "id": "PVTSSF_lADOEA1bdM4BTeiFzhAtSb8",
+      "name": "Time Sensitive",
+      "type": "SINGLE_SELECT",
+      "options": [
+        {
+          "id": "02b4afa4",
+          "name": "not"
+        },
+        {
+          "id": "32766ba9",
+          "name": "somewhat"
+        },
+        {
+          "id": "1603ed6a",
+          "name": "normal"
+        },
+        {
+          "id": "044b07e0",
+          "name": "highly"
+        },
+        {
+          "id": "5ebd63f5",
+          "name": "extremely"
+        }
+      ]
+    },
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhQeJ80",
+      "name": "Created",
+      "type": "CREATED"
+    },
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhQeJ9E",
+      "name": "Updated",
+      "type": "UPDATED"
+    },
+    {
+      "id": "PVTF_lADOEA1bdM4BTeiFzhQeJ9U",
+      "name": "Closed",
+      "type": "CLOSED"
+    }
+  ],
+  "issue_types": [
+    {
+      "id": "IT_kwDOEA1bdM4B59eI",
+      "name": "Acceptance Criteria"
+    },
+    {
+      "id": "IT_kwDOEA1bdM4B59eK",
+      "name": "PBI"
+    },
+    {
+      "id": "IT_kwDOEA1bdM4B593j",
+      "name": "Product Goal"
+    },
+    {
+      "id": "IT_kwDOEA1bdM4CC2_s",
+      "name": "Sprint Goal"
+    }
+  ],
+  "issue_fields": [
+    {
+      "id": "IFSS_kgDOAmguKg",
+      "name": "Priority",
+      "options": [
+        {
+          "id": "IFSSO_kgDOBDY44w",
+          "name": "Urgent"
+        },
+        {
+          "id": "IFSSO_kgDOBDY45A",
+          "name": "High"
+        },
+        {
+          "id": "IFSSO_kgDOBDY45Q",
+          "name": "Medium"
+        },
+        {
+          "id": "IFSSO_kgDOBDY45g",
+          "name": "Low"
+        }
+      ]
+    },
+    {
+      "id": "IFSS_kgDOAmguLQ",
+      "name": "Effort",
+      "options": [
+        {
+          "id": "IFSSO_kgDOBDY45w",
+          "name": "High"
+        },
+        {
+          "id": "IFSSO_kgDOBDY46A",
+          "name": "Medium"
+        },
+        {
+          "id": "IFSSO_kgDOBDY46Q",
+          "name": "Low"
+        }
+      ]
+    }
+  ]
+}

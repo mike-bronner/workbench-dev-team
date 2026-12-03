@@ -34,7 +34,7 @@ describe('no guard of its own on commits, pushes or merges — workbench-core ho
   const lanes: [string, string | undefined, Parameters<typeof world>[1]][] = [
     ['main', undefined, { lane: () => 'main' }],
     ['sub-agent', 'agent-1', { lane: () => 'sub-agent', agents: [{ id: 'agent-1', type: 'workbench-dev-team:watson-direct' }] }],
-    ['pipeline', undefined, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:watson-index' } }],
+    ['pipeline', undefined, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:watson-board' } }],
   ]
   for (const [lane, agentId, options] of lanes) {
     test(`every line reaches the engine [${lane}]`, async ($, on) => {
@@ -97,7 +97,7 @@ describe('review guard — who is held', () => {
     ['the helper', LENS],
     ['Holmes', 'workbench-dev-team:holmes'],
     ['his Local mode', 'workbench-dev-team:holmes-local'],
-    ['his Index mode', 'workbench-dev-team:holmes-index'],
+    ['his Board mode', 'workbench-dev-team:holmes-board'],
     ['his external mode', 'workbench-dev-team:holmes-external'],
     ['a bare holmes type', 'holmes'],
     ['holmes spelled with ſ', 'workbench-dev-team:holmeſ'],
@@ -140,7 +140,7 @@ describe('review guard — who is held', () => {
   test('a pipeline run of Holmes is held on its main loop and in its sub-agents', async ($, on) => {
     reviewWorld(on, {
       lane: id => (id === undefined ? 'top-level-agent' : 'sub-agent'),
-      env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:holmes-index' },
+      env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:holmes-board' },
       agents: [{ id: 'g-1', type: 'general-purpose' }],
     })
     expect(await refusalOf($, bash(BREACH))).toContain('A Holmes reviewer')
@@ -156,7 +156,7 @@ describe('review guard — who is held', () => {
     expect(await refusalOf($, bash(BREACH), 'g-1')).toContain('A Holmes reviewer')
   })
   test('a pipeline run of Watson keeps its tools', async ($, on) => {
-    reviewWorld(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:watson-index' } })
+    reviewWorld(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:watson-board' } })
     expect(await refusalOf($, bash(BREACH))).toBeUndefined()
   })
   test('an agent the list does not name is held, and the refusal says why', async ($, on) => {
@@ -205,7 +205,7 @@ describe('review guard — the hook reads the disk, the roots and the working di
 })
 
 describe('a reviewer reaches GitHub through gh read verbs only (C9, C19, C21)', () => {
-  const HOLMES = { lane: () => 'top-level-agent' as const, env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:holmes-index' } }
+  const HOLMES = { lane: () => 'top-level-agent' as const, env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:holmes-board' } }
   for (const line of [
     'gh pr merge 5',
     'gh pr review 5 --approve',
@@ -329,8 +329,8 @@ describe("external write rule — external-gh.sh is the one GitHub write route, 
       expect(w.ran).toEqual([`Bash: ${line}`])
     })
   }
-  test('outside an external run the rule holds nothing: an Index Watson opens its PR', async ($, on) => {
-    const w = world(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:watson-index' } })
+  test('outside an external run the rule holds nothing: a board Watson opens its PR', async ($, on) => {
+    const w = world(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: 'workbench-dev-team:watson-board' } })
     expect(await refusalOf($ as never, bash('gh pr create --draft -t x -b y'))).toBeUndefined()
     expect(w.ran).toEqual(['Bash: gh pr create --draft -t x -b y'])
   })

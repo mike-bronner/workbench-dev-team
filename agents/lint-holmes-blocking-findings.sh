@@ -25,7 +25,7 @@ check() {
 
 RULE='A bug, a security problem, or an integrity problem that the PR'"'"'s own repo can fix blocks, with changes requested in this same PR, wherever it lives in that repo.'
 OTHER='A bug, security, or integrity finding that only another repo can fix goes to that repo'"'"'s owner, and does not hold the PR.'
-OWNER_INDEX='In Index mode, open an issue on the owning repo through `create_issue(repo: <owning repo>)`'
+OWNER_INDEX='In Board mode, open an issue on the owning repo through `create_issue(repo: <owning repo>)`'
 OWNER_LOCAL='so the orchestrator sends it to that project'"'"'s session. It is never a note with nothing to track.'
 WHERE='even when it predates the PR, and even outside the coherent unit or the PR'"'"'s scope'
 NEVER='never goes to a follow-up issue, a `## 📋 Non-blocking follow-ups` entry, or a note with nothing to track'
@@ -33,7 +33,7 @@ NOT_HERE='When only another repo can fix it, it goes to that repo'"'"'s owner as
 
 APPROVE="no hard defect this repo can fix, and the PR's own code"
 check agents/holmes.md "$APPROVE" "$RULE" "$OTHER" "$OWNER_INDEX" "$OWNER_LOCAL" "$WHERE" "$NEVER" "$NOT_HERE"
-check agents/holmes-index.md "$APPROVE" "$RULE" "$OTHER" "$OWNER_INDEX" "$OWNER_LOCAL" "$WHERE" "$NEVER" "$NOT_HERE"
+check agents/holmes-board.md "$APPROVE" "$RULE" "$OTHER" "$OWNER_INDEX" "$OWNER_LOCAL" "$WHERE" "$NEVER" "$NOT_HERE"
 check agents/holmes-local.md "$RULE" "$OTHER" "$OWNER_INDEX" "$OWNER_LOCAL" "$WHERE" "$NEVER"
 check references/holmes/local-review.md \
   'an integrity problem that the workdir'"'"'s repo can fix is a hard defect wherever it lives in that repo' \

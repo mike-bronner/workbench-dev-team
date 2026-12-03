@@ -26,14 +26,6 @@
 #   6. The `## Working-context budget` section is present, states its figure,
 #      and states that the dev-team mod measures it and stops nothing — with
 #      both reasons nothing can stop the run.
-# Then the consumers of `Acceptance:` (Watson's and Holmes's Index-mode mapping
-# of the triage AC, and /develop's grading), Watson's mode default, and a sweep
-# over the sending docs: the template governs every handoff, that rule carries
-# its fan-out exemption in the same section, no YAML frontmatter description
-# names a stale slot, every `Workdir:`
-# template still carries the branch-or-worktree widening while a bare path stays
-# valid, and no length figure survives anywhere near the brief — the
-# working-context budget excepted, which measures the other side of the handoff.
 
 set -u
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -60,6 +52,18 @@ mod_checks_brief() {
     && grep -Fq 'a Holmes Local dispatch carries the six-slot brief, from any caller' "$ROOT/tests/spawn.test.ts"
 }
 
+names_dispatch_token() {
+  [[ $1 == *'`Item ID: <owner/repo#n>`'* || $1 == *'`Repo sweep: <owner/repo>`'*
+    || $1 == *'`External issue: <owner/repo#n>`'* || $1 == *'`External review: <owner/repo#n>`'*
+    || $1 == *'`External criteria: <owner/repo#n>`'* ]]
+}
+for probe in 'Take `Item ID: <n>` only.|unnamed' 'Take `Item ID: <owner/repo#n>` only.|named' 'Take `Item ID: <owner/repo>` only.|unnamed'; do
+  IFS='|' read -r text want <<< "$probe"
+  if names_dispatch_token "$text"; then got=named; else got=unnamed; fi
+  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ dispatch-token probe: '$text' is $want"
+  else FAIL=$((FAIL + 1)); echo "  ❌ dispatch-token probe: '$text' is $got, want $want"; fi
+done
+
 for file in "$DIR"/*.md; do
   agent="$(basename "$file" .md)"
 
@@ -82,11 +86,15 @@ for file in "$DIR"/*.md; do
   composed_from="$(sed -n 's|^# Composed by bin/compose-agents.sh from agents/\([a-z-]*\)\.md .*|\1|p' "$file" | head -1)"
   if [ -z "$section" ] && [ -n "$composed_from" ] && [ -f "$DIR/$composed_from.md" ] \
     && [[ $tokens_only == *"never a six-slot brief"* ]] \
-    && [[ $tokens_only == *'`Item ID: <n>`'* || $tokens_only == *'`Repo sweep: <owner/repo>`'*
-      || $tokens_only == *'`External issue: <owner/repo#n>`'* || $tokens_only == *'`External review: <owner/repo#n>`'*
-      || $tokens_only == *'`External criteria: <owner/repo#n>`'* ]]; then
+    && names_dispatch_token "$tokens_only"; then
     PASS=$((PASS + 1))
     echo "  ✅ $agent — a token-only mode of $composed_from, no brief contract"
+    continue
+  fi
+
+  if [ -z "$section" ] && [[ $tokens_only == *'`Item ID: <n>`'* ]]; then
+    fail_file "$agent — its dispatch-token section names the old 'Item ID: <n>' token" \
+      "a Board-mode dispatch carries 'Item ID: <owner/repo#n>'"
     continue
   fi
 
@@ -116,8 +124,10 @@ for file in "$DIR"/*.md; do
 
   printf '%s\n' "$section" | grep -Fq 'is not work you start' \
     || missing+=("no refusal: the section never says an incomplete brief is not started")
-  printf '%s\n' "$section" | grep -Fq 'Item ID:' \
-    || missing+=("no exemption for the 'Item ID: <n>' dispatch token")
+  printf '%s\n' "$section" | grep -Fq 'Item ID: <owner/repo#n>' \
+    || missing+=("no exemption for the 'Item ID: <owner/repo#n>' dispatch token")
+  printf '%s\n' "$section" | grep -Fq 'Item ID: <n>' \
+    && missing+=("the exemption still names the old 'Item ID: <n>' token")
   printf '%s\n' "$section" | grep -Fq 'Repo sweep:' \
     || missing+=("no exemption for the 'Repo sweep: <owner/repo>' dispatch token")
 
@@ -158,9 +168,6 @@ done
 # check above proves every agent requires the slot. It cannot prove anyone
 # grades against it, and the slot is worth nothing if no one does. So each
 # consumer is pinned where it reads the list, section-scoped like the contract:
-#   - Watson and Holmes map the item's triage AC onto the list in The Index
-#     mode, where no brief arrives. Lestrade writes those AC and reads no list,
-#     so its file is deliberately not asked for this.
 #   - /develop's Decision Protocol grades options against the criteria, and
 #     points at /workbench-core:intake instead of restating the routine. A
 #     second copy of the routine is how the old rules drifted apart.
@@ -200,12 +207,12 @@ grep -Fq '**Direct mode is the default.**' "$watson" \
   || mode_problems+=("mode detection no longer declares Direct mode the default")
 grep -Fq 'Ambiguous prose resolves to Direct mode' "$watson" \
   || mode_problems+=("ambiguous prose is no longer resolved to Direct mode")
-grep -Fq 'Default to The Index mode' "$watson" \
-  && mode_problems+=("stale wording is back: 'Default to The Index mode'")
+grep -Fq 'Default to Board mode' "$watson" \
+  && mode_problems+=("stale wording is back: 'Default to Board mode'")
 
 if [ ${#mode_problems[@]} -eq 0 ]; then
   PASS=$((PASS + 1))
-  echo "  ✅ watson — Direct mode is the default, no stale Index-mode default wording"
+  echo "  ✅ watson — Direct mode is the default, no stale Board-mode default wording"
 else
   fail_file "watson — mode default" "${mode_problems[@]}"
 fi
@@ -223,31 +230,33 @@ else
 fi
 
 suite_problems=()
-for suite_file in "$DIR/watson.md" "$DIR/watson-direct.md" "$DIR/watson-index.md" "$DIR/watson-external.md"; do
+for suite_file in "$DIR/watson.md" "$DIR/watson-direct.md" "$DIR/watson-board.md" "$DIR/watson-external.md"; do
   suite_text="$(tr '\n' ' ' < "$suite_file" | tr -s ' ')"
   for phrase in \
-    "**Never run the project's full test suite, in either mode.**" \
-    "In Direct mode, when a full run is due, hand back and say so in your report: the orchestrator asks the human whether they run it or Holmes runs it in a \`Final suite run:\` dispatch." \
-    "In a Claude Code plugin repo, the TypeScript tests cannot run per file. \`claude plugin test\` takes only a folder and runs every test file under it, and the full-suite gate refuses it for a sub-agent." \
-    "In Direct mode, run the type-check and the shell tests that cover the change there, and report the TypeScript tests as not run in your hand-back. The orchestrator's final suite run covers them." \
-    "In The Index mode and External mode, run \`claude plugin test .\` there before you open or update the PR, because CI has no Claude Code. That run is the one exception to this rule, and it holds only in those two unattended modes."; do
+    "**You may run any test, the full suite included, in every mode.**" \
+    "The full suite runs once, at the end. In Direct mode, Holmes runs it in a \`Final suite run:\` dispatch, and the orchestrator asks the human nothing first." \
+    "In a Claude Code plugin repo, the TypeScript tests cannot run per file. \`claude plugin test\` takes only a folder and runs every test file under it." \
+    "In Direct mode, run it when your change touches the TypeScript, or report the TypeScript tests as not run and leave them to the final suite run." \
+    "In Board mode and External mode, run \`claude plugin test .\` there before you open or update the PR, because CI has no Claude Code."; do
     printf '%s' "$suite_text" | grep -Fq -- "$phrase" \
-      || suite_problems+=("$(basename "$suite_file") — the full-suite rule lost: $phrase")
+      || suite_problems+=("$(basename "$suite_file") — the test rule lost: $phrase")
   done
-  printf '%s' "$suite_text" | grep -Fq -- "names its test files to \`claude plugin test\`" \
-    && suite_problems+=("$(basename "$suite_file") — still tells Watson to name test files to claude plugin test, which takes only a folder")
+  for gone in "names its test files to \`claude plugin test\`" "full-suite gate" "Never run the project's full test suite" "when a full run is due, hand back"; do
+    printf '%s' "$suite_text" | grep -Fq -- "$gone" \
+      && suite_problems+=("$(basename "$suite_file") — still says: $gone")
+  done
 done
 if [ ${#suite_problems[@]} -eq 0 ]; then
   PASS=$((PASS + 1))
-  echo "  ✅ watson — never runs the full suite, hands back when one is due, reports a plugin's TypeScript tests as not run in Direct mode, and runs them in the unattended modes"
+  echo "  ✅ watson — may run any test, leaves the final suite run to Holmes in Direct mode, and runs a plugin's TypeScript tests in the unattended modes"
 else
-  fail_file "watson — the full-suite rule is gone" "${suite_problems[@]}"
+  fail_file "watson — the test rule is gone" "${suite_problems[@]}"
 fi
 
 plugin_problems=()
 holmes_local_clause="If the brief's \`Context:\` says the dispatching Watson ran \`claude plugin test .\` on this range, cite that run and its result. Otherwise report the TypeScript tests as not run and leave them to the final suite run. An external review has no final suite run, and External mode step 4 says what it does instead."
 holmes_external_clause="No final suite run covers a Claude Code plugin's TypeScript tests here. Name them as not run in the review body you write to the result file. Neither run them nor point at a final run."
-for plugin_file in "$DIR/holmes.md" "$DIR/holmes-local.md" "$DIR/holmes-index.md" "$DIR/holmes-external.md"; do
+for plugin_file in "$DIR/holmes.md" "$DIR/holmes-local.md" "$DIR/holmes-board.md" "$DIR/holmes-external.md"; do
   plugin_text="$(tr '\n' ' ' < "$plugin_file" | tr -s ' ')"
   printf '%s' "$plugin_text" | grep -Fq -- "$holmes_local_clause" \
     || plugin_problems+=("$(basename "$plugin_file") — the plugin-test clause of the Local-mode review is gone")

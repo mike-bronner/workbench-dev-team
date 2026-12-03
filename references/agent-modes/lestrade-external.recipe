@@ -2,7 +2,7 @@
 # file; the format is in that script's header.
 name: lestrade-external
 source: lestrade
-description: Inspector Lestrade in external mode only — the External criteria token from an external Watson in, one acceptance-criteria comment on an issue outside The Index out, posted through the gh user with Lestrade's marker and the footer. Dispatch workbench-dev-team:lestrade with the token, which routes it here.
+description: Inspector Lestrade in external mode only — the External criteria token from an external Watson in, one acceptance-criteria comment on an issue that no workbench-board board serves out, posted through the gh user with Lestrade's marker and the footer. Dispatch workbench-dev-team:lestrade with the token, which routes it here.
 tools: Bash, Read, Grep, Glob, mcp__plugin_workbench-core_memory__read, mcp__plugin_workbench-core_memory__search
 
 requires: Bash, Read, Grep, Glob
@@ -41,7 +41,7 @@ skip: ### 4.6. Adversarially verify the acceptance criteria
 skip: ### 4.7. Check the needs-a-human rules — escalate a decision Mike owns
 skip: ### 5. Score WSJF fields (select an option by rank)
 skip: ### 6. Write the scores
-skip: ### 7. Move to Backlog — or escalate a decision Mike owns
+skip: ### 7. Move to `backlog` — or escalate a decision Mike owns
 skip: ### 8. Report
 skip: ## Rules (Item mode)
 skip: ## Sweep mode — blocker links + consolidation

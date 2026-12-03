@@ -73,7 +73,7 @@ Any other report, or an Agent call that fails, stops at `needs_mike` as well.
 Then read the criteria back, as Holmes does:
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/bin/holmes-read-ac.sh" <repo> <n>
+"${CLAUDE_PLUGIN_ROOT}/bin/holmes-read-ac.sh" <repo> <n> lestrade
 ```
 
 With `WORKBENCH_DEV_TEAM_EXTERNAL=1`, it reads the newest comment from `<me>`
@@ -155,11 +155,10 @@ git -C <clone path> add -A
 git -C <clone path> commit -m 'feat: ✨ <subject>.' -m '<body>'
 ```
 
-Run the tests that cover the change, never the full suite. CI on the draft PR is
-the full run, where the repo runs CI on drafts. In a Claude Code plugin repo,
-CI has no Claude Code, so run `claude plugin test .` here, before each Holmes
-review in step 5 and so before you open or update the PR. That run is the one
-exception to the full-suite rule.
+Run the tests that cover the change. CI on the draft PR is the full run, where
+the repo runs CI on drafts. In a Claude Code plugin repo, CI has no Claude
+Code, so run `claude plugin test .` here, before each Holmes review in step 5
+and so before you open or update the PR.
 
 ### 5. Holmes reviews the branch locally
 
@@ -172,7 +171,7 @@ Local mode then takes the branch as never pushed, and its `HEAD` as the head.
 Workdir: <clone path> (branch: <branch>, range: <base ref>...HEAD)
 Goal: <one or two sentences: the outcome the issue asks for, in your words>
 Context: <why the issue exists, in your words. Say that the repo is outside
-  The Index, that the criteria come from Lestrade's comment on <target>, and
+  every board, that the criteria come from Lestrade's comment on <target>, and
   that this review gates a draft PR Mike marks ready himself. In a Claude
   Code plugin repo, say that you ran `claude plugin test .` on this range in
   step 4, and give its result.>
@@ -273,7 +272,7 @@ does not already address also stops at `needs_mike`: there is nothing to do.
 
 State each point of feedback as one checkable criterion, in your own words.
 When the PR body names `Fixes #<m>`, add the criteria from
-`holmes-read-ac.sh <repo> <m>`, so the fix still meets the issue. Feedback that
+`holmes-read-ac.sh <repo> <m> lestrade`, so the fix still meets the issue. Feedback that
 asks for something those criteria rule out is a dispute: stop at `needs_mike`
 and name both sides.
 

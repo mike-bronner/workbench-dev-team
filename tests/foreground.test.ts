@@ -10,11 +10,11 @@ const bash = (command: string, extra: Record<string, unknown> = {}) => ({ tool: 
 
 const MODES = [
   ['watson-direct', T('watson'), BRIEF, {}],
-  ['watson-index', T('watson'), 'Item ID: 5', {}],
+  ['watson-board', T('watson'), 'Item ID: o/r#5', {}],
   ['holmes-local', T('holmes'), BRIEF, {}],
-  ['holmes-index', T('holmes'), 'Item ID: 5', {}],
+  ['holmes-board', T('holmes'), 'Item ID: o/r#5', {}],
   ['lestrade', T('lestrade'), BRIEF, {}],
-  ['lestrade-item', T('lestrade'), 'Item ID: 5', {}],
+  ['lestrade-item', T('lestrade'), 'Item ID: o/r#5', {}],
   ['lestrade-sweep', T('lestrade'), 'Repo sweep: owner/repo', {}],
   ['holmes-lens', T('holmes-lens'), 'lens prompt', { parentAgentId: 'agent-x' }],
 ] as const
@@ -31,7 +31,7 @@ describe('foreground — a dev-team agent cannot start a background Bash command
     })
   }
 
-  for (const mode of ['watson-index', 'holmes-index', 'lestrade-item', 'lestrade-sweep']) {
+  for (const mode of ['watson-board', 'holmes-board', 'lestrade-item', 'lestrade-sweep']) {
     test(`the top-level loop of a ${mode} --agent run is refused too`, async ($, on) => {
       const w = world(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T(mode) } })
       const answer = (await $.tool.call(bash('npm test', { run_in_background: true }) as never)) as { deny?: string }
@@ -95,7 +95,7 @@ describe('foreground — a sub-agent a dev-team agent spawns gets the same refus
 
   test("a Lestrade lens's background Bash call is refused, found through its parent", async ($, on) => {
     const w = world(on, { agents: LENS })
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 5'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     const answer = (await $.tool.call(bash('npm test', { run_in_background: true, agentId: 'agent-2' }) as never)) as { deny?: string }
     expect(answer.deny).toBe(backgroundDeny)
     expect(w.calls).toEqual([])
@@ -103,14 +103,14 @@ describe('foreground — a sub-agent a dev-team agent spawns gets the same refus
 
   test("a Lestrade lens's disown is refused, and its bare mktemp is refused with a folder of its own", async ($, on) => {
     world(on, { agents: LENS, roots: ['/scratch/session'] })
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 5'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     expect(((await $.tool.call(bash('disown', { agentId: 'agent-2' }) as never)) as { deny?: string }).deny).toBe(backgroundDeny)
     expect(((await $.tool.call(bash('mktemp -d', { agentId: 'agent-2' }) as never)) as { deny?: string }).deny).toBe(mktempDeny('/scratch/session/general-purpose.abc123'))
   })
 
   test("a lens's foreground Bash call reaches the engine unchanged", async ($, on) => {
     const w = world(on, { agents: LENS })
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 5'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     const call = bash('npm test', { agentId: 'agent-2' })
     await $.tool.call(call as never)
     expect(w.calls).toEqual([call])
@@ -118,7 +118,7 @@ describe('foreground — a sub-agent a dev-team agent spawns gets the same refus
 
   test('a grandchild is found through the whole chain', async ($, on) => {
     world(on, { agents: [...LENS, { id: 'agent-3', type: 'Explore', parentId: 'agent-2' }] })
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 5'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     const answer = (await $.tool.call(bash('npm test', { run_in_background: true, agentId: 'agent-3' }) as never)) as { deny?: string }
     expect(answer.deny).toBe(backgroundDeny)
   })
@@ -152,7 +152,7 @@ describe('foreground — the parent walk ends on a broken chain', () => {
 
   test('a parent missing from the list, with a kept dev-team type, is refused', async ($, on) => {
     const w = world(on, { agents: [{ id: 'agent-2', type: 'general-purpose', parentId: 'agent-1' }] })
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 5'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     const answer = (await $.tool.call(asked('agent-2') as never)) as { deny?: string }
     expect(answer.deny).toBe(backgroundDeny)
     expect(w.calls).toEqual([])
@@ -165,7 +165,7 @@ describe('foreground — the parent walk ends on a broken chain', () => {
         { id: 'agent-2', type: 'general-purpose', parentId: 'agent-1' },
       ],
     })
-    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: 5'))
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     const answer = (await $.tool.call(asked('agent-2') as never)) as { deny?: string }
     expect(answer.deny).toBe(backgroundDeny)
     expect(w.calls).toEqual([])
@@ -180,7 +180,7 @@ describe('foreground — the parent walk ends on a broken chain', () => {
 
 describe('foreground — a run that cannot be looked up', () => {
   test('a top-level dev-team run whose lane cannot be read gets the foreground text, while its foreground call still runs', async ($, on) => {
-    const w = world(on, { lane: () => new Error('lane unreadable'), env: { CLAUDE_CODE_AGENT: T('watson-index') } })
+    const w = world(on, { lane: () => new Error('lane unreadable'), env: { CLAUDE_CODE_AGENT: T('watson-board') } })
     const answer = (await $.tool.call(bash('npm test', { run_in_background: true }) as never)) as { deny?: string }
     expect(answer.deny).toBe(backgroundDeny)
     const call = bash('npm test')

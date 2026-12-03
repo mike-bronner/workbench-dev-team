@@ -105,6 +105,7 @@ export function readPlain(line: string): ShellParse {
 }
 
 export const HOME = '/Users/tester'
+export const PLUGIN_ROOT = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '')
 export const SESSION_ID = 's-1'
 export const CONFIG_PATH = `${HOME}/.claude-workbench/dev-team-config.json`
 

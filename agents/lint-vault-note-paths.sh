@@ -30,9 +30,6 @@
 #      on purpose, and is not held to this.
 #   3. Each file with such a write states the rule in prose: the two commands
 #      that make the name, what the read proves, and what `created: false` means.
-#   4. The three known note writes are still found: two in holmes.md, one in
-#      local-review.md, and the composed holmes-index.md carries holmes.md's two.
-#      A rename that hid them from this scan must fail, never pass empty.
 
 set -u
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -95,14 +92,14 @@ for rel in "${files[@]}"; do
   done <<< "$records"
   case "$rel" in
     agents/holmes.md) count_holmes=$n ;;
-    agents/holmes-index.md) count_index=$n ;;
+    agents/holmes-board.md) count_index=$n ;;
     references/holmes/local-review.md) count_local=$n ;;
   esac
   [ "$n" -gt 0 ] || continue
 
   # ── 3. The rule, in prose, beside the writes ──────────────────────────────
   prose="$(tr '\n' ' ' < "$f" | tr -s ' ')"
-  if [ "$rel" = agents/holmes-index.md ]; then
+  if [ "$rel" = agents/holmes-board.md ]; then
     for phrase in 'date +%H%M%S' 'openssl rand -hex 3' 'The verdict guard refuses a note whose time or token this run did not print, whose path no read proved free' \
                   '`created: false` means the write replaced an existing note: do not write again' \
                   'Vault note replaced: <path> (created: false).'; do
@@ -125,8 +122,8 @@ done
 # ── 4. The known writes are still found ─────────────────────────────────────
 [ "$count_holmes" -eq 2 ] && ok "holmes.md — both §5.5 note writes found" \
   || bad "holmes.md — expected 2 checked note writes by a built path, found $count_holmes"
-[ "$count_index" -eq 2 ] && ok "holmes-index.md — both composed §5.5 note writes found" \
-  || bad "holmes-index.md — expected 2 checked note writes by a built path, found $count_index"
+[ "$count_index" -eq 2 ] && ok "holmes-board.md — both composed §5.5 note writes found" \
+  || bad "holmes-board.md — expected 2 checked note writes by a built path, found $count_index"
 [ "$count_local" -eq 1 ] && ok "local-review.md — the §L5.5 note write found" \
   || bad "local-review.md — expected 1 checked note write by a built path, found $count_local"
 

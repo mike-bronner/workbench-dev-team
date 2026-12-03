@@ -54,12 +54,12 @@ Fixes: #790
 ## Committing and pushing
 
 **No lane asks before a plain commit or an ordinary push.** A sub-agent may
-commit and push, and never asks to. In Direct mode Watson still leaves the tree
-uncommitted and hands the diff summary, the full `git status` list, and this
-message back in its report, because Holmes reviews that tree and the task gets
-its commit after the green final suite run. The report does not invite a
-commit. The orchestrator takes the uncommitted tree from there. The scheduled
-Index pipeline (`WORKBENCH_DEV_TEAM_PIPELINE=1`, set by `bin/dispatch-agent.sh`)
+commit and push, and never asks to. During development Watson and the
+orchestrator commit as the work goes, and push nothing until the end. In
+Direct mode Watson hands back his commits, the diff summary, and the full
+`git status` list, and Holmes reviews those commits. The report does not
+invite a commit. The scheduled
+Board pipeline (`WORKBENCH_DEV_TEAM_PIPELINE=1`, set by `bin/dispatch-agent.sh`)
 commits and pushes unattended from the dispatcher's top-level run, and never
 asks about committing or pushing. How Watson splits that work into commits is
 his own judgment.
@@ -68,8 +68,9 @@ his own judgment.
 commit and every ordinary push runs with no question, on any branch, the
 default branch included. So does a local merge, or a pull that does not
 rebase, onto a branch other than the default branch, a parallel unit's landing
-included. Commit only after the green final suite run, make no edit after the
-run, and commit as one plain line. Then push the branch.
+included. Commit as one plain line, as often as the work calls for. Push the
+branch once, after the green final suite run, and make no edit between that
+run and the push.
 
 These still ask the human:
 
@@ -82,29 +83,30 @@ These still ask the human:
 This holds from the first workbench-core release that drops its commit and
 push questions. With an older core, its commit gate still raises a question.
 
-**The ask rules.** `/workbench-core:setup` installs the `permissions.ask` rules.
-Eleven of them cover commits, pushes and merges. Six are for commits and
-pushes: `git commit *`, `git push *`, `git * commit *`, `git * push *`,
-`git * commit`, and `git * push`. Five are for merges: `gh pr merge:*`,
-`gh * pr merge *`, `gh * pr merge`, and `gh api *pulls/*/merge*` for pull
-requests, and `gh api *repos/*/merges*` for a branch merge through the REST
-API. They stay as the mechanical backstop. In the main session, workbench-core's
-hook answers the prompt for every plain commit line and every ordinary push,
-and for a merge only as the list above allows.
+**The ask rules.** `/workbench-core:setup` installs five merge rules in
+`permissions.ask`: `gh pr merge:*`, `gh * pr merge *`, `gh * pr merge`, and
+`gh api *pulls/*/merge*` for pull requests, and `gh api *repos/*/merges*` for
+a branch merge through the REST API. They stay as the mechanical backstop. In
+the main session, workbench-core's hook answers their prompt only as the list
+above allows. No commit or push rule ships, so a plain commit and an ordinary
+push raise no prompt. workbench-core's hooks hold every push themselves. They
+refuse a push that forces or deletes, and a push that would send a tag. In an
+unattended lane, such as the pipeline, they also refuse a push that lands
+another branch on the default branch, such as `HEAD:main` or `feat:main`, and
+a push to a remote whose URL changed after the session first saw it.
 
-**Run it as a plain git line, so the rules see it.** The rules match a command
-that starts with `git`, `git -C <path>` included, anywhere in a compound line.
-They do not see a commit or push behind `bash -c`, `sh -c`, `env`, `eval`, a
-leading `NAME=value` such as `HUSKY=0`, or a git named by its path, and
-workbench-core's commit guard refuses those forms. So:
+**Run it as a plain git line, so the guards read it.** workbench-core's commit
+guard reads a commit or push that starts with `git`, `git -C <path>` included.
+It refuses a commit or push behind `bash -c`, `sh -c`, `env`, `eval`, a
+leading `NAME=value` such as `HUSKY=0`, or a git named by its path. So:
 
 - **A one-line message** goes in `-m`: `git commit -m 'feat: ✨ Add email validation endpoint.'`
 - **A message with a body or footers** goes in a file. Write it to the session
   scratchpad, then run `git commit -F <absolute path>`.
 - Use `-C <path>` rather than `cd`.
 - Never commit or push through a shell alias such as `gp` or `gcmsg`, a script
-  file, or an interpreter. The rules cannot see through any of them, so the
-  commit or push would run with no prompt.
+  file, or an interpreter. The guards cannot read through any of them, so the
+  commit or push would run unchecked.
 
 **Sync a branch with its own remote by fetch, pull and push.** When a local
 branch is out of step with its own remote, such as after a rejected push, run
