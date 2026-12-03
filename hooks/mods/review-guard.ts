@@ -706,8 +706,6 @@ export function reviewBash(parse: ShellParse, context: Context): Verdict {
         if (!r.isReal) continue
         const isFile = ['>', '>>', '>|', '&>', '&>>', '<>'].includes(r.op) || (r.op === '>&' && !/^(?:[0-9]+-?|-)$/.test(r.target))
         if (!isFile || DEVICE.test(r.target)) continue
-        // zsh reads `>!` and `>>!` as one operator that clobbers the next
-        // word, where bash reads a file named `!`: both are judged.
         if (r.target === '!') writes.push({ writer: 'a redirect', raw: r.target, path: undefined })
         else write('a redirect', r.target)
         if (r.target.startsWith('!') && r.target.length > 1) write('a redirect', r.target.slice(1))

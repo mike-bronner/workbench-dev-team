@@ -6,6 +6,7 @@
     "name": "Mike Bronner",
     "url": "https://github.com/mike-bronner"
   },
+  "license": "MIT",
   "types": "./types/index.d.ts",
   "mcpServers": {
     "workbench-board": {
