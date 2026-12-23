@@ -59,6 +59,7 @@ ORCH=("$ROOT/skills/orchestrate/SKILL.md" "$ROOT/skills/orchestrate-github/SKILL
 GUARD="$ROOT/hooks/mods/review-guard.ts"
 CLASSIFY="$ROOT/tests/review-classify.mjs"
 OLD_BOARD='mcp__the-index__'
+. "$DIR/tools-line.sh"
 PASS=0
 FAIL=0
 
@@ -340,8 +341,13 @@ if [ -f "$LOCAL_MODE" ] && [ -f "$BOARD_MODE" ]; then
   done
   grep -Fq 'describe('"'"'a reviewer reaches GitHub through gh read verbs only' "$ROOT/tests/guards.test.ts" \
     || modes+=("tests/guards.test.ts no longer proves the review guard refuses a reviewer's gh writes, which holmes-local.md leaves to code")
+  local_tools="$(tools_line "$(cat "$LOCAL_MODE")")"
+  case "$(printf '%s\n' "$local_tools" | head -1)" in
+    none) modes+=("holmes-local.md has no tools: list, or an empty or null one, so it inherits every tool, the board's included") ;;
+    unreadable) modes+=("holmes-local.md's tools: value is not in the plain form this check reads. $TOOLS_LINE_HINT") ;;
+  esac
   for prefix in "$OLD_BOARD" 'mcp__plugin_workbench-dev-team_workbench-board__'; do
-    grep -Fq "$prefix" <(sed -n '/^tools:/p' "$LOCAL_MODE") \
+    printf '%s\n' "$local_tools" | sed 1d | grep -Fq "$prefix" \
       && modes+=("holmes-local.md grants a $prefix tool, which Local mode never calls")
     printf '%s' "$local_mode_sec" | grep -Fq "\`$prefix\`" \
       || modes+=("holmes-local.md's limits do not name the $prefix prefix")

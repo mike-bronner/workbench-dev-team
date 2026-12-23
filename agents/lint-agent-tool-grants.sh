@@ -167,21 +167,48 @@ tools_probe '---\ntools: Read, Bash(git:*)\n---' 'unreadable'
 tools_probe '---\ntools: "*"\n---' 'unreadable'
 tools_probe "---\ntools: Read, '*'\n---" 'unreadable'
 tools_probe '---\ntools: Read,\n---' 'unreadable'
+tools_probe '---\ntools:Read, Grep\n---' 'unreadable'
+tools_probe '---\ntools: Read\nmodel:opus\n---' 'unreadable'
 tools_probe '---\ntools:\n  - Read\n  - Bash\n---' 'unreadable'
 tools_probe '---\ntools: >\n\n  Read, Bash\n---' 'unreadable'
 tools_probe '---\ntools: |\n\n  Read, Bash\n---' 'unreadable'
 
 tools_entries() { printf '%s\n' "$1" | sed 1d; }
 
+board_verdict() {
+  local read_tools cited
+  read_tools="$(tools_line "$1")"
+  [ "$(printf '%s\n' "$read_tools" | head -1)" = unreadable ] && { echo "unreadable"; return 0; }
+  cited="$(printf '%s\n' "$1" | awk 'b{print} $0=="---"{n++; if(n==2)b=1}' | grep -oE 'mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_*]+' || true)"
+  stale_board "$(tools_entries "$read_tools")
+$cited" | sort -u | paste -sd' ' -
+}
+board_report() {
+  case "$2" in
+    '') PASS=$((PASS + 1)); echo "  ✅ $1 — every board tool it grants or cites carries the $NEW_BOARD prefix" ;;
+    unreadable) FAIL=$((FAIL + 1)); echo "  ❌ $1 — its tools: value is not in the plain form this check reads, so its board grants cannot be checked. $TOOLS_LINE_HINT" ;;
+    *) FAIL=$((FAIL + 1)); echo "  ❌ $1 — grants or cites a board tool outside the $NEW_BOARD prefix: $2" ;;
+  esac
+}
+for probe in "---\ntools: Read, ${NEW_BOARD}get_item\n---\nbody|" "---\ntools: Read, ${OLD_BOARD}move\n---\nbody|${OLD_BOARD}move" \
+  "---\ntools: [Read, ${NEW_BOARD}get_item]\n---\nbody|unreadable" "---\ntools:Read\n---\nbody|unreadable" \
+  "---\nname: x\n---\ncalls ${NEW_BOARD}get_item|" "---\nname: x\n---\ncalls ${OLD_BOARD}move|${OLD_BOARD}move"; do
+  text="${probe%|*}" want="${probe##*|}"
+  got="$(board_verdict "$(printf '%b' "$text")")"
+  shown="$(printf '%b' "$text" | paste -sd' ' -)"
+  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ board-prefix verdict probe: $shown gives '${want:-nothing}'"
+  else FAIL=$((FAIL + 1)); echo "  ❌ board-prefix verdict probe: $shown gives '$got', want '${want:-nothing}'"; fi
+done
+report_probe() {
+  local out
+  out="$(PASS=0 FAIL=0; "$1" probe "$2"; echo "pass=$PASS fail=$FAIL")"
+  if printf '%s\n' "$out" | tail -1 | grep -qx "$3"; then PASS=$((PASS + 1)); echo "  ✅ $1 probe: '${2:-nothing}' gives $3"
+  else FAIL=$((FAIL + 1)); echo "  ❌ $1 probe: '${2:-nothing}' gives $(printf '%s\n' "$out" | tail -1), want $3"; fi
+}
+report_probe board_report unreadable 'pass=0 fail=1'
+report_probe board_report '' 'pass=1 fail=0'
 for file in "$DIR"/*.md; do
-  agent="$(basename "$file" .md)"
-  read_tools="$(tools_line "$(cat "$file")")"
-  tools="$(tools_entries "$read_tools")"
-  cited="$(awk 'b{print} $0=="---"{n++; if(n==2)b=1}' "$file" | grep -oE 'mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_*]+' || true)"
-  stale="$(stale_board "$tools
-$cited" | sort -u | paste -sd' ' -)"
-  if [ -z "$stale" ]; then PASS=$((PASS + 1)); echo "  ✅ $agent — every board tool it grants or cites carries the $NEW_BOARD prefix"
-  else FAIL=$((FAIL + 1)); echo "  ❌ $agent — grants or cites a board tool outside the $NEW_BOARD prefix: $stale"; fi
+  board_report "$(basename "$file" .md)" "$(board_verdict "$(cat "$file")")"
 done
 
 setup_verdict() {
@@ -242,19 +269,37 @@ for probe in "holmes-board|Bash\nWrite|Write" "holmes-lens|Read\nWebFetch|WebFet
   if [ "${got# }" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ reviewer grant probe: $agent with $(printf '%b' "$tools" | tr '\n' ',') flags '${want:-nothing}'"
   else FAIL=$((FAIL + 1)); echo "  ❌ reviewer grant probe: $agent flags '$got', want '$want'"; fi
 done
-for file in "$DIR"/holmes*.md; do
-  agent="$(basename "$file" .md)"
-  read_tools="$(tools_line "$(cat "$file")")"
+reviewer_verdict() {
+  local read_tools held
+  read_tools="$(tools_line "$2")"
   case "$(printf '%s\n' "$read_tools" | head -1)" in
-    none) FAIL=$((FAIL + 1)); echo "  ❌ $agent — has no tools: list, or an empty or null one, so it inherits every tool, Write and WebFetch included"; continue ;;
-    unreadable) FAIL=$((FAIL + 1)); echo "  ❌ $agent — its tools: value is not in the plain form this check reads, so it may grant a write tool. $TOOLS_LINE_HINT"; continue ;;
+    none) echo "no tools"; return 0 ;;
+    unreadable) echo "unreadable"; return 0 ;;
   esac
-  held="$(reviewer_held "$agent" "$(tools_entries "$read_tools")")"
-  if [ -n "$held" ]; then
-    FAIL=$((FAIL + 1)); echo "  ❌ $agent — a reviewer is granted$held"
-  else
-    PASS=$((PASS + 1)); echo "  ✅ $agent — a reviewer, grants no write tool and no WebFetch"
-  fi
+  held="$(reviewer_held "$1" "$(tools_entries "$read_tools")")"
+  echo "${held:+granted$held}"
+}
+reviewer_report() {
+  case "$2" in
+    '') PASS=$((PASS + 1)); echo "  ✅ $1 — a reviewer, grants no write tool and no WebFetch" ;;
+    'no tools') FAIL=$((FAIL + 1)); echo "  ❌ $1 — has no tools: list, or an empty or null one, so it inherits every tool, Write and WebFetch included" ;;
+    unreadable) FAIL=$((FAIL + 1)); echo "  ❌ $1 — its tools: value is not in the plain form this check reads, so it may grant a write tool. $TOOLS_LINE_HINT" ;;
+    *) FAIL=$((FAIL + 1)); echo "  ❌ $1 — a reviewer is ${2}" ;;
+  esac
+}
+for probe in "holmes-lens|---\ntools: Bash, Read\n---|" "holmes-board|---\ntools: Read, Write\n---|granted Write" \
+  "holmes-lens|---\nname: x\n---|no tools" "holmes-lens|---\ntools: ~\n---|no tools" \
+  "holmes-lens|---\ntools: [Bash, Read]\n---|unreadable" "holmes-lens|---\ntools:Read\n---|unreadable"; do
+  IFS='|' read -r agent text want <<< "$probe"
+  got="$(reviewer_verdict "$agent" "$(printf '%b' "$text")")"
+  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ reviewer verdict probe: $agent with $(printf '%b' "$text" | paste -sd' ' -) gives '${want:-nothing}'"
+  else FAIL=$((FAIL + 1)); echo "  ❌ reviewer verdict probe: $agent with $(printf '%b' "$text" | paste -sd' ' -) gives '$got', want '${want:-nothing}'"; fi
+done
+report_probe reviewer_report unreadable 'pass=0 fail=1'
+report_probe reviewer_report 'no tools' 'pass=0 fail=1'
+report_probe reviewer_report '' 'pass=1 fail=0'
+for file in "$DIR"/holmes*.md; do
+  reviewer_report "$(basename "$file" .md)" "$(reviewer_verdict "$(basename "$file" .md)" "$(cat "$file")")"
 done
 
 read_only_verdict() {

@@ -23,23 +23,34 @@ ok()  { PASS=$((PASS + 1)); echo "  ✅ $1"; }
 bad() { FAIL=$((FAIL + 1)); echo "  ❌ $1"; }
 
 . "$DIR/tools-line.sh"
+scratch_kind() {
+  local read_tools
+  read_tools="$(tools_line "$1")"
+  case "$(printf '%s\n' "$read_tools" | head -1)" in
+    unreadable) echo "unreadable"; return 0 ;;
+    none) echo "needs a section"; return 0 ;;
+  esac
+  if printf '%s\n' "$read_tools" | sed 1d | grep -Fqx Bash; then echo "needs a section"
+  elif printf '%s\n' "$1" | grep -q '^## Scratch folders'; then echo "shell-less with a section"
+  else echo "shell-less"; fi
+}
+for probe in "---\ntools: Read, Bash\n---\nbody|needs a section" "---\nname: x\n---\nbody|needs a section" \
+  "---\ntools: null\n---\nbody|needs a section" "---\ntools: Read, Grep\n---\nbody|shell-less" \
+  "---\ntools: Read\n---\n## Scratch folders\ntext|shell-less with a section" \
+  "---\ntools: [Read, Bash]\n---\nbody|unreadable" "---\ntools: Read, Bash(git:*)\n---\nbody|unreadable" \
+  "---\ntools: Read # Bash\n---\nbody|unreadable" "---\ntools:Read\n---\nbody|unreadable"; do
+  text="${probe%|*}" want="${probe##*|}"
+  got="$(scratch_kind "$(printf '%b' "$text")")"
+  if [ "$got" = "$want" ]; then ok "scratch kind probe: $(printf '%b' "$text" | paste -sd' ' -) gives '$want'"
+  else bad "scratch kind probe: $(printf '%b' "$text" | paste -sd' ' -) gives '$got', want '$want'"; fi
+done
 n=0
 for file in "$DIR"/*.md; do
   agent="$(basename "$file" .md)"; n=$((n + 1))
-  read_tools="$(tools_line "$(cat "$file")")"
-  case "$(printf '%s\n' "$read_tools" | head -1)" in
-    unreadable)
-      bad "$agent — its tools: value is not in the plain form this check reads, so it cannot tell whether the agent holds Bash. $TOOLS_LINE_HINT"
-      continue ;;
-    list)
-      if ! printf '%s\n' "$read_tools" | sed 1d | grep -Fqx Bash; then
-        if grep -q '^## Scratch folders' "$file"; then
-          bad "$agent — holds no Bash, so it makes no scratch, but carries a '## Scratch folders' section it cannot follow"
-        else
-          ok "$agent holds no Bash, so it makes no scratch and carries no scratch section"
-        fi
-        continue
-      fi ;;
+  case "$(scratch_kind "$(cat "$file")")" in
+    unreadable) bad "$agent — its tools: value is not in the plain form this check reads, so it cannot tell whether the agent holds Bash. $TOOLS_LINE_HINT"; continue ;;
+    'shell-less with a section') bad "$agent — holds no Bash, so it makes no scratch, but carries a '## Scratch folders' section it cannot follow"; continue ;;
+    shell-less) ok "$agent holds no Bash, so it makes no scratch and carries no scratch section"; continue ;;
   esac
   section="$(awk '/^## Scratch folders/{f=1; next} f && /^## /{exit} f{print}' "$file" | tr '\n' ' ' | tr -s ' ')"
   if [ -z "$section" ]; then
