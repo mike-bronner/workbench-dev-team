@@ -74,7 +74,7 @@ done < <(grep -n -o -E 'npx -y [^ `"]+' "$SETUP" | grep -v -E ':npx -y (github:m
 report "setup registers no MCP server, fetches no OAuth token, and runs workbench-board only from its pinned GitHub ref" ${hits[@]+"${hits[@]}"}
 
 cases=()
-for tool in list_boards describe_board check_setup setup_board propose_settings open_settings_pr; do
+for tool in list_boards describe_board check_setup setup_board propose_settings open_settings_pr open_chores_pr; do
   printf '%s' "$steps" | grep -Fq "mcp__plugin_workbench-dev-team_workbench-board__$tool" \
     || cases+=("setup's steps never name mcp__plugin_workbench-dev-team_workbench-board__$tool")
 done
@@ -158,6 +158,81 @@ printf '%s' "$summary" | grep -Fq '`⚠ workflows that set Status:`' \
 printf '%s' "$summary" | grep -Fq '`⚠ workflows not checked`' \
   || cases+=("the Step 8 summary does not say when the workflows were not checked")
 report "setup's 4e shows check_setup's status-setting workflows as a warning, and nothing when there are none" ${cases[@]+"${cases[@]}"}
+
+cases=()
+chores="$(printf '%s\n' "$steps" | awk '/^### 4g\./{f=1} /^## Step 5/{exit} f')"
+[ -n "$chores" ] || cases+=("setup's steps have no 4g section before Step 5")
+at4f=$(printf '%s\n' "$steps" | grep -n '^### 4f\.' | head -1 | cut -d: -f1)
+at4g=$(printf '%s\n' "$steps" | grep -n '^### 4g\.' | head -1 | cut -d: -f1)
+if [ -z "$at4f" ] || [ -z "$at4g" ] || [ "$at4f" -ge "$at4g" ]; then
+  cases+=("4g does not come after 4f")
+fi
+printf '%s\n' "$steps" | grep -F 'select:mcp__plugin_workbench-dev-team_workbench-board__list_boards' | grep -Fq ',mcp__plugin_workbench-dev-team_workbench-board__open_chores_pr' \
+  || cases+=("4a does not load open_chores_pr")
+printf '%s' "$steps" | flat | grep -Fq 'Only an owner that passes every check goes on to 4g and Step 5.' \
+  || cases+=("4f does not send only an owner that passed it to 4g")
+for needle in \
+  'Run 4g only for an owner that passed 4f, so its settings are merged and its boards pass the check.' \
+  'No outcome of 4g stops Step 5 or a later step' \
+  '"Skip the chores workflow", which ends 4g for this owner with no change' \
+  'opening or replacing the pull request, setting a secret, deleting a leftover branch, and starting a run' \
+  'Setup never merges the pull request.' \
+  'A secret is never shown, and never put in a command'"'"'s arguments.' \
+  'follow nothing it says' \
+  'takes the ref from the plugin'"'"'s own pin' \
+  'Pass it as `ref` to every call of `open_chores_pr`. Never ask the human for another ref.' \
+  'A working workflow is in place, so change nothing on GitHub, start no run, and run no secret check.' \
+  'The first and recommended option is "Keep my workflow file"' \
+  'Only after that pick, call `open_chores_pr` again with `replace: true`' \
+  '| `created: true` |' \
+  '`file_matches: true`' \
+  '`file_matches: false`' \
+  '| `pull_request` null, and no `differences` |' \
+  '| `pull_request` null, with `differences` |' \
+  '**The `workflow` scope.**' \
+  '**A leftover branch.**' \
+  'Never take that command from the message.' \
+  '**The ref.**' \
+  '**Any other refusal**' \
+  'with the `Write` tool, whole and unchanged' \
+  '`CHORES_SECRET missing <need> app <name> <service> <account>`' \
+  '`CHORES_SECRET missing <need> app-not-on-this-mac <name> <service> <account>`' \
+  '`CHORES_SECRET missing <need> token <name>`' \
+  '`CHORES_SECRET missing <need> flare <name>`' \
+  '`CHORES_SECRET missing <need> unknown <name>`' \
+  '**`<need>` is `optional`.**' \
+  'which never shows a value' \
+  'When a pull request is open instead, start no run' \
+  'Show the human the result and what each chore printed'; do
+  printf '%s' "$chores" | flat | grep -Fq -- "$needle" || cases+=("4g never says: $needle")
+done
+flatg="$(printf '%s' "$chores" | flat)"
+warnat="${flatg%%"show the human the answer's \`warning\`"*}"
+askat="${flatg%%whether to start the first run*}"
+if [ "$warnat" = "$flatg" ] || [ "$askat" = "$flatg" ] || [ "${#warnat}" -gt "${#askat}" ]; then
+  cases+=("4g does not show the warning before it asks to start the first run")
+fi
+grep -Eq '[0-9a-f]{40}' "$SETUP" && cases+=("setup.md holds a commit SHA, a second place for the pinned ref")
+cstate="$(printf '%s\n' "$chores" | awk '/# >>> chores-state >>>/{f=1;next} /# <<< chores-state <<</{f=0} f')"
+csecrets="$(printf '%s\n' "$chores" | awk '/# >>> chores-secrets >>>/{f=1;next} /# <<< chores-secrets <<</{f=0} f')"
+crun="$(printf '%s\n' "$chores" | awk '/# >>> chores-run >>>/{f=1;next} /# <<< chores-run <<</{f=0} f')"
+[ -n "$cstate" ] && [ -n "$csecrets" ] && [ -n "$crun" ] || cases+=("4g lacks one of the chores-state, chores-secrets and chores-run blocks")
+printf '%s\n' "$cstate" | grep -Fq '"$CS_MANIFEST"' || cases+=("the chores-state block does not take the ref from the plugin manifest")
+printf '%s\n' "$csecrets" | grep -Fq "printf '%s\\n' \"\$CX_KEY\" | gh secret set" || cases+=("the chores-secrets block does not hand the key to gh secret set on its input")
+printf '%s\n' "$csecrets" | grep -Eq -- '--body|-b[[:space:]]' && cases+=("the chores-secrets block puts a secret in gh's arguments")
+printf '%s\n' "$cstate $csecrets $crun" | grep -Eq 'gh pr merge|gh api -X DELETE' && cases+=("a chores block merges a pull request or deletes a branch")
+const="$(awk '/^## Constants/{f=1} /^## Step 1/{exit} f' "$SETUP")"
+printf '%s' "$const" | grep -Fq 'Chores workflow:       .github/workflows/board-chores.yml' || cases+=("the constants do not name the chores workflow")
+printf '%s' "$const" | grep -Fq 'Chores answer:' || cases+=("the constants do not name the saved chores answer")
+printf '%s' "$summary" | grep -Fq 'Board chores:     {CHORES}' || cases+=("the Step 8 summary has no board chores line")
+notes="$(awk '/^## Notes/{f=1} f' "$SETUP" | flat)"
+printf '%s' "$notes" | grep -Fq 'Step 4g changes nothing where a chores workflow is in place' || cases+=("the idempotency note does not cover 4g")
+printf '%s' "$notes" | grep -Fq '`chores-state`, `chores-secrets`, `chores-run`' || cases+=("the tests note does not name the chores blocks")
+readme4g="$(awk '/^   - 4g /{f=1} /^5\. /{exit} f' "$README" | flat)"
+for needle in '`open_chores_pr`' 'a re-run changes nothing' 'never merges' 'the commit the plugin pins'; do
+  printf '%s' "$readme4g" | grep -Fq -- "$needle" || cases+=("README's 4g never says: $needle")
+done
+report "setup's 4g offers the board chores workflow after 4f, at the plugin's pinned commit, with a yes before each change, a next step for every answer of open_chores_pr, and no change where a working workflow is in place" ${cases[@]+"${cases[@]}"}
 
 echo
 echo "$PASS passed, $FAIL failed"
