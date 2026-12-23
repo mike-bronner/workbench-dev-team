@@ -115,7 +115,8 @@ done
 
 OLD_BOARD='mcp__the-index__'
 NEW_BOARD='mcp__plugin_workbench-dev-team_workbench-board__'
-BOARD_TOOLS='get_item|list_items|describe_board|next_items|claim_item|release_item|move_item|add_comment|submit_review|update_fields|set_acceptance_criteria|tick_acceptance_criteria|create_issue|add_blocked_by|close_as_duplicate|check_setup|setup_board|propose_settings|open_settings_pr'
+SETUP_TOOLS='check_setup|setup_board|list_boards|propose_settings|open_settings_pr|open_chores_pr'
+BOARD_TOOLS="get_item|list_items|describe_board|next_items|claim_item|release_item|move_item|add_comment|submit_review|update_fields|set_acceptance_criteria|tick_acceptance_criteria|create_issue|add_blocked_by|close_as_duplicate|$SETUP_TOOLS"
 
 stale_board() {
   local tool
@@ -129,6 +130,7 @@ stale_board() {
   return 0
 }
 for probe in "${OLD_BOARD}move|${OLD_BOARD}move" "${OLD_BOARD}*|${OLD_BOARD}*" "${OLD_BOARD%__}|${OLD_BOARD%__}" "mcp__workbench-board__move_item|mcp__workbench-board__move_item" \
+  "mcp__workbench-board__list_boards|mcp__workbench-board__list_boards" "mcp__workbench-board__open_chores_pr|mcp__workbench-board__open_chores_pr" \
   "${NEW_BOARD}move_item|" "${NEW_BOARD}*|" "mcp__plugin_workbench-core_memory__search|"; do
   IFS='|' read -r tools want <<< "$probe"
   got="$(stale_board "$tools")"
@@ -143,6 +145,28 @@ for file in "$DIR"/*.md; do
 $cited" | sort -u | paste -sd' ' -)"
   if [ -z "$stale" ]; then PASS=$((PASS + 1)); echo "  ✅ $agent — every board tool it grants or cites carries the $NEW_BOARD prefix"
   else FAIL=$((FAIL + 1)); echo "  ❌ $agent — grants or cites a board tool outside the $NEW_BOARD prefix: $stale"; fi
+done
+
+setup_held() {
+  printf '%s\n' "$1" | grep -E "^${NEW_BOARD%__}(__(\\*|$SETUP_TOOLS))?\$" | paste -sd' ' -
+  return 0
+}
+for probe in "${NEW_BOARD}setup_board|${NEW_BOARD}setup_board" "${NEW_BOARD}list_boards|${NEW_BOARD}list_boards" \
+  "${NEW_BOARD}open_chores_pr|${NEW_BOARD}open_chores_pr" "${NEW_BOARD}*|${NEW_BOARD}*" "${NEW_BOARD%__}|${NEW_BOARD%__}" \
+  "Read\n${NEW_BOARD}get_item\n${NEW_BOARD}propose_settings|${NEW_BOARD}propose_settings" \
+  "${NEW_BOARD}get_item\n${NEW_BOARD}list_items|" "${NEW_BOARD}open_chores_pr_draft|" "Read|"; do
+  IFS='|' read -r tools want <<< "$probe"
+  got="$(setup_held "$(printf '%b' "$tools")")"
+  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ setup grant probe: $(printf '%b' "$tools" | paste -sd, -) flags '${want:-nothing}'"
+  else FAIL=$((FAIL + 1)); echo "  ❌ setup grant probe: $(printf '%b' "$tools" | paste -sd, -) flags '$got', want '$want'"; fi
+done
+for file in "$DIR"/*.md; do
+  agent="$(basename "$file" .md)"
+  tools="$(awk 'NR==1 && $0=="---"{f=1;next} f && $0=="---"{exit} f{print}' "$file" | sed -n 's/^tools://p' | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  held="$(setup_held "$tools")"
+  if [ -z "$tools" ]; then FAIL=$((FAIL + 1)); echo "  ❌ $agent — has no tools: line, so it inherits every tool, the board setup tools included"
+  elif [ -z "$held" ]; then PASS=$((PASS + 1)); echo "  ✅ $agent — holds no board setup tool"
+  else FAIL=$((FAIL + 1)); echo "  ❌ $agent — holds a board setup tool, which only the human's setup session may call: $held"; fi
 done
 
 reviewer_held() {

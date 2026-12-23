@@ -61,7 +61,7 @@ DENIED_TOOLS += [f"Bash({path}/{name}:*)" for path in BINARY_PATHS for name in N
 ITEM_WRITES = ("set_acceptance_criteria", "update_fields", "move_item", "add_comment")
 ALL_BOARD_WRITES = ITEM_WRITES + (
     "tick_acceptance_criteria", "add_blocked_by", "close_as_duplicate", "submit_review", "create_issue",
-    "claim_item", "release_item", "setup_board", "open_settings_pr",
+    "claim_item", "release_item", "setup_board", "open_settings_pr", "open_chores_pr",
 )
 CAVEAT = (
     "A fixture's known outcome is what happened historically, and nobody re-checked it. "

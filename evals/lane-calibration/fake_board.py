@@ -3,7 +3,7 @@ import json
 import sys
 from datetime import datetime, timezone
 
-NOT_SERVED = ("check_setup", "setup_board", "propose_settings", "open_settings_pr")
+NOT_SERVED = ("check_setup", "setup_board", "list_boards", "propose_settings", "open_settings_pr", "open_chores_pr")
 
 
 class Refused(Exception):

@@ -299,6 +299,12 @@ class ItemGrade(unittest.TestCase):
         calls = item_calls() + [("claim_item", {"item": "o/r#7", "role": "holmes"})]
         self.assertFalse(calibrate.grade_item(ITEM, calls)[0])
 
+    def test_a_setup_write_counts_as_a_board_write_and_a_setup_read_does_not(self):
+        for name in ("setup_board", "open_settings_pr", "open_chores_pr"):
+            self.assertEqual(calibrate.wrong_role(ITEM, [(name, {"owner": "o"})]), "board writes acted as ['None'], not lestrade", name)
+        for name in ("check_setup", "list_boards", "propose_settings"):
+            self.assertIsNone(calibrate.wrong_role(ITEM, [(name, {"owner": "o"})]), name)
+
 
 class MalformedOutput(unittest.TestCase):
     def test_a_non_numeric_issue_number_fails_the_run(self):
@@ -990,7 +996,8 @@ class FakeGh(unittest.TestCase):
 BOARD_TOOLS = {
     "get_item", "list_items", "describe_board", "next_items", "claim_item", "release_item", "move_item", "add_comment",
     "submit_review", "update_fields", "set_acceptance_criteria", "tick_acceptance_criteria", "create_issue",
-    "add_blocked_by", "close_as_duplicate", "check_setup", "setup_board", "propose_settings", "open_settings_pr",
+    "add_blocked_by", "close_as_duplicate", "check_setup", "setup_board", "list_boards", "propose_settings", "open_settings_pr",
+    "open_chores_pr",
 }
 
 
@@ -1142,12 +1149,9 @@ class FakeBoard(unittest.TestCase):
         self.assertEqual((reply["item"]["logical_state"], reply["item"]["status"], reply["item"]["key"]), ("backlog", "Backlog", f"{f['repo']}#{number}"))
 
     def test_setup_tools_and_unknown_tools_are_refused(self):
-        answers = self.answers(self.item_fixture(), [("setup_board", {"owner": "o"}), ("open_settings_pr", {"owner": "o"}), ("find_item", {})])
-        self.assertEqual(answers, [
-            ("error", "the eval's fake board does not serve setup_board"),
-            ("error", "the eval's fake board does not serve open_settings_pr"),
-            ("error", "unknown tool find_item"),
-        ])
+        setup = ("check_setup", "setup_board", "list_boards", "propose_settings", "open_settings_pr", "open_chores_pr")
+        answers = self.answers(self.item_fixture(), [(name, {"owner": "o"}) for name in setup] + [("find_item", {})])
+        self.assertEqual(answers, [("error", f"the eval's fake board does not serve {name}") for name in setup] + [("error", "unknown tool find_item")])
 
     def test_link_writes_refuse_a_malformed_item_key(self):
         answers = self.answers(self.item_fixture(), [

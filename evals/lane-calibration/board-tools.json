@@ -1,5 +1,5 @@
 {
- "commit": "3170d1c2370aec425ac11fecceda52dbbd94d4cb",
+ "commit": "37b3439ae294d5776dc6b93cd74f8974e958899d",
  "tools": [
   {
    "name": "get_item",
@@ -689,8 +689,35 @@
    }
   },
   {
+   "name": "list_boards",
+   "description": "List an organization's or a user account's open boards, each with its project number and title, so the person can pick the boards the team works. Closed boards are not offered. Says when the owner has no open board, and when the owner's boards cannot be read. Acts as your gh login, so it does not run in CI.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "owner": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+      "description": "The GitHub login of the organization or user account whose boards to list."
+     },
+     "login": {
+      "description": "The gh login to act as. By default, gh's active login.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+     }
+    },
+    "required": [
+     "owner"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": true
+   }
+  },
+  {
    "name": "propose_settings",
-   "description": "Propose a settings file for an owner's board from what the board holds: its Status columns mapped to the logical states, the columns no state maps to, the owner's repositories with items on the board, the lestrade, watson and holmes roles with each role's lane, each board's fields map with its priority field, two Apps on an organization or two token identities on a user account, the claim fields and an empty Flare map. Unknown App ids are inputs, left null until given. Pass an edited proposal back to check it. Every proposal is checked by the settings loader with the owner's rules, and an invalid one is refused with its messages. Acts as your gh login, so it does not run in CI.",
+   "description": "Propose a settings file for one or several boards of an owner from what each board holds: its Status columns mapped to the logical states, the columns no state maps to, the owner's repositories with items on the board, the lestrade, watson and holmes roles with each role's lane, each board's fields map with its priority field, two Apps on an organization or two token identities on a user account, the claim fields and an empty Flare map. Pass project for one board, or projects for the boards the person picked. One board serves each repository: when chosen boards share a repository, the answer names each shared repository and its boards, and offers no proposal until repo_boards places each one on a board. Unknown App ids are inputs, left null until given. Pass an edited proposal back to check it. Every proposal is checked by the settings loader with the owner's rules, and an invalid one is refused with its messages. Acts as your gh login, so it does not run in CI.",
    "inputSchema": {
     "type": "object",
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -701,10 +728,34 @@
       "description": "The board owner's GitHub login. Its settings go to <owner>/.github."
      },
      "project": {
-      "description": "The board's project number. Needed unless a proposal is passed.",
+      "description": "The project number of one board. Pass it or projects, unless a proposal is passed.",
       "type": "integer",
       "exclusiveMinimum": 0,
       "maximum": 9007199254740991
+     },
+     "projects": {
+      "description": "The project numbers of the boards the person picked, one or more, as list_boards gives them.",
+      "minItems": 1,
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "exclusiveMinimum": 0,
+       "maximum": 9007199254740991
+      }
+     },
+     "repo_boards": {
+      "description": "Only with projects: for a repository, the project number of the board that serves it. One board serves each repository, so give one for every repository that several chosen boards hold. It also places a repository that no chosen board holds yet, and moves a repository that only one chosen board holds onto another chosen board.",
+      "type": "object",
+      "propertyNames": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\\/(?!\\.\\.?$)[A-Za-z0-9._-]{1,100}$"
+      },
+      "additionalProperties": {
+       "type": "integer",
+       "exclusiveMinimum": 0,
+       "maximum": 9007199254740991
+      }
      },
      "identities": {
       "description": "apps: two GitHub Apps, one to build and triage and one to review, the default on an organization. tokens: two token identities, always used on a user-owned board.",
@@ -727,7 +778,7 @@
       "maximum": 9007199254740991
      },
      "repos": {
-      "description": "Repositories of the owner to serve, added to those whose items are on the board.",
+      "description": "Only with project: repositories of the owner to serve, added to those whose items are on the board. With projects, place them in repo_boards.",
       "maxItems": 100,
       "type": "array",
       "items": {
@@ -787,6 +838,43 @@
     "required": [
      "owner",
      "proposal"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "openWorldHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true
+   }
+  },
+  {
+   "name": "open_chores_pr",
+   "description": "Open a pull request that adds the board chores workflow, .github/workflows/board-chores.yml, to the owner's .github repository. Builds the file from the owner's merged settings: the owner, the given workbench-board ref, the secret of the triage role's identity, and the Flare token only when the settings map a Flare project. Names the Actions secrets that must exist and warns that each run adds open issues to the boards. Never sets or reads a secret, never writes the default branch, never merges, and never creates the .github repository. A different workflow file already on the default branch is left alone and its differences are reported, unless replace is true. Running it again opens no second pull request. Acts as your gh login, so it does not run in CI.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "owner": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+      "description": "The board owner's GitHub login. Its settings go to <owner>/.github."
+     },
+     "ref": {
+      "description": "Required. The version of workbench-board that the workflow runs: a release tag, such as v1.2.0, or a full 40-character commit SHA. The onboarding prompt names it. A branch, such as main, and a short SHA are refused.",
+      "type": "string"
+     },
+     "replace": {
+      "description": "Pass true only when the person agreed to replace a different workflow file that the default branch already holds. False by default.",
+      "type": "boolean"
+     },
+     "login": {
+      "description": "The gh login to act as. By default, gh's active login.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+     }
+    },
+    "required": [
+     "owner"
     ]
    },
    "annotations": {
