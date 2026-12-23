@@ -780,8 +780,6 @@ export const register: Register = (on, options) => {
     const isModel = next.origin.plugin === 'engine'
     const isGatedCall = isModel && (await gated($, e.parentAgentId))
 
-    // The helper rule. A spawner the mod cannot name is let through: the
-    // review guard still holds every write by anything Holmes spawned.
     let input = e
     const rule = isModel ? helperRuleOf(await spawnerTypeOf($, e.parentAgentId)) : undefined
     if (rule !== undefined) {

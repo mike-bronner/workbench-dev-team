@@ -22,19 +22,25 @@ FAIL=0
 ok()  { PASS=$((PASS + 1)); echo "  ✅ $1"; }
 bad() { FAIL=$((FAIL + 1)); echo "  ❌ $1"; }
 
-# ── 1. The section, in every agent file ───────────────────────────────────────
+. "$DIR/tools-line.sh"
 n=0
 for file in "$DIR"/*.md; do
   agent="$(basename "$file" .md)"; n=$((n + 1))
-  tools="$(awk 'NR==1 && $0=="---"{f=1;next} f && $0=="---"{exit} f{print}' "$file" | sed -n 's/^tools://p' | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
-  if [ -n "$tools" ] && ! printf '%s\n' "$tools" | grep -Fqx Bash; then
-    if grep -q '^## Scratch folders' "$file"; then
-      bad "$agent — holds no Bash, so it makes no scratch, but carries a '## Scratch folders' section it cannot follow"
-    else
-      ok "$agent holds no Bash, so it makes no scratch and carries no scratch section"
-    fi
-    continue
-  fi
+  read_tools="$(tools_line "$(cat "$file")")"
+  case "$(printf '%s\n' "$read_tools" | head -1)" in
+    unreadable)
+      bad "$agent — its tools: value is not in the plain form this check reads, so it cannot tell whether the agent holds Bash. $TOOLS_LINE_HINT"
+      continue ;;
+    list)
+      if ! printf '%s\n' "$read_tools" | sed 1d | grep -Fqx Bash; then
+        if grep -q '^## Scratch folders' "$file"; then
+          bad "$agent — holds no Bash, so it makes no scratch, but carries a '## Scratch folders' section it cannot follow"
+        else
+          ok "$agent holds no Bash, so it makes no scratch and carries no scratch section"
+        fi
+        continue
+      fi ;;
+  esac
   section="$(awk '/^## Scratch folders/{f=1; next} f && /^## /{exit} f{print}' "$file" | tr '\n' ' ' | tr -s ' ')"
   if [ -z "$section" ]; then
     bad "$agent — no '## Scratch folders' section"

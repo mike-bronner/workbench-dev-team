@@ -19,6 +19,7 @@ set -u
 DIR="$(cd "$(dirname "$0")" && pwd)"
 PASS=0
 FAIL=0
+. "$DIR/tools-line.sh"
 
 for file in "$DIR"/*.md; do
   agent="$(basename "$file" .md)"
@@ -137,9 +138,45 @@ for probe in "${OLD_BOARD}move|${OLD_BOARD}move" "${OLD_BOARD}*|${OLD_BOARD}*" "
   if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ board-prefix probe: $tools flags '${want:-nothing}'"
   else FAIL=$((FAIL + 1)); echo "  ❌ board-prefix probe: $tools flags '$got', want '$want'"; fi
 done
+tools_probe() {
+  local got shown
+  got="$(tools_line "$(printf '%b' "$1")" | paste -sd' ' -)"
+  shown="$(printf '%b' "$1" | tr -d '\r' | paste -sd' ' -)"
+  if [ "$got" = "$2" ]; then PASS=$((PASS + 1)); echo "  ✅ tools reader probe: $shown reads as '$2'"
+  else FAIL=$((FAIL + 1)); echo "  ❌ tools reader probe: $shown reads as '$got', want '$2'"; fi
+}
+tools_probe '---\ntools: Read, Grep, Glob\n---\nbody' 'list Read Grep Glob'
+tools_probe '---\nname: x\ntools: Read,Grep\nmodel: opus\n---\nbody' 'list Read Grep'
+tools_probe '---\ntools: *, mcp__plugin_workbench-core_memory__read\n---' 'list * mcp__plugin_workbench-core_memory__read'
+tools_probe '---\r\ntools: Read, Bash\r\nmodel: opus\r\n---\r\nbody' 'list Read Bash'
+tools_probe '---\nname: x\n---\nbody' 'none'
+tools_probe '---\ntools:\n---' 'none'
+tools_probe '---\ntools: ~\n---' 'none'
+tools_probe '---\ntools: null\nmodel: opus\n---' 'none'
+tools_probe 'no frontmatter at all' 'none'
+tools_probe '---\ntools: Read' 'unreadable'
+tools_probe '---\ntools:\n\n  Read, Bash\n---' 'unreadable'
+tools_probe '---\ntools: Read,\n\n  Bash\n---' 'unreadable'
+tools_probe '---\ntools: Read,\n  Bash\n---' 'unreadable'
+tools_probe '---\ntools: Read\n\nmodel: opus\n---' 'unreadable'
+tools_probe '---\ntools: Read\ntools: Bash\n---' 'unreadable'
+tools_probe '---\ntools: Read Grep Glob\n---' 'unreadable'
+tools_probe '---\ntools: [Read, Grep]\n---' 'unreadable'
+tools_probe '---\ntools: Read, Grep # a comment\n---' 'unreadable'
+tools_probe '---\ntools: Read, Bash(git:*)\n---' 'unreadable'
+tools_probe '---\ntools: "*"\n---' 'unreadable'
+tools_probe "---\ntools: Read, '*'\n---" 'unreadable'
+tools_probe '---\ntools: Read,\n---' 'unreadable'
+tools_probe '---\ntools:\n  - Read\n  - Bash\n---' 'unreadable'
+tools_probe '---\ntools: >\n\n  Read, Bash\n---' 'unreadable'
+tools_probe '---\ntools: |\n\n  Read, Bash\n---' 'unreadable'
+
+tools_entries() { printf '%s\n' "$1" | sed 1d; }
+
 for file in "$DIR"/*.md; do
   agent="$(basename "$file" .md)"
-  tools="$(awk 'NR==1 && $0=="---"{f=1;next} f && $0=="---"{exit} f{print}' "$file" | sed -n 's/^tools://p' | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  read_tools="$(tools_line "$(cat "$file")")"
+  tools="$(tools_entries "$read_tools")"
   cited="$(awk 'b{print} $0=="---"{n++; if(n==2)b=1}' "$file" | grep -oE 'mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_*]+' || true)"
   stale="$(stale_board "$tools
 $cited" | sort -u | paste -sd' ' -)"
@@ -148,20 +185,13 @@ $cited" | sort -u | paste -sd' ' -)"
 done
 
 setup_verdict() {
-  local fm value entries held
-  fm="$(printf '%s\n' "$1" | tr -d '\r' | awk 'NR==1 && $0=="---"{f=1;next} f && $0=="---"{exit} f{print}')"
-  printf '%s\n' "$fm" | grep -q '^tools:' || { echo "no tools"; return 0; }
-  if printf '%s\n' "$fm" | grep -A1 '^tools:' | sed -n 2p | grep -qE '^([[:space:]]|-)'; then echo "unreadable"; return 0; fi
-  value="$(printf '%s\n' "$fm" | sed -n 's/^tools://p' | head -1 | sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//')"
-  [ -n "$value" ] || { echo "no tools"; return 0; }
-  case "$value" in '>'*|'|'*) echo "unreadable"; return 0 ;; esac
-  if [ "$(printf '%s\n' "$value" | awk '{ o = gsub(/[[]/, ""); c = gsub(/[]]/, ""); d = gsub(/["]/, ""); s = gsub("\047", ""); print (o != c || d % 2 || s % 2) }')" = 1 ]; then
-    echo "unreadable"; return 0
-  fi
-  entries="$(printf '%s\n' "$value" | tr ',' '\n' \
-    | sed "s/^[[:space:]]*//; s/[[:space:]]*\$//; s/^[][\"']*//; s/[][\"']*\$//; s/^[[:space:]]*//; s/[[:space:]]*\$//" | grep . || true)"
-  if [ -z "$entries" ]; then echo "no tools"; return 0; fi
-  held="$(printf '%s\n' "$entries" | grep -E "^(\\*|${NEW_BOARD%__}(__(\\*|$SETUP_TOOLS))?)\$" | paste -sd' ' -)"
+  local read_tools held
+  read_tools="$(tools_line "$1")"
+  case "$(printf '%s\n' "$read_tools" | head -1)" in
+    none) echo "no tools"; return 0 ;;
+    unreadable) echo "unreadable"; return 0 ;;
+  esac
+  held="$(tools_entries "$read_tools" | grep -E "^(\\*|${NEW_BOARD%__}(__(\\*|$SETUP_TOOLS))?)\$" | paste -sd' ' -)"
   echo "${held:+holds $held}"
 }
 for probe in "tools: Read, ${NEW_BOARD}check_setup|holds ${NEW_BOARD}check_setup" \
@@ -170,17 +200,13 @@ for probe in "tools: Read, ${NEW_BOARD}check_setup|holds ${NEW_BOARD}check_setup
   "tools: Read, ${NEW_BOARD}get_item, ${NEW_BOARD}propose_settings|holds ${NEW_BOARD}propose_settings" \
   "tools: ${NEW_BOARD}open_settings_pr|holds ${NEW_BOARD}open_settings_pr" \
   "tools: ${NEW_BOARD}open_chores_pr|holds ${NEW_BOARD}open_chores_pr" \
-  "tools: \"${NEW_BOARD}setup_board\"|holds ${NEW_BOARD}setup_board" \
   "tools: ${NEW_BOARD}*|holds ${NEW_BOARD}*" "tools: ${NEW_BOARD%__}|holds ${NEW_BOARD%__}" \
-  "tools: *|holds *" "tools: \"*\"|holds *" "tools: '*'|holds *" "tools: Read, *, Grep|holds *" "tools: [Read, \"*\"]|holds *" \
-  "tools: Read, * # every tool|holds *" "tools: ${NEW_BOARD}open_chores_pr  # chores|holds ${NEW_BOARD}open_chores_pr" \
+  "tools: *|holds *" "tools: Read, *, Grep|holds *" \
   "---\r\ntools: Read, ${NEW_BOARD}setup_board\r\nmodel: opus\r\n---\r\nbody|holds ${NEW_BOARD}setup_board" \
-  "tools: Read,\n  *|unreadable" "tools:\n  Read, ${NEW_BOARD}setup_board|unreadable" \
-  "tools: [Read,\n  \"*\"]|unreadable" "tools: [Read,\n\"*\"]|unreadable" "tools: >\n  Read, *|unreadable" "tools: |\n  Read, *|unreadable" \
-  "tools:\n  - Read\n  - \"*\"|unreadable" "tools:\n- Read|unreadable" "tools: \"Read, *|unreadable" \
-  "name: x\nmodel: opus|no tools" "tools:|no tools" "tools:   # none yet|no tools" \
-  "tools: Read # , *|" "tools: Read\nmodel: opus|" \
-  "tools: Read, ${NEW_BOARD}get_item, ${NEW_BOARD}list_items|" "tools: ${NEW_BOARD}open_chores_pr_draft|" "tools: Read|"; do
+  "tools: \"${NEW_BOARD}setup_board\"|unreadable" "tools: [Read, *]|unreadable" "tools: Read, * # every tool|unreadable" \
+  "tools: Read,\n  *|unreadable" "tools:\n\n  Read, *|unreadable" "tools: Read\ntools: *|unreadable" "tools: Read *|unreadable" \
+  "name: x\nmodel: opus|no tools" "tools:|no tools" "tools: ~|no tools" "tools: null|no tools" \
+  "tools: Read\nmodel: opus|" "tools: Read, ${NEW_BOARD}get_item, ${NEW_BOARD}list_items|" "tools: ${NEW_BOARD}open_chores_pr_draft|" "tools: Read|"; do
   frontmatter="${probe%|*}" want="${probe##*|}"
   case "$frontmatter" in ---*) ;; *) frontmatter="---\n$frontmatter\n---\nbody" ;; esac
   got="$(setup_verdict "$(printf '%b' "$frontmatter")")"
@@ -193,8 +219,8 @@ for file in "$DIR"/*.md; do
   verdict="$(setup_verdict "$(cat "$file")")"
   case "$verdict" in
     '') PASS=$((PASS + 1)); echo "  ✅ $agent — holds no board setup tool" ;;
-    'no tools') FAIL=$((FAIL + 1)); echo "  ❌ $agent — has no tools: list, or an empty one, so it inherits every tool, the board setup tools included" ;;
-    unreadable) FAIL=$((FAIL + 1)); echo "  ❌ $agent — its tools: value spans lines or uses a YAML form this check cannot read whole, so it may hold a board setup tool. Write it as one line." ;;
+    'no tools') FAIL=$((FAIL + 1)); echo "  ❌ $agent — has no tools: list, or an empty or null one, so it inherits every tool, the board setup tools included" ;;
+    unreadable) FAIL=$((FAIL + 1)); echo "  ❌ $agent — its tools: value is not in the plain form this check reads, so it may hold a board setup tool. $TOOLS_LINE_HINT" ;;
     *) FAIL=$((FAIL + 1)); echo "  ❌ $agent — holds a board setup tool, which only the human's setup session may call: ${verdict#holds }" ;;
   esac
 done
@@ -218,11 +244,13 @@ for probe in "holmes-board|Bash\nWrite|Write" "holmes-lens|Read\nWebFetch|WebFet
 done
 for file in "$DIR"/holmes*.md; do
   agent="$(basename "$file" .md)"
-  tools="$(awk 'NR==1 && $0=="---"{f=1;next} f && $0=="---"{exit} f{print}' "$file" | sed -n 's/^tools://p' | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
-  held="$(reviewer_held "$agent" "$tools")"
-  if [ -z "$tools" ]; then
-    FAIL=$((FAIL + 1)); echo "  ❌ $agent — has no tools: line, so it inherits every tool, Write and WebFetch included"
-  elif [ -n "$held" ]; then
+  read_tools="$(tools_line "$(cat "$file")")"
+  case "$(printf '%s\n' "$read_tools" | head -1)" in
+    none) FAIL=$((FAIL + 1)); echo "  ❌ $agent — has no tools: list, or an empty or null one, so it inherits every tool, Write and WebFetch included"; continue ;;
+    unreadable) FAIL=$((FAIL + 1)); echo "  ❌ $agent — its tools: value is not in the plain form this check reads, so it may grant a write tool. $TOOLS_LINE_HINT"; continue ;;
+  esac
+  held="$(reviewer_held "$agent" "$(tools_entries "$read_tools")")"
+  if [ -n "$held" ]; then
     FAIL=$((FAIL + 1)); echo "  ❌ $agent — a reviewer is granted$held"
   else
     PASS=$((PASS + 1)); echo "  ✅ $agent — a reviewer, grants no write tool and no WebFetch"
@@ -230,24 +258,26 @@ for file in "$DIR"/holmes*.md; do
 done
 
 read_only_verdict() {
-  local fm keys value extra
+  local fm keys read_tools extra
   fm="$(printf '%s\n' "$1" | tr -d '\r' | awk 'NR==1 && $0=="---"{f=1;next} f && $0=="---"{exit} f{print}')"
   keys="$(printf '%s\n' "$fm" | grep -oE '^[^[:space:]#][^:]*:' | tr -d ':' | grep -vxE 'name|description|tools|model' | paste -sd' ' -)"
   [ -z "$keys" ] || { echo "has the frontmatter key $keys"; return 0; }
-  [ "$(printf '%s\n' "$fm" | grep -c '^tools:')" = 1 ] || { echo "has no single tools: line"; return 0; }
-  if printf '%s\n' "$fm" | grep -A1 '^tools:' | sed -n 2p | grep -qE '^([[:space:]]|-)'; then echo "has a tools: value that spans lines"; return 0; fi
-  value="$(printf '%s\n' "$fm" | sed -n 's/^tools://p' | sed -E 's/[[:space:]]+#.*$//' | tr ',' '\n' \
-    | sed "s/^[][[:space:]\"']*//; s/[][[:space:]\"']*\$//" | grep . || true)"
-  [ -n "$value" ] || { echo "has an empty tools: line, so it inherits every tool"; return 0; }
-  extra="$(printf '%s\n' "$value" | grep -vxE 'Read|Grep|Glob' | paste -sd' ' -)"
+  read_tools="$(tools_line "$1")"
+  case "$(printf '%s\n' "$read_tools" | head -1)" in
+    none) echo "has no tools: list, or an empty or null one, so it inherits every tool"; return 0 ;;
+    unreadable) echo "has a tools: value this check cannot read"; return 0 ;;
+  esac
+  extra="$(tools_entries "$read_tools" | grep -vxE 'Read|Grep|Glob' | paste -sd' ' -)"
   echo "${extra:+holds $extra}"
 }
-for probe in "tools: Read, Grep, Glob|" "tools: [Read, \"Grep\"]|" "tools: Read, Grep, Glob\nmodel: sonnet|" \
+for probe in "tools: Read, Grep, Glob|" "tools: Read, Grep, Glob\nmodel: sonnet|" \
   "tools: Read, Bash|holds Bash" "tools: Read, Agent|holds Agent" "tools: Read, Write, Edit|holds Write Edit" \
   "tools: Read, mcp__plugin_workbench-core_memory__read|holds mcp__plugin_workbench-core_memory__read" \
   "tools: Read, ${NEW_BOARD}get_item|holds ${NEW_BOARD}get_item" "tools: *|holds *" "tools: Read, WebFetch|holds WebFetch" \
-  "tools: Read # , Bash|" "tools:|has an empty tools: line, so it inherits every tool" "name: x|has no single tools: line" \
-  "tools: Read\ntools: Bash|has no single tools: line" "tools:\n  - Read\n  - Bash|has a tools: value that spans lines" \
+  "tools: [Read, Grep]|has a tools: value this check cannot read" "tools: Read # , Bash|has a tools: value this check cannot read" \
+  "tools: Read\ntools: Bash|has a tools: value this check cannot read" "tools:\n  - Read\n  - Bash|has a tools: value this check cannot read" \
+  "tools:|has no tools: list, or an empty or null one, so it inherits every tool" "tools: ~|has no tools: list, or an empty or null one, so it inherits every tool" \
+  "name: x|has no tools: list, or an empty or null one, so it inherits every tool" \
   "tools: Read\nmcpServers: x|has the frontmatter key mcpServers" "tools: Read\nskills: x|has the frontmatter key skills" \
   "tools: Read\npermissionMode: bypassPermissions|has the frontmatter key permissionMode"; do
   frontmatter="${probe%|*}" want="${probe##*|}"
@@ -257,8 +287,11 @@ for probe in "tools: Read, Grep, Glob|" "tools: [Read, \"Grep\"]|" "tools: Read,
 done
 if [ -f "$DIR/lestrade-lens.md" ]; then
   verdict="$(read_only_verdict "$(cat "$DIR/lestrade-lens.md")")"
-  if [ -z "$verdict" ]; then PASS=$((PASS + 1)); echo "  ✅ lestrade-lens — can only read and search files"
-  else FAIL=$((FAIL + 1)); echo "  ❌ lestrade-lens — $verdict, but Lestrade's helpers may hold only Read, Grep and Glob"; fi
+  case "$verdict" in
+    '') PASS=$((PASS + 1)); echo "  ✅ lestrade-lens — can only read and search files" ;;
+    'has a tools: value this check cannot read') FAIL=$((FAIL + 1)); echo "  ❌ lestrade-lens — $verdict. $TOOLS_LINE_HINT" ;;
+    *) FAIL=$((FAIL + 1)); echo "  ❌ lestrade-lens — $verdict, but Lestrade's helpers may hold only Read, Grep and Glob" ;;
+  esac
 else
   FAIL=$((FAIL + 1)); echo "  ❌ lestrade-lens — agents/lestrade-lens.md is missing"
 fi

@@ -141,8 +141,6 @@ export function configLineOf(configText: string | undefined, family: Family): st
 export const withConfigLine = (prompt: string, line: string): string =>
   prompt.includes(CONFIG_LABEL) ? prompt : `${prompt.replace(/\s+$/, '')}\n\n${line}`
 
-// ── Holmes's helpers run on holmes-lens ──────────────────────────────────────
-
 export const LENS_TYPE = `${PLUGIN}:holmes-lens`
 export const LESTRADE_LENS_TYPE = `${PLUGIN}:lestrade-lens`
 

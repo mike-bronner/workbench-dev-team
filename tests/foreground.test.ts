@@ -93,7 +93,7 @@ describe('foreground — a sub-agent a dev-team agent spawns gets the same refus
     { id: 'agent-2', type: 'general-purpose', parentId: 'agent-1' },
   ]
 
-  test("a Lestrade lens's background Bash call is refused, found through its parent", async ($, on) => {
+  test("a background Bash call by a sub-agent of Lestrade is refused, found through its parent", async ($, on) => {
     const w = world(on, { agents: LENS })
     await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     const answer = (await $.tool.call(bash('npm test', { run_in_background: true, agentId: 'agent-2' }) as never)) as { deny?: string }
@@ -101,7 +101,7 @@ describe('foreground — a sub-agent a dev-team agent spawns gets the same refus
     expect(w.calls).toEqual([])
   })
 
-  test("a Lestrade lens's disown is refused, and its bare mktemp is refused with a folder of its own", async ($, on) => {
+  test("a disown by a sub-agent of Lestrade is refused, and its bare mktemp is refused with a folder of its own", async ($, on) => {
     world(on, { agents: LENS, roots: ['/scratch/session'] })
     await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
     expect(((await $.tool.call(bash('disown', { agentId: 'agent-2' }) as never)) as { deny?: string }).deny).toBe(backgroundDeny)
