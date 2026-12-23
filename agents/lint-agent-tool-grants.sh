@@ -148,8 +148,17 @@ $cited" | sort -u | paste -sd' ' -)"
 done
 
 setup_verdict() {
-  local entries held
-  entries="$(printf '%s\n' "$1" | sed -n 's/^tools://p' | tr ',' '\n' \
+  local fm value entries held
+  fm="$(printf '%s\n' "$1" | tr -d '\r' | awk 'NR==1 && $0=="---"{f=1;next} f && $0=="---"{exit} f{print}')"
+  printf '%s\n' "$fm" | grep -q '^tools:' || { echo "no tools"; return 0; }
+  if printf '%s\n' "$fm" | grep -A1 '^tools:' | sed -n 2p | grep -qE '^([[:space:]]|-)'; then echo "unreadable"; return 0; fi
+  value="$(printf '%s\n' "$fm" | sed -n 's/^tools://p' | head -1 | sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//')"
+  [ -n "$value" ] || { echo "no tools"; return 0; }
+  case "$value" in '>'*|'|'*) echo "unreadable"; return 0 ;; esac
+  if [ "$(printf '%s\n' "$value" | awk '{ o = gsub(/[[]/, ""); c = gsub(/[]]/, ""); d = gsub(/["]/, ""); s = gsub("\047", ""); print (o != c || d % 2 || s % 2) }')" = 1 ]; then
+    echo "unreadable"; return 0
+  fi
+  entries="$(printf '%s\n' "$value" | tr ',' '\n' \
     | sed "s/^[[:space:]]*//; s/[[:space:]]*\$//; s/^[][\"']*//; s/[][\"']*\$//; s/^[[:space:]]*//; s/[[:space:]]*\$//" | grep . || true)"
   if [ -z "$entries" ]; then echo "no tools"; return 0; fi
   held="$(printf '%s\n' "$entries" | grep -E "^(\\*|${NEW_BOARD%__}(__(\\*|$SETUP_TOOLS))?)\$" | paste -sd' ' -)"
@@ -164,19 +173,28 @@ for probe in "tools: Read, ${NEW_BOARD}check_setup|holds ${NEW_BOARD}check_setup
   "tools: \"${NEW_BOARD}setup_board\"|holds ${NEW_BOARD}setup_board" \
   "tools: ${NEW_BOARD}*|holds ${NEW_BOARD}*" "tools: ${NEW_BOARD%__}|holds ${NEW_BOARD%__}" \
   "tools: *|holds *" "tools: \"*\"|holds *" "tools: '*'|holds *" "tools: Read, *, Grep|holds *" "tools: [Read, \"*\"]|holds *" \
-  "name: x\nmodel: opus|no tools" "tools:|no tools" \
+  "tools: Read, * # every tool|holds *" "tools: ${NEW_BOARD}open_chores_pr  # chores|holds ${NEW_BOARD}open_chores_pr" \
+  "---\r\ntools: Read, ${NEW_BOARD}setup_board\r\nmodel: opus\r\n---\r\nbody|holds ${NEW_BOARD}setup_board" \
+  "tools: Read,\n  *|unreadable" "tools:\n  Read, ${NEW_BOARD}setup_board|unreadable" \
+  "tools: [Read,\n  \"*\"]|unreadable" "tools: [Read,\n\"*\"]|unreadable" "tools: >\n  Read, *|unreadable" "tools: |\n  Read, *|unreadable" \
+  "tools:\n  - Read\n  - \"*\"|unreadable" "tools:\n- Read|unreadable" "tools: \"Read, *|unreadable" \
+  "name: x\nmodel: opus|no tools" "tools:|no tools" "tools:   # none yet|no tools" \
+  "tools: Read # , *|" "tools: Read\nmodel: opus|" \
   "tools: Read, ${NEW_BOARD}get_item, ${NEW_BOARD}list_items|" "tools: ${NEW_BOARD}open_chores_pr_draft|" "tools: Read|"; do
-  IFS='|' read -r frontmatter want <<< "$probe"
+  frontmatter="${probe%|*}" want="${probe##*|}"
+  case "$frontmatter" in ---*) ;; *) frontmatter="---\n$frontmatter\n---\nbody" ;; esac
   got="$(setup_verdict "$(printf '%b' "$frontmatter")")"
-  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ setup grant probe: $(printf '%b' "$frontmatter" | paste -sd' ' -) gives '${want:-nothing}'"
-  else FAIL=$((FAIL + 1)); echo "  ❌ setup grant probe: $(printf '%b' "$frontmatter" | paste -sd' ' -) gives '$got', want '$want'"; fi
+  shown="$(printf '%b' "$frontmatter" | tr -d '\r' | paste -sd' ' -)"
+  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ setup grant probe: $shown gives '${want:-nothing}'"
+  else FAIL=$((FAIL + 1)); echo "  ❌ setup grant probe: $shown gives '$got', want '$want'"; fi
 done
 for file in "$DIR"/*.md; do
   agent="$(basename "$file" .md)"
-  verdict="$(setup_verdict "$(awk 'NR==1 && $0=="---"{f=1;next} f && $0=="---"{exit} f{print}' "$file")")"
+  verdict="$(setup_verdict "$(cat "$file")")"
   case "$verdict" in
     '') PASS=$((PASS + 1)); echo "  ✅ $agent — holds no board setup tool" ;;
-    'no tools') FAIL=$((FAIL + 1)); echo "  ❌ $agent — has no tools: list, so it inherits every tool, the board setup tools included" ;;
+    'no tools') FAIL=$((FAIL + 1)); echo "  ❌ $agent — has no tools: list, or an empty one, so it inherits every tool, the board setup tools included" ;;
+    unreadable) FAIL=$((FAIL + 1)); echo "  ❌ $agent — its tools: value spans lines or uses a YAML form this check cannot read whole, so it may hold a board setup tool. Write it as one line." ;;
     *) FAIL=$((FAIL + 1)); echo "  ❌ $agent — holds a board setup tool, which only the human's setup session may call: ${verdict#holds }" ;;
   esac
 done
