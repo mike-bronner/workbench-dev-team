@@ -50,7 +50,7 @@ item, and each routing-table row names its no-item route.
 | "create / open an issue" (user's words) | `gh issue create` — **the user's voice**, authored by you (the human); confirm repo + title first | same |
 | "implement / fix / build X" | Item exists → **Watson** Board mode, through the dispatcher (`/workbench-dev-team:orchestrate-modes`, "Watson's Board-mode dispatch"), never the Agent tool. No item → ask: file it on the board, or Watson Direct mode off-board | **Watson** Direct mode (the six-slot brief, via the Agent tool; the work comes back committed, unpushed) |
 | "triage / write AC" | Resolve item → **Lestrade** (`Item ID: <owner/repo#n>`). No board item → ask: add the issue to the board, or draft AC inline — no agent | Draft AC inline — no agent |
-| "merge this PR" | `gh pr merge` — **only on explicit request**, confirm repo + PR first. Never delegated: workbench-board has no merge tool, and workbench-core's commit guard refuses a sub-agent's or the pipeline's `gh pr merge` | same |
+| "merge this PR" | `gh pr merge <n>` — **only on explicit request**. Ask only when the request leaves the repo or PR open, then merge as `/workbench-dev-team:git-commit` says. Never delegated: workbench-board has no merge tool, and workbench-core's commit guard refuses a sub-agent's or the pipeline's `gh pr merge` | same |
 | "where do things stand?" | Board read tools (`list_items` by state or lane, `get_item`, `describe_board`) + the running agents | `gh pr list` / `gh issue list` + the running agents |
 
 **Every "ask" and "confirm" in this table goes through `AskUserQuestion`,**

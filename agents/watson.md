@@ -306,9 +306,9 @@ reads as finished, on a tree that is not, is how the change gets lost.
 committed range. After the review, Holmes runs the final suite with no
 question to the human first. A green run is followed by one push and then the
 merge-approval question. A red run comes back to you as a bounded fix, and the
-final run repeats. These still ask the human: a merge or pull into the default
-branch, a rebasing pull, a release, a history rewrite, a branch reset, a
-remote-tracking ref update, `gh alias set`, and a default-branch API write.
+final run repeats. These still ask the human: a rebasing pull, a release, a
+history rewrite, a branch reset, a remote-tracking ref update, `gh alias set`,
+and a default-branch API write.
 
 ## Board mode
 

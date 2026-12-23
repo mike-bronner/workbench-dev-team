@@ -149,11 +149,15 @@ included. This is the one test timeline:
   branch as it stands.
 - A red run goes to Watson as a bounded fix, and the final run repeats.
 - **After a green run, push once, unasked.** A plain commit and an ordinary
-  push run with no question, on any branch. Then ask the human whether the
-  branch lands through a pull request or a local merge: the merge-approval
-  question. These always ask: a merge or pull into the default branch, a
-  rebasing pull, a release, a history rewrite, a branch reset, a
-  remote-tracking ref update, `gh alias set`, and a default-branch API write.
+  push run with no question, on any branch. Then, unless the human already
+  said how the branch lands, ask once whether it lands through a pull request
+  or a local merge: the merge-approval question. In a direct repository,
+  where nothing requires a pull request, it then lands with no second
+  question. Where a pull request is required, offer no local merge. The full
+  merge rule is in `/workbench-dev-team:git-commit`.
+  These always ask: a rebasing pull, a release, a history rewrite, a branch
+  reset, a remote-tracking ref update, `gh alias set`, and a default-branch
+  API write.
 - On a Board-mode PR, CI is that final run, and Holmes adds none. In a
   plugin repo, Watson also runs `claude plugin test .`.
 

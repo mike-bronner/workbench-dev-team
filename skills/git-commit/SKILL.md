@@ -72,23 +72,49 @@ included. Commit as one plain line, as often as the work calls for. Push the
 branch once, after the green final suite run, and make no edit between that
 run and the push.
 
+**Merging into the default branch.** This is the one full statement of the
+rule, and other files point here. It covers Mike's interactive sessions only.
+
+- **A direct repository** is one where no ruleset and no classic branch
+  protection requires a pull request on the default branch, or one with no
+  remote. There a pull request merge, a local merge, a pull that does not
+  rebase, and a push of another branch onto the default branch run with no
+  question. This holds too in a turn that a sub-agent's report or another
+  session opened.
+- **A repository that requires a pull request** refuses a local merge and a
+  branch push into the default branch. Work lands through a pull request, and
+  each merge needs Mike's request or pick.
+- **Rules that cannot be read** make the session ask.
+- GitHub's "protected" flag alone decides nothing, because rules that only
+  block deletion and force pushes set it too.
+- **These merges still ask:** `gh pr merge` with no number, `gh pr merge
+  --admin`, a merge through `gh api`, and a line that also changes a remote or
+  the git or gh configuration. `--auto` keeps its permission prompt.
+- **A sub-agent, the pipeline and a scheduled run merge nothing into a
+  default branch.**
+
+**The merge-approval question.** When Mike has not said how a feature branch
+lands, ask him once whether it lands through a pull request or a local merge.
+In a direct repository the branch then lands with no second question. Where a
+pull request is required, offer no local merge.
+
 These still ask the human:
 
-- a merge or pull into the default branch
 - a pull that rebases, which asks as a history rewrite
 - a release, a history rewrite and a branch reset
 - a remote-tracking ref update, `gh alias set`, and a write to the default
   branch through the GitHub API
 
-This holds from the first workbench-core release that drops its commit and
-push questions. With an older core, its commit gate still raises a question.
+The merge rule holds from workbench-core 0.76.0, and an older core asks before
+every merge into the default branch. The commit and push rule holds from the
+first core release that drops those questions.
 
 **The ask rules.** `/workbench-core:setup` installs five merge rules in
 `permissions.ask`: `gh pr merge:*`, `gh * pr merge *`, `gh * pr merge`, and
 `gh api *pulls/*/merge*` for pull requests, and `gh api *repos/*/merges*` for
 a branch merge through the REST API. They stay as the mechanical backstop. In
-the main session, workbench-core's hook answers their prompt only as the list
-above allows. No commit or push rule ships, so a plain commit and an ordinary
+the main session, workbench-core's hook answers their prompt only as the rules
+above allow. No commit or push rule ships, so a plain commit and an ordinary
 push raise no prompt. workbench-core's hooks hold every push themselves. They
 refuse a push that forces or deletes, and a push that would send a tag. In an
 unattended lane, such as the pipeline, they also refuse a push that lands
@@ -117,9 +143,10 @@ merge.
 
 **What is never allowed.** A push that forces or deletes remote refs
 (`--force`, `-f`, a `+` refspec, `--mirror`, `--delete`, `-d`, a `:branch`
-refspec, `--prune`) is refused outright. Merge stays an explicit human request:
-the ask rules prompt a foreground `gh pr merge`, and workbench-core's commit
-guard refuses one from a sub-agent or from the pipeline.
+refspec, `--prune`) is refused outright. A merge into the default branch stays
+Mike's decision, made by his request or his pick at the merge-approval
+question. workbench-core's commit guard refuses one from a sub-agent or from
+the pipeline.
 
 **This is a mistake-catcher, not a security boundary.** It stops an honest agent
 that moves too fast. It does not stop an agent that sets out to evade it, and
