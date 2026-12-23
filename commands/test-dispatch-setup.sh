@@ -14,7 +14,7 @@ bad() { echo "  FAIL — $1"; fail=$((fail+1)); }
 expect_eq()  { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected [$2] got [$3]"; fi; }
 expect_has() { case "$3" in *"$2"*) ok "$1" ;; *) bad "$1: expected to contain [$2] in [$3]" ;; esac; }
 
-for block in board-apps board-owners dispatcher-install dispatcher-allow dispatch-prompt dispatch-schedule; do
+for block in board-settings-read board-apps board-owners dispatcher-install dispatcher-allow dispatch-prompt dispatch-schedule; do
   awk "/# >>> $block >>>/{f=1;next} /# <<< $block <<</{f=0} f" "$SRC" > "$WORK/$block.sh"
   [ -s "$WORK/$block.sh" ] || { echo "FAIL: could not extract the $block block from $SRC"; exit 1; }
 done
@@ -271,7 +271,7 @@ done
 tools_bin() {
   local dir="$WORK/tools-$1" t
   mkdir -p "$dir"
-  for t in jq grep tr paste cat; do ln -sf "$(command -v "$t")" "$dir/$t"; done
+  for t in jq grep tr paste cat node head rm mv; do ln -sf "$(command -v "$t")" "$dir/$t"; done
   printf '%s' "$dir"
 }
 
@@ -279,26 +279,101 @@ SEC="$WORK/sec-bin"; mkdir -p "$SEC"
 cat > "$SEC/security" <<STUB
 #!$(command -v bash)
 printf '%s\n' "\$*" >> "$WORK/security.calls"
-case "\$*" in
-  *" -w"|*" -w "*|*" -g"|*" -g "*) exit 99 ;;
-  "find-generic-password -s workbench-board -a build-app") exit "\${STUB_BUILD:-0}" ;;
-  "find-generic-password -s workbench-board -a review-app") exit "\${STUB_REVIEW:-0}" ;;
-  *) exit 98 ;;
-esac
+case "\$*" in *" -w"|*" -w "*|*" -g"|*" -g "*) exit 99 ;; esac
+[ "\$#" -eq 5 ] && [ "\$1 \$2 \$4" = "find-generic-password -s -a" ] || exit 98
+[ "\$3 \$5" = "\${STUB_ERROR:-}" ] && exit 36
+printf '%s\n' "\${STUB_PRESENT:-}" | grep -Fqx -- "\$3 \$5" && exit 0
+exit 44
 STUB
 chmod +x "$SEC/security"
 PIN="github:mike-bronner/workbench-board#0123456789abcdef0123456789abcdef01234567"
 manifest() { jq -n --arg a "$1" '{mcpServers: {"workbench-board": {command: "npx", args: ["-y", $a]}}}' > "$WORK/manifest-$2.json"; printf '%s' "$WORK/manifest-$2.json"; }
 L39=$(printf '%039d' 0 | tr 0 a)
 L40=$(printf '%040d' 0 | tr 0 a)
+L129=$(printf '%0129d' 0 | tr 0 a)
+NBSP=$(printf '\302\240')
 pinned_manifest() { manifest "\${WORKBENCH_BOARD_PACKAGE:-$1}" "$2"; }
 GOOD_MANIFEST=$(pinned_manifest "$PIN" good)
+SHARED="workbench-board build-app
+workbench-board review-app"
+ACME="workbench-board acme/build-app
+workbench-board acme/review-app"
+
+FIX="$WORK/settings"; mkdir -p "$FIX"
+printf '# no settings file\n' > "$FIX/none.yml"; F_NONE="$FIX/none.yml"
+: > "$FIX/empty.yml"
+cat > "$FIX/generated.yml" <<'YML'
+boards:
+  - owner: mike-bronner
+    ownerType: organization
+    project: 3
+    repos:
+      - mike-bronner/workbench-dev-team
+    statuses:
+      triage: Triage
+      escalated: "Escalated: waiting for a decision from the person who owns the board, written long enough to fold"
+identities:
+  build-app:
+    mode: app
+    appId: 11
+    privateKey:
+      keychain:
+        service: workbench-board
+        account: build-app
+      env: BUILD_APP_KEY
+roles:
+  watson:
+    kind: build
+    identity: build-app
+claims:
+  byField: Claimed by
+  atField: Claimed at
+  staleAfterMinutes: 240
+flare: {}
+YML
+F_GEN="$FIX/generated.yml"
+printf 'roles:\n  watson:\n    kind: build\n    identity: build-app # a\302\240#comment\n' > "$FIX/nbsp.yml"
+F_NBSP="$FIX/nbsp.yml"
+
+ANS="$WORK/answers"; mkdir -p "$ANS"
+app_id() { jq -nc --arg s "$1" --arg a "$2" --argjson id "$3" '{mode: "app", appId: $id, privateKey: {keychain: {service: $s, account: $a}, env: "APP_KEY"}}'; }
+TOKEN_ID='{"mode":"token","env":"REVIEW_TOKEN"}'
+answer() {
+  jq -n --arg o "$2" --arg bn "$3" --argjson bi "$4" --arg rn "$5" --argjson ri "$6" '
+    {owner: $o, owner_type: "organization",
+     boards: [{project: 1, repos: ["\($o)/api"]}], shared_repos: [],
+     proposal: {
+       boards: [{owner: $o, ownerType: "organization", project: 1, repos: ["\($o)/api"], statuses: {triage: "Triage"}}],
+       identities: ({($bn): $bi} + {($rn): $ri}),
+       roles: {lestrade: {kind: "triage", identity: $bn}, watson: {kind: "build", identity: $bn, lane: ["ready", "development"]}, holmes: {kind: "review", identity: $rn}},
+       claims: {byField: "Claimed by", atField: "Claimed at", staleAfterMinutes: 240},
+       flare: {}},
+     file: null}
+    | .inputs_needed = [.proposal.identities | to_entries[] | select(.value.mode == "app" and .value.appId == null) | "identities.\(.key).appId"]
+    | '"${7:-.}" > "$ANS/$1.json"
+  printf '%s' "$ANS/$1.json"
+}
+new_apps() { answer "$1" "$2" build-app "$(app_id workbench-board "$3/build-app" null)" review-app "$(app_id workbench-board "$3/review-app" null)" "${4:-.}"; }
+shared_apps() { answer "$1" "$2" build-app "$(app_id "${3-workbench-board}" "${4-build-app}" 11)" review-app "$(app_id "${5-workbench-board}" "${6-review-app}" 12)" "${7:-.}"; }
+A_NEW=$(new_apps new acme acme)
+A_NEW_BETA=$(new_apps newbeta beta beta)
+A_SHARED=$(shared_apps shared acme)
+A_LIVE=$(shared_apps live mike-bronner)
+A_MIXED=$(answer mixed acme build-app "$(app_id workbench-board build-app 11)" review-app "$(app_id workbench-board acme/review-app null)")
+A_OTHER=$(shared_apps other acme other-service team@acme/build other-service "team+review:1")
+A_TOKENROLE=$(answer tokenrole acme build-app "$(app_id workbench-board build-app 11)" review-token "$TOKEN_ID")
+A_NAMES=$(shared_apps names acme workbench-board build-app workbench-board review-app '.proposal.roles = {scout: {kind: "triage", identity: "review-app"}, builder: {kind: "build", identity: "build-app"}, reviewer: {kind: "review", identity: "review-app"}}')
+A_FIRST=$(shared_apps first acme workbench-board build-app workbench-board review-app '.proposal.roles = ({early: {kind: "review", identity: "build-app"}} + .proposal.roles)')
+
+run_sh() { if [ "$1" = zsh ]; then "$2" -f "$3"; else "$2" "$3"; fi; }
 apps_run() {
   local shbin; shbin=$(command -v "$1")
-  ( if [ -n "${7:-}" ]; then export WORKBENCH_BOARD_PACKAGE="$7"; else unset WORKBENCH_BOARD_PACKAGE; fi
-    PATH="$2" BOARD_OWNER="$3" PLUGIN_MANIFEST="$4" STUB_BUILD="${5:-0}" STUB_REVIEW="${6:-0}" "$shbin" "$WORK/board-apps.sh" 2>&1 )
+  ( if [ -n "${PKG:-}" ]; then export WORKBENCH_BOARD_PACKAGE="$PKG"; else unset WORKBENCH_BOARD_PACKAGE; fi
+    export STUB_PRESENT="${PRESENT:-}" STUB_ERROR="${ERR:-}" BOARD_SETTINGS_KEPT="${BOARD_SETTINGS_KEPT:-}"
+    PATH="$2" BOARD_OWNER="$3" PLUGIN_MANIFEST="$4" BOARD_SETTINGS_FILE="$5" BOARD_PROPOSAL_FILE="$6" run_sh "$1" "$shbin" "$WORK/board-apps.sh" 2>&1 )
 }
 sec_calls() { cat "$WORK/security.calls" 2>/dev/null; }
+no_npx() { case "$2" in *npx*) bad "$1" ;; *) ok "$1" ;; esac; }
 
 for sh in $SHELLS; do
   echo "Testing setup's board-apps, under $sh:"
@@ -306,72 +381,352 @@ for sh in $SHELLS; do
   P="$SEC:$TOOLS"
 
   : > "$WORK/security.calls"
-  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" 0 0); rc=$?
-  expect_eq "both keys present: exit 0" 0 "$rc"
-  expect_eq "both keys present: no init is offered" "BOARD_APP build present
-BOARD_APP review present" "$out"
-  expect_eq "it asks for each App's entry, and never for a secret" "find-generic-password -s workbench-board -a build-app
-find-generic-password -s workbench-board -a review-app" "$(sec_calls)"
+  out=$(PRESENT="$ACME" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_NONE" "$A_NEW"); rc=$?
+  expect_eq "new Apps, both of the owner's own keys present: exit 0" 0 "$rc"
+  expect_eq "and no init is offered" "BOARD_APP build present: workbench-board acme/build-app
+BOARD_APP review present: workbench-board acme/review-app" "$out"
+  expect_eq "it asks for the owner's own entries, and never for a secret" "find-generic-password -s workbench-board -a acme/build-app
+find-generic-password -s workbench-board -a acme/review-app" "$(sec_calls)"
 
-  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" 44 0); rc=$?
-  expect_eq "build key missing: exit 0" 0 "$rc"
-  expect_eq "build key missing: init build at the pinned ref" "BOARD_APP build missing: npx -y $PIN init build --org acme
-BOARD_APP review present" "$out"
-
-  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" 0 44); rc=$?
-  expect_eq "review key missing: exit 0" 0 "$rc"
-  expect_eq "review key missing: init review at the pinned ref" "BOARD_APP build present
+  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_NONE" "$A_NEW"); rc=$?
+  expect_eq "new Apps with no key: exit 0" 0 "$rc"
+  expect_eq "and init is offered for both Apps at the pinned ref" "BOARD_APP build missing: npx -y $PIN init build --org acme
 BOARD_APP review missing: npx -y $PIN init review --org acme" "$out"
 
-  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" 0 36); rc=$?
+  : > "$WORK/security.calls"
+  out=$(PRESENT="$SHARED
+$ACME" apps_run "$sh" "$P" beta "$GOOD_MANIFEST" "$F_NONE" "$A_NEW_BETA"); rc=$?
+  expect_eq "two owners on one Mac, second owner with no keys: exit 0" 0 "$rc"
+  expect_eq "the shared and the other owner's keys do not count for it" "BOARD_APP build missing: npx -y $PIN init build --org beta
+BOARD_APP review missing: npx -y $PIN init review --org beta" "$out"
+  expect_eq "and only its own entries are read" "find-generic-password -s workbench-board -a beta/build-app
+find-generic-password -s workbench-board -a beta/review-app" "$(sec_calls)"
+
+  out=$(PRESENT="$SHARED
+workbench-board beta/build-app" apps_run "$sh" "$P" beta "$GOOD_MANIFEST" "$F_NONE" "$A_NEW_BETA"); rc=$?
+  expect_eq "second owner with only its build key: init review only" "BOARD_APP build present: workbench-board beta/build-app
+BOARD_APP review missing: npx -y $PIN init review --org beta" "$out"
+
+  : > "$WORK/security.calls"
+  out=$(PRESENT="$ACME" apps_run "$sh" "$P" beta "$GOOD_MANIFEST" "$F_NONE" "$A_NEW"); rc=$?
+  expect_eq "an answer for another owner: exit 1" 1 "$rc"
+  expect_has "and says the answer is for another owner" "because the saved answer is for another owner." "$out"
+  expect_eq "and the first owner's keys are never read for it" "" "$(sec_calls)"
+  case "$out" in *present*) bad "and the first owner's App is never reported as present" ;; *) ok "and the first owner's App is never reported as present" ;; esac
+
+  : > "$WORK/security.calls"
+  out=$(PRESENT="$SHARED" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_SHARED"); rc=$?
+  expect_eq "Apps kept from a file that propose_settings generated: exit 0" 0 "$rc"
+  expect_eq "and both Apps are kept" "BOARD_APP build kept: workbench-board build-app
+BOARD_APP review kept: workbench-board review-app" "$out"
+  no_npx "and no App is created for it" "$out"
+  expect_eq "and the entries the answer names are read" "find-generic-password -s workbench-board -a build-app
+find-generic-password -s workbench-board -a review-app" "$(sec_calls)"
+
+  out=$(PRESENT="$SHARED" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_NBSP" "$A_SHARED"); rc=$?
+  expect_eq "the settings file's text is never parsed by setup, a non-breaking space included" "BOARD_APP build kept: workbench-board build-app
+BOARD_APP review kept: workbench-board review-app" "$out"
+
+  out=$(PRESENT="$ACME" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_SHARED"); rc=$?
+  expect_eq "kept Apps whose entries are not on this Mac: exit 0" 0 "$rc"
+  expect_eq "are named as not on this Mac, even when the owner's own entries exist" "BOARD_APP build kept, not on this Mac: workbench-board build-app
+BOARD_APP review kept, not on this Mac: workbench-board review-app" "$out"
+  no_npx "and no init is offered for them" "$out"
+
+  : > "$WORK/security.calls"
+  out=$(PRESENT="$SHARED" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_MIXED"); rc=$?
+  expect_eq "a kept build App and a new review App" "BOARD_APP build kept: workbench-board build-app
+BOARD_APP review missing: npx -y $PIN init review --org acme" "$out"
+  expect_eq "check the kept entry and the owner's own entry" "find-generic-password -s workbench-board -a build-app
+find-generic-password -s workbench-board -a acme/review-app" "$(sec_calls)"
+
+  for kept in "" yes; do
+    : > "$WORK/security.calls"
+    out=$(BOARD_SETTINGS_KEPT=$kept PRESENT="$SHARED" apps_run "$sh" "$P" mike-bronner "$GOOD_MANIFEST" "$F_GEN" "$A_LIVE"); rc=$?
+    expect_eq "the live shape, one board and the shared accounts [kept=$kept]: exit 0" 0 "$rc"
+    expect_eq "the live shape [kept=$kept]: both Apps are kept" "BOARD_APP build kept: workbench-board build-app
+BOARD_APP review kept: workbench-board review-app" "$out"
+    no_npx "the live shape [kept=$kept]: a re-run creates no App" "$out"
+  done
+
+  : > "$WORK/security.calls"
+  out=$(BOARD_SETTINGS_KEPT=yes PRESENT="$SHARED" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_NEW"); rc=$?
+  expect_eq "kept settings on token identities, so the proposal names new Apps: exit 0" 0 "$rc"
+  expect_eq "and no App is offered for them" "BOARD_APP build not used: the kept settings give this role no App
+BOARD_APP review not used: the kept settings give this role no App" "$out"
+  expect_eq "and no Keychain lookup is made" "" "$(sec_calls)"
+  out=$(BOARD_SETTINGS_KEPT=yes PRESENT="$SHARED" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_MIXED"); rc=$?
+  expect_eq "kept settings with one App: the App is checked and the other role gets none" "BOARD_APP build kept: workbench-board build-app
+BOARD_APP review not used: the kept settings give this role no App" "$out"
+  out=$(PRESENT="$SHARED" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_NEW"); rc=$?
+  expect_eq "token settings with the boards picked again: init is offered, because the proposal adds Apps" "BOARD_APP build missing: npx -y $PIN init build --org acme
+BOARD_APP review missing: npx -y $PIN init review --org acme" "$out"
+
+  out=$(PRESENT="$SHARED" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_TOKENROLE"); rc=$?
+  expect_eq "a token identity in the proposal needs no App" "BOARD_APP build kept: workbench-board build-app
+BOARD_APP review not used: the proposal gives this role a token identity" "$out"
+  out=$(PRESENT="$SHARED" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_NAMES"); rc=$?
+  expect_eq "roles named builder and reviewer are read by kind" "BOARD_APP build kept: workbench-board build-app
+BOARD_APP review kept: workbench-board review-app" "$out"
+  out=$(PRESENT="$SHARED" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_FIRST"); rc=$?
+  expect_eq "the first role of each kind names the App" "BOARD_APP build kept: workbench-board build-app
+BOARD_APP review kept: workbench-board build-app" "$out"
+
+  out=$(PRESENT="$ACME" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_NONE" "$(new_apps mixedowner Acme acme)"); rc=$?
+  expect_eq "an answer whose owner is in mixed case is the same owner" "BOARD_APP build present: workbench-board acme/build-app
+BOARD_APP review present: workbench-board acme/review-app" "$out"
+
+  L128=$(printf 'a.b_%0124d' 0 | tr 0 c)
+  : > "$WORK/security.calls"
+  out=$(PRESENT="workbench-board $L128" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$(shared_apps long acme workbench-board "$L128")"); rc=$?
+  expect_eq "a kept account of exactly 128 characters with a dot and an underscore: exit 0" 0 "$rc"
+  expect_has "and it is checked" "BOARD_APP build kept: workbench-board $L128" "$out"
+  expect_eq "and the Keychain gets that entry" "find-generic-password -s workbench-board -a $L128" "$(sec_calls | head -n 1)"
+
+  : > "$WORK/security.calls"
+  out=$(PRESENT="$SHARED" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$(shared_apps number acme workbench-board build-app workbench-board review-app '.proposal.identities["build-app"].privateKey.keychain.account = 7')"); rc=$?
+  expect_eq "an account that is a number: exit 1" 1 "$rc"
+  expect_has "an account that is a number: says setup cannot check it" "the answer names a Keychain account for the build App that setup cannot check." "$out"
+  expect_eq "an account that is a number: reads no Keychain entry" "" "$(sec_calls)"
+
+  SECOND="$WORK/second-jq-$sh"; mkdir -p "$SECOND"
+  cat > "$SECOND/jq" <<STUB
+#!$(command -v bash)
+case " \$* " in *" -cs "*) printf '%s\n' "\$SECOND_APPS"; exit 0 ;; esac
+exec $(command -v jq) "\$@"
+STUB
+  chmod +x "$SECOND/jq"
+  SECOND_TOOLS=$(tools_bin "second-$sh"); rm -f "$SECOND_TOOLS/jq"
+  for entry in "a;b" "-x" "$L129"; do
+    : > "$WORK/security.calls"
+    export SECOND_APPS
+    out=$(SECOND_APPS=$(jq -nc --arg a "$entry" '{apps: [{app: "build", use: "kept", service: "workbench-board", account: $a}, {app: "review", use: "kept", service: "workbench-board", account: "review-app"}]}') \
+      apps_run "$sh" "$SEC:$SECOND:$SECOND_TOOLS" acme "$GOOD_MANIFEST" "$F_GEN" "$A_SHARED"); rc=$?
+    expect_eq "the second name check [$entry]: exit 1" 1 "$rc"
+    expect_has "the second name check [$entry]: says so" "The Keychain account of the build App failed setup's second name check." "$out"
+    expect_eq "the second name check [$entry]: reads no Keychain entry" "" "$(sec_calls)"
+    case "$out" in *"$entry"*) bad "the second name check [$entry]: does not print the name" ;; *) ok "the second name check [$entry]: does not print the name" ;; esac
+  done
+
+  : > "$WORK/security.calls"
+  out=$(PRESENT="other-service team@acme/build" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_OTHER"); rc=$?
+  expect_eq "names with an at sign, a plus and a colon are checked: exit 0" 0 "$rc"
+  expect_eq "in the service the answer names" "BOARD_APP build kept: other-service team@acme/build
+BOARD_APP review kept, not on this Mac: other-service team+review:1" "$out"
+  expect_eq "and the Keychain gets exactly those entries" "find-generic-password -s other-service -a team@acme/build
+find-generic-password -s other-service -a team+review:1" "$(sec_calls)"
+
+  expect_refused() {
+    : > "$WORK/security.calls"
+    out=$(PRESENT="$SHARED
+$ACME" apps_run "$sh" "${4:-$P}" acme "$GOOD_MANIFEST" "${5-$F_GEN}" "$3"); rc=$?
+    expect_eq "$1: exit 1" 1 "$rc"
+    expect_has "$1: says why" "$2" "$out"
+    expect_eq "$1: no Keychain lookup" "" "$(sec_calls)"
+    no_npx "$1: no init offered" "$out"
+    case "$out" in *BOARD_APP*) bad "$1: reports no App" ;; *) ok "$1: reports no App" ;; esac
+  }
+  printf 'nonsense' > "$ANS/notjson.json"
+  printf '{"owner":"acme"}\n{"owner":"acme"}\n' > "$ANS/two.json"
+  printf '[]' > "$ANS/array.json"
+  expect_refused "an answer that is not JSON" "is not JSON" "$ANS/notjson.json"
+  expect_refused "two JSON values" "the saved file does not hold exactly one JSON answer." "$ANS/two.json"
+  expect_refused "an answer that is a list" "the saved answer is not a JSON object." "$ANS/array.json"
+  expect_refused "an answer that reports an existing file it cannot read" "propose_settings could not read the existing settings file, so it kept no App." "$(new_apps problem acme acme '.existing_file_problem = "This proposal was not compared"')"
+  expect_refused "an answer for a user account" "the saved answer is not for an organization." "$(new_apps user acme acme '.owner_type = "user"')"
+  expect_refused "an answer with no owner" "the saved answer is for another owner." "$(new_apps noowner acme acme 'del(.owner)')"
+  expect_refused "an answer with no inputs_needed" "the saved answer has no inputs_needed list." "$(new_apps noinputs acme acme 'del(.inputs_needed)')"
+  expect_refused "a shared repository with no board yet" "a repository that several boards hold has no board yet. Place it in repo_boards" "$(new_apps unplaced acme acme '.proposal = null | .file = null | .inputs_needed = ["repo_boards.acme/api"] | .shared_repos = [{repo: "acme/api", boards: [1, 2], served_by: null}]')"
+  expect_refused "an answer with no proposal" "the saved answer holds no proposal." "$(new_apps noproposal acme acme 'del(.proposal)')"
+  expect_refused "a proposal with no roles" "the proposal has no roles." "$(new_apps noroles acme acme 'del(.proposal.roles)')"
+  expect_refused "a proposal with no identities" "the proposal has no identities." "$(new_apps noidentities acme acme '.proposal.identities = []')"
+  expect_refused "a proposal with no review role" "the proposal has no role of kind review." "$(new_apps noreview acme acme 'del(.proposal.roles.holmes)')"
+  expect_refused "a role with no identity" "the first build role of the proposal names no identity." "$(new_apps noname acme acme '.proposal.roles.watson.identity = 7')"
+  expect_refused "a role whose identity is missing" "the proposal does not hold the identity of the first review role." "$(new_apps lost acme acme 'del(.proposal.identities["review-app"])')"
+  expect_refused "an unknown identity mode" "the identity of the first build role has an unknown mode." "$(new_apps oauth acme acme '.proposal.identities["build-app"].mode = "oauth"')"
+  expect_refused "an App with no Keychain entry" "the review App names no Keychain entry." "$(new_apps nokey acme acme 'del(.proposal.identities["review-app"].privateKey.keychain)')"
+  expect_refused "a new App in another owner's entry" "the new build App is not in the owner's own Keychain entry." "$(new_apps foreign acme beta)"
+  expect_refused "a new App in the shared entry" "the new review App is not in the owner's own Keychain entry." "$(new_apps sharednew acme acme '.proposal.identities["review-app"].privateKey.keychain.account = "review-app"')"
+  expect_refused "a new App under another service" "the new build App is not in the owner's own Keychain entry." "$(new_apps service acme acme '.proposal.identities["build-app"].privateKey.keychain.service = "other-service"')"
+  expect_refused "a null App id that inputs_needed does not name" "the null App id of the new review App is not among the inputs the answer needs." "$(new_apps unnamed acme acme '.inputs_needed = ["identities.build-app.appId"]')"
+  for id in '"11"' 0 1.5 true; do
+    expect_refused "an App id of $id" "the build App has an App id that is not a whole number." "$(shared_apps "id$id" acme workbench-board build-app workbench-board review-app ".proposal.identities[\"build-app\"].appId = $id")"
+  done
+  expect_refused "no saved answer" "No saved answer of propose_settings was given" ""
+  expect_refused "a saved answer that does not exist" "No saved answer of propose_settings was given" "$ANS/absent.json"
+  : > "$ANS/empty.json"
+  expect_refused "an empty saved answer" "No saved answer of propose_settings was given" "$ANS/empty.json"
+  for missing in "" "$FIX/absent.yml" "$FIX/empty.yml"; do
+    expect_refused "no settings file from 4b [$missing]" "No settings file that 4b read was given" "$A_SHARED" "$P" "$missing"
+  done
+  NOJQ=$(tools_bin "nojq-$sh"); rm -f "$NOJQ/jq"
+  expect_refused "no jq" "jq is missing" "$A_SHARED" "$SEC:$NOJQ"
+
+  out=$(BOARD_SETTINGS_KEPT=yes apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_NONE" "$A_SHARED"); rc=$?
+  expect_eq "keeping settings that do not exist: exit 1" 1 "$rc"
+  expect_has "and says there is no file to keep" "has no settings file to keep" "$out"
+  out=$(BOARD_SETTINGS_KEPT=maybe apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_SHARED"); rc=$?
+  expect_eq "BOARD_SETTINGS_KEPT that is not yes: exit 1" 1 "$rc"
+  expect_has "and says it must be yes or unset" "must be yes or unset" "$out"
+
+  hostile() {
+    local label="$1" field="$2" value="$3" leak="$4" app kind f
+    app=${field%-*}; kind=${field#*-}
+    case "$field" in
+      build-service) f=$(shared_apps hostile acme "$value" build-app workbench-board review-app) ;;
+      build-account) f=$(shared_apps hostile acme workbench-board "$value" workbench-board review-app) ;;
+      review-service) f=$(shared_apps hostile acme workbench-board build-app "$value" review-app) ;;
+      review-account) f=$(shared_apps hostile acme workbench-board build-app workbench-board "$value") ;;
+    esac
+    rm -f "$WORK/ran"; : > "$WORK/security.calls"
+    out=$(PRESENT="$SHARED" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$f"); rc=$?
+    expect_eq "$field [$label]: exit 1" 1 "$rc"
+    expect_has "$field [$label]: says setup cannot check that name" "names a Keychain $kind for the $app App that setup cannot check." "$out"
+    expect_eq "$field [$label]: reads no Keychain entry" "" "$(sec_calls)"
+    expect_eq "$field [$label]: runs nothing" no "$([ -e "$WORK/ran" ] && echo yes || echo no)"
+    no_npx "$field [$label]: prints no npx command" "$out"
+    case "$out" in *"$leak"*) bad "$field [$label]: does not print the name" ;; *) ok "$field [$label]: does not print the name" ;; esac
+  }
+  for field in build-service build-account review-service review-account; do
+    hostile "a command substitution" "$field" "x\$(touch $WORK/ran)" "touch"
+    hostile "a backtick" "$field" "x\`touch $WORK/ran\`" "touch"
+    hostile "a single quote" "$field" "o'brien" "o'brien"
+    hostile "a leading dash" "$field" "-xdash" "-xdash"
+    hostile "a space" "$field" "a bspace" "a bspace"
+    hostile "a semicolon" "$field" "a;bsemi" "a;bsemi"
+    hostile "a non-breaking space" "$field" "nb${NBSP}sp" "nb${NBSP}sp"
+    hostile "a trailing newline" "$field" $'trail\n' "trail"
+    hostile "a letter outside ASCII" "$field" "bäld" "bäld"
+    hostile "an empty name" "$field" "" "BOARD_APP"
+    hostile "129 characters" "$field" "$L129" "$L129"
+  done
+  f=$(new_apps nbspnew acme acme ".proposal.identities[\"build-app\"].privateKey.keychain.account = \"acme/build-app${NBSP}\"")
+  : > "$WORK/security.calls"
+  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$f"); rc=$?
+  expect_eq "a new App's account with a trailing non-breaking space: exit 1" 1 "$rc"
+  expect_has "and says setup cannot check it" "names a Keychain account for the build App that setup cannot check." "$out"
+  expect_eq "and reads no Keychain entry" "" "$(sec_calls)"
+
+  out=$(PRESENT="$ACME" apps_run "$sh" "$P" Acme "$GOOD_MANIFEST" "$F_NONE" "$A_NEW"); rc=$?
+  expect_eq "an owner in mixed case reads its lowercase entries" "BOARD_APP build present: workbench-board acme/build-app
+BOARD_APP review present: workbench-board acme/review-app" "$out"
+  out=$(apps_run "$sh" "$P" Acme "$GOOD_MANIFEST" "$F_NONE" "$A_NEW"); rc=$?
+  expect_has "and init names the owner as given" "init build --org Acme" "$out"
+
+  out=$(ERR="workbench-board acme/review-app" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_NONE" "$A_NEW"); rc=$?
   expect_eq "a Keychain that cannot be read: exit 1" 1 "$rc"
   expect_has "and says so" "could not be read for the review App's key" "$out"
   case "$out" in *"BOARD_APP review"*) bad "and offers no init for it" ;; *) ok "and offers no init for it" ;; esac
 
-  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" 44 0 "github:mike-bronner/workbench-board#v1.2.0"); rc=$?
+  out=$(ERR="workbench-board build-app" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_SHARED"); rc=$?
+  expect_eq "a kept entry that cannot be read: exit 1" 1 "$rc"
+  expect_has "and says the Keychain could not be read" "could not be read for the build App's key" "$out"
+  case "$out" in *"not on this Mac"*) bad "and is not taken for a missing entry" ;; *) ok "and is not taken for a missing entry" ;; esac
+
+  out=$(PKG="github:mike-bronner/workbench-board#v1.2.0" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_NONE" "$A_NEW"); rc=$?
   expect_eq "a pinned GitHub override: exit 0" 0 "$rc"
   expect_has "and init runs at the override" "npx -y github:mike-bronner/workbench-board#v1.2.0 init build --org acme" "$out"
 
   for pkg in "workbench-board" "workbench-board@1.0.0" "github:someone-else/workbench-board#abc" "github:mike-bronner/workbench-board" "github:mike-bronner/workbench-board#main;x" $'github:mike-bronner/workbench-board#abc\nx'; do
     : > "$WORK/security.calls"
-    out=$(apps_run "$sh" "$P" acme "$(pinned_manifest "$pkg" bad)" 44 44); rc=$?
+    out=$(apps_run "$sh" "$P" acme "$(pinned_manifest "$pkg" bad)" "$F_NONE" "$A_NEW"); rc=$?
     expect_eq "package $pkg: exit 1" 1 "$rc"
     expect_has "package $pkg: says it is not a pinned GitHub ref" "not start workbench-board from a pinned GitHub ref" "$out"
-    case "$out" in *npx*) bad "package $pkg: prints no npx command" ;; *) ok "package $pkg: prints no npx command" ;; esac
+    no_npx "package $pkg: prints no npx command" "$out"
     expect_eq "package $pkg: reads no Keychain entry" "" "$(sec_calls)"
   done
 
-  out=$(apps_run "$sh" "$P" acme "$GOOD_MANIFEST" 44 44 "workbench-board"); rc=$?
+  out=$(PKG="workbench-board" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_NONE" "$A_NEW"); rc=$?
   expect_eq "an npm override: exit 1" 1 "$rc"
-  case "$out" in *npx*) bad "an npm override: prints no npx command" ;; *) ok "an npm override: prints no npx command" ;; esac
+  expect_has "an npm override: says it is not a pinned GitHub ref" "not start workbench-board from a pinned GitHub ref" "$out"
+  no_npx "an npm override: prints no npx command" "$out"
 
-  out=$(apps_run "$sh" "$P" acme "$WORK/no-manifest.json" 44 44); rc=$?
+  out=$(apps_run "$sh" "$P" acme "$WORK/no-manifest.json" "$F_NONE" "$A_NEW"); rc=$?
   expect_eq "no manifest: exit 1" 1 "$rc"
+  expect_has "no manifest: says it is not a pinned GitHub ref" "not start workbench-board from a pinned GitHub ref" "$out"
 
   for owner in "" "acme;x" "-acme" "acme-" "acme corp" "a\$(id)" $'acme\nx' "$L40"; do
     : > "$WORK/security.calls"
-    out=$(apps_run "$sh" "$P" "$owner" "$GOOD_MANIFEST" 44 44); rc=$?
+    out=$(apps_run "$sh" "$P" "$owner" "$GOOD_MANIFEST" "$F_NONE" "$A_NEW"); rc=$?
     expect_eq "owner [$owner]: exit 1" 1 "$rc"
     expect_has "owner [$owner]: says it is not a login" "is not a GitHub login" "$out"
     expect_eq "owner [$owner]: reads no Keychain entry" "" "$(sec_calls)"
-    case "$out" in *npx*) bad "owner [$owner]: prints no npx command" ;; *) ok "owner [$owner]: prints no npx command" ;; esac
+    no_npx "owner [$owner]: prints no npx command" "$out"
   done
 
   for owner in a "$L39"; do
     : > "$WORK/security.calls"
-    out=$(apps_run "$sh" "$P" "$owner" "$GOOD_MANIFEST" 44 0); rc=$?
+    out=$(apps_run "$sh" "$P" "$owner" "$GOOD_MANIFEST" "$F_NONE" "$(new_apps "owner-$sh-${#owner}" "$owner" "$owner")"); rc=$?
     expect_eq "owner [$owner]: exit 0" 0 "$rc"
     expect_has "owner [$owner]: init names it" "init build --org $owner" "$out"
     expect_eq "owner [$owner]: both entries are read" 2 "$(sec_calls | grep -c .)"
   done
 
-  out=$(apps_run "$sh" "$TOOLS" acme "$GOOD_MANIFEST" 44 44); rc=$?
+  out=$(apps_run "$sh" "$TOOLS" acme "$GOOD_MANIFEST" "$F_NONE" "$A_NEW"); rc=$?
   expect_eq "no security on PATH: exit 1, so the real Keychain is never reached" 1 "$rc"
   expect_has "and says security is missing" "security is missing" "$out"
 done
 
+GHB="$WORK/gh-bin"; mkdir -p "$GHB"
+cat > "$GHB/gh" <<STUB
+#!$(command -v bash)
+printf '%s\n' "\$*" >> "$WORK/gh.calls"
+case "\${GH_STUB:-found}" in
+  found) printf 'roles: {}\n' ;;
+  missing) printf '{"message":"Not Found","status":"404"}'; echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;
+  refused) printf '{"message":"Bad credentials","status":"401"}'; echo 'gh: Bad credentials (HTTP 401)' >&2; exit 1 ;;
+esac
+STUB
+chmod +x "$GHB/gh"
+read_run() {
+  local shbin; shbin=$(command -v "$1")
+  ( PATH="$2" GH_STUB="$3" BOARD_OWNER="$4" BOARD_SETTINGS_FILE="$5" run_sh "$1" "$shbin" "$WORK/board-settings-read.sh" 2>&1 )
+}
+
+for sh in $SHELLS; do
+  echo "Testing setup's board-settings-read, under $sh:"
+  P="$GHB:$(tools_bin "read-$sh")"
+  dest="$WORK/read-$sh.yml"
+
+  : > "$WORK/gh.calls"
+  out=$(read_run "$sh" "$P" found acme "$dest"); rc=$?
+  expect_eq "a settings file: exit 0" 0 "$rc"
+  expect_eq "and says it was found" "BOARD_SETTINGS found: $dest" "$out"
+  expect_eq "and writes the file exactly as GitHub returns it" "roles: {}" "$(cat "$dest")"
+  expect_eq "and reads the owner's .github repository" "api repos/acme/.github/contents/.workbench-board.yml -H Accept: application/vnd.github.raw" "$(cat "$WORK/gh.calls")"
+
+  out=$(read_run "$sh" "$P" missing acme "$dest"); rc=$?
+  expect_eq "a 404: exit 0" 0 "$rc"
+  expect_eq "and says there is no settings file" "BOARD_SETTINGS none" "$out"
+  expect_eq "and leaves a comment-only file, never the 404 body" "# no settings file" "$(cat "$dest")"
+  expect_eq "and leaves no partial file" no "$([ -e "$dest.part" ] && echo yes || echo no)"
+
+  read_run "$sh" "$P" found acme "$dest" >/dev/null
+  out=$(read_run "$sh" "$P" refused acme "$dest"); rc=$?
+  expect_eq "any other read error: exit 1" 1 "$rc"
+  expect_has "and says the file could not be read" "could not be read: gh: Bad credentials (HTTP 401)" "$out"
+  expect_eq "and leaves the settings file empty, not an earlier one, for 4c to refuse" "" "$(cat "$dest")"
+  expect_eq "and keeps none of the error body" "" "$(cat "$dest.part" 2>/dev/null)"
+  out=$(apps_run "$sh" "$SEC:$(tools_bin "read-apps-$sh")" acme "$GOOD_MANIFEST" "$dest" "$A_SHARED"); rc=$?
+  expect_eq "and 4c refuses that file: exit 1" 1 "$rc"
+  expect_has "and 4c says no settings file was read" "No settings file that 4b read was given" "$out"
+  no_npx "and 4c offers no init over it" "$out"
+
+  for owner in "" "acme;x" "a\$(id)" "$L40"; do
+    : > "$WORK/gh.calls"
+    out=$(read_run "$sh" "$P" found "$owner" "$dest"); rc=$?
+    expect_eq "owner [$owner]: exit 1" 1 "$rc"
+    expect_eq "owner [$owner]: gh is never called" "" "$(cat "$WORK/gh.calls")"
+  done
+
+  : > "$WORK/gh.calls"
+  out=$(read_run "$sh" "$P" found acme ""); rc=$?
+  expect_eq "no destination: exit 1" 1 "$rc"
+  expect_eq "no destination: gh is never called" "" "$(cat "$WORK/gh.calls")"
+done
+
 echo "Testing board-apps with the shipped manifest:"
-out=$(apps_run bash "$SEC:$(tools_bin shipped)" acme "$REPO/.claude-plugin/plugin.json" 44 44); rc=$?
+out=$(apps_run bash "$SEC:$(tools_bin shipped)" acme "$REPO/.claude-plugin/plugin.json" "$F_NONE" "$A_NEW"); rc=$?
 expect_eq "exit 0" 0 "$rc"
 if printf '%s\n' "$out" | grep -Eq '^BOARD_APP build missing: npx -y github:mike-bronner/workbench-board#[0-9a-f]{40} init build --org acme$'; then
   ok "the shipped manifest pins a full commit"
