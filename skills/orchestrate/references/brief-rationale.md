@@ -154,7 +154,8 @@ On 2026-11-18 Mike ruled that no sub-agent runs the full suite, and that the
 orchestrator asks him who runs it. Later he reversed both: any agent may
 run any test, the full suite included, and Holmes runs the final suite with no
 question to him first. The commits are already on the branch, so a green run
-is followed by one push and then the merge-approval question. A red run goes
+is followed by one push and then the merge-approval question, unless the human
+already said how the branch lands. A red run goes
 to Watson as a bounded fix, and the final run repeats.
 
 A Board-mode pull request gets no such Holmes run. CI already runs the full

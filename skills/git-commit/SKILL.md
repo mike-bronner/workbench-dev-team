@@ -90,8 +90,8 @@ rule, and other files point here. It covers Mike's interactive sessions only.
 - **Rules that cannot be read** make the session ask.
 - GitHub's "protected" flag alone decides nothing, because rules that only
   block deletion and force pushes set it too.
-- **These merges still ask:** `gh pr merge` with no number, `gh pr merge` by
-  branch name, `gh pr merge --admin`, a merge through `gh api`, and a line
+- **These merges still ask:** `gh pr merge` with no number or URL,
+  `gh pr merge` by branch name, `gh pr merge --admin`, a merge through `gh api`, and a line
   that also changes a remote or the git or gh configuration. `--auto` keeps
   its permission prompt.
 - **A prompt in which Mike says not to merge, or to wait, holds the landing**,
