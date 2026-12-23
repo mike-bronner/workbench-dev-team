@@ -210,7 +210,7 @@ phrase|orchestrate|dispatch Holmes on a brief whose `Goal:` begins `Final suite 
 phrase|orchestrate|A red run goes to Watson as a bounded fix, and the final run repeats.
 phrase|orchestrate|**After a green run, push once, unasked.**
 phrase|orchestrate|Then, unless the human already said how the branch lands, ask once whether it lands through a pull request or a local merge: the merge-approval question.
-phrase|orchestrate|it then lands with no second question. Where a pull request is required, offer no local merge.
+phrase|orchestrate|In a direct repository, where nothing requires a pull request, it then lands with no second question. Where a pull request is required, offer no local merge. The full merge rule is in `/workbench-dev-team:git-commit`.
 phrase|orchestrate|On a Board-mode PR, CI is that final run, and Holmes adds none.
 phrase|orchestrate|In a plugin repo, Watson also runs `claude plugin test .`.
 phrase|orchestrate|No brief slot asks for a test run outside this timeline

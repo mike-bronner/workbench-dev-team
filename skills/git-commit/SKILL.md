@@ -81,17 +81,23 @@ rule, and other files point here. It covers Mike's interactive sessions only.
   rebase, and a push of another branch onto the default branch run with no
   question. This holds too in a turn that a sub-agent's report or another
   session opened.
+- **There a pull request merge runs free only by number or URL:**
+  `gh pr merge <n>`, `gh pr merge <url>`, or `gh pr merge -R <owner/repo> <n>`.
 - **A repository that requires a pull request** refuses a local merge and a
   branch push into the default branch. Work lands through a pull request, and
-  each merge needs Mike's request or pick.
+  each merge needs Mike's request or pick. A ruleset of type `pull_request` or
+  `merge_queue` requires a pull request.
 - **Rules that cannot be read** make the session ask.
 - GitHub's "protected" flag alone decides nothing, because rules that only
   block deletion and force pushes set it too.
-- **These merges still ask:** `gh pr merge` with no number, `gh pr merge
-  --admin`, a merge through `gh api`, and a line that also changes a remote or
-  the git or gh configuration. `--auto` keeps its permission prompt.
-- **A sub-agent, the pipeline and a scheduled run merge nothing into a
-  default branch.**
+- **These merges still ask:** `gh pr merge` with no number, `gh pr merge` by
+  branch name, `gh pr merge --admin`, a merge through `gh api`, and a line
+  that also changes a remote or the git or gh configuration. `--auto` keeps
+  its permission prompt.
+- **A prompt in which Mike says not to merge, or to wait, holds the landing**,
+  in a direct repository too. Merge nothing until he says to.
+- **A sub-agent, a top-level agent run, a `-p` run, the pipeline and a
+  scheduled run merge nothing into a default branch.**
 
 **The merge-approval question.** When Mike has not said how a feature branch
 lands, ask him once whether it lands through a pull request or a local merge.
@@ -143,10 +149,8 @@ merge.
 
 **What is never allowed.** A push that forces or deletes remote refs
 (`--force`, `-f`, a `+` refspec, `--mirror`, `--delete`, `-d`, a `:branch`
-refspec, `--prune`) is refused outright. A merge into the default branch stays
-Mike's decision, made by his request or his pick at the merge-approval
-question. workbench-core's commit guard refuses one from a sub-agent or from
-the pipeline.
+refspec, `--prune`) is refused outright. workbench-core's commit guard refuses
+a merge into the default branch from a sub-agent or from the pipeline.
 
 **This is a mistake-catcher, not a security boundary.** It stops an honest agent
 that moves too fast. It does not stop an agent that sets out to evade it, and
