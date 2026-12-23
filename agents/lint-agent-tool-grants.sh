@@ -147,26 +147,38 @@ $cited" | sort -u | paste -sd' ' -)"
   else FAIL=$((FAIL + 1)); echo "  ❌ $agent — grants or cites a board tool outside the $NEW_BOARD prefix: $stale"; fi
 done
 
-setup_held() {
-  printf '%s\n' "$1" | grep -E "^${NEW_BOARD%__}(__(\\*|$SETUP_TOOLS))?\$" | paste -sd' ' -
-  return 0
+setup_verdict() {
+  local entries held
+  entries="$(printf '%s\n' "$1" | sed -n 's/^tools://p' | tr ',' '\n' \
+    | sed "s/^[[:space:]]*//; s/[[:space:]]*\$//; s/^[][\"']*//; s/[][\"']*\$//; s/^[[:space:]]*//; s/[[:space:]]*\$//" | grep . || true)"
+  if [ -z "$entries" ]; then echo "no tools"; return 0; fi
+  held="$(printf '%s\n' "$entries" | grep -E "^(\\*|${NEW_BOARD%__}(__(\\*|$SETUP_TOOLS))?)\$" | paste -sd' ' -)"
+  echo "${held:+holds $held}"
 }
-for probe in "${NEW_BOARD}setup_board|${NEW_BOARD}setup_board" "${NEW_BOARD}list_boards|${NEW_BOARD}list_boards" \
-  "${NEW_BOARD}open_chores_pr|${NEW_BOARD}open_chores_pr" "${NEW_BOARD}*|${NEW_BOARD}*" "${NEW_BOARD%__}|${NEW_BOARD%__}" \
-  "Read\n${NEW_BOARD}get_item\n${NEW_BOARD}propose_settings|${NEW_BOARD}propose_settings" \
-  "${NEW_BOARD}get_item\n${NEW_BOARD}list_items|" "${NEW_BOARD}open_chores_pr_draft|" "Read|"; do
-  IFS='|' read -r tools want <<< "$probe"
-  got="$(setup_held "$(printf '%b' "$tools")")"
-  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ setup grant probe: $(printf '%b' "$tools" | paste -sd, -) flags '${want:-nothing}'"
-  else FAIL=$((FAIL + 1)); echo "  ❌ setup grant probe: $(printf '%b' "$tools" | paste -sd, -) flags '$got', want '$want'"; fi
+for probe in "tools: Read, ${NEW_BOARD}check_setup|holds ${NEW_BOARD}check_setup" \
+  "tools: ${NEW_BOARD}setup_board|holds ${NEW_BOARD}setup_board" \
+  "tools: ${NEW_BOARD}list_boards|holds ${NEW_BOARD}list_boards" \
+  "tools: Read, ${NEW_BOARD}get_item, ${NEW_BOARD}propose_settings|holds ${NEW_BOARD}propose_settings" \
+  "tools: ${NEW_BOARD}open_settings_pr|holds ${NEW_BOARD}open_settings_pr" \
+  "tools: ${NEW_BOARD}open_chores_pr|holds ${NEW_BOARD}open_chores_pr" \
+  "tools: \"${NEW_BOARD}setup_board\"|holds ${NEW_BOARD}setup_board" \
+  "tools: ${NEW_BOARD}*|holds ${NEW_BOARD}*" "tools: ${NEW_BOARD%__}|holds ${NEW_BOARD%__}" \
+  "tools: *|holds *" "tools: \"*\"|holds *" "tools: '*'|holds *" "tools: Read, *, Grep|holds *" "tools: [Read, \"*\"]|holds *" \
+  "name: x\nmodel: opus|no tools" "tools:|no tools" \
+  "tools: Read, ${NEW_BOARD}get_item, ${NEW_BOARD}list_items|" "tools: ${NEW_BOARD}open_chores_pr_draft|" "tools: Read|"; do
+  IFS='|' read -r frontmatter want <<< "$probe"
+  got="$(setup_verdict "$(printf '%b' "$frontmatter")")"
+  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ setup grant probe: $(printf '%b' "$frontmatter" | paste -sd' ' -) gives '${want:-nothing}'"
+  else FAIL=$((FAIL + 1)); echo "  ❌ setup grant probe: $(printf '%b' "$frontmatter" | paste -sd' ' -) gives '$got', want '$want'"; fi
 done
 for file in "$DIR"/*.md; do
   agent="$(basename "$file" .md)"
-  tools="$(awk 'NR==1 && $0=="---"{f=1;next} f && $0=="---"{exit} f{print}' "$file" | sed -n 's/^tools://p' | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
-  held="$(setup_held "$tools")"
-  if [ -z "$tools" ]; then FAIL=$((FAIL + 1)); echo "  ❌ $agent — has no tools: line, so it inherits every tool, the board setup tools included"
-  elif [ -z "$held" ]; then PASS=$((PASS + 1)); echo "  ✅ $agent — holds no board setup tool"
-  else FAIL=$((FAIL + 1)); echo "  ❌ $agent — holds a board setup tool, which only the human's setup session may call: $held"; fi
+  verdict="$(setup_verdict "$(awk 'NR==1 && $0=="---"{f=1;next} f && $0=="---"{exit} f{print}' "$file")")"
+  case "$verdict" in
+    '') PASS=$((PASS + 1)); echo "  ✅ $agent — holds no board setup tool" ;;
+    'no tools') FAIL=$((FAIL + 1)); echo "  ❌ $agent — has no tools: list, so it inherits every tool, the board setup tools included" ;;
+    *) FAIL=$((FAIL + 1)); echo "  ❌ $agent — holds a board setup tool, which only the human's setup session may call: ${verdict#holds }" ;;
+  esac
 done
 
 reviewer_held() {

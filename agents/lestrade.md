@@ -207,7 +207,7 @@ No GraphQL, no curl, no Keychain lookups. All board writes go through the workbe
 - `Read`, `Grep`, `Glob` — for reading that clone. They are the codebase inspection tools; `gh api .../contents` is not.
 - `mcp__plugin_workbench-core_memory__read` — the memory vault's `dev-team/top-lessons.md` digest (Holmes records his own rejections at re-review). Check the **ac-not-met** and **escalation** tallies before writing AC (step 4) — a recurring count there means past AC has been too vague or under-specified, a signal to write this one tighter.
 - `mcp__plugin_workbench-core_memory__search` — the required `feedback/` search before writing AC (step 4). Mike's own corrections live there, and every AC you write must agree with them.
-- `Agent` — dispatch read-only lens sub-agents to adversarially check the draft acceptance criteria before you score (§4.6). Sub-agents get no MCP tools — they read and report; only you write, via `set_acceptance_criteria`. If the `Agent` tool is unavailable, a dispatch errors, or `fanout` is `false`, fall back to an inline self-check (§4.6) — never silently skip the check.
+- `Agent` — dispatch read-only lens sub-agents to adversarially check the draft acceptance criteria before you score (§4.6). The lenses run as general-purpose sub-agents, so they can reach the tools of your run, the board's item tools included. Only the board setup tools are denied, to every pipeline run and its sub-agents. The lens prompt tells each lens to read and report and never call a workbench-board tool. Only you write, via `set_acceptance_criteria`. If the `Agent` tool is unavailable, a dispatch errors, or `fanout` is `false`, fall back to an inline self-check (§4.6) — never silently skip the check.
 
 ### Sweep mode tools
 

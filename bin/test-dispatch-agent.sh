@@ -141,17 +141,20 @@ out=$(DISPATCH_SETTINGS="$FULL" LOGDIR="$WORK/logs" DISPATCH_DRY_RUN=1 \
 expect_eq "an inherited CLAUDE_PLUGIN_ROOT gives way to the dispatcher's root" "$PLUGIN_ROOT" "$(root_of "$out")"
 
 echo "— denied tools"
-# The 24 deny rules pipeline runs inherited from this repo's
-# .claude/settings.local.json before they moved to an empty folder. Written out
-# here on purpose, not read from the script: this is the pin that goes red when
-# the script's list loses a name or gains one.
 EXPECTED_DENIED="Workflow Artifact Monitor PushNotification RemoteTrigger SendMessage
 DesignSync ReportFindings CronCreate CronDelete CronList ScheduleWakeup
 TaskCreate TaskGet TaskList TaskOutput TaskStop TaskUpdate EnterWorktree
 ExitWorktree ListMcpResourcesTool ReadMcpResourceTool ReadMcpResourceDirTool
-NotebookEdit"
+NotebookEdit
+mcp__plugin_workbench-dev-team_workbench-board__check_setup
+mcp__plugin_workbench-dev-team_workbench-board__setup_board
+mcp__plugin_workbench-dev-team_workbench-board__list_boards
+mcp__plugin_workbench-dev-team_workbench-board__propose_settings
+mcp__plugin_workbench-dev-team_workbench-board__open_settings_pr
+mcp__plugin_workbench-dev-team_workbench-board__open_chores_pr"
 expected_denied=$(printf '%s\n' $EXPECTED_DENIED | sort)
-expect_eq "the pin itself names 24 tools" "24" "$(printf '%s\n' "$expected_denied" | wc -l | tr -d ' ')"
+expect_eq "the pin itself names 30 tools" "30" "$(printf '%s\n' "$expected_denied" | wc -l | tr -d ' ')"
+expect_eq "the pin names all six board setup tools" "6" "$(printf '%s\n' "$expected_denied" | grep -cE '__(check_setup|setup_board|list_boards|propose_settings|open_settings_pr|open_chores_pr)$')"
 # expect_denied <label> <comma-joined value passed to --disallowedTools>
 expect_denied() {
   local got missing extra
@@ -167,11 +170,11 @@ expect_denied() {
 dry_denied() { printf '%s\n' "$1" | sed -n 's/^claude -p .* --disallowedTools \([^ ]*\) --.*/\1/p'; }
 for agent in lestrade holmes watson; do
   out=$(run "$FULL" "$agent" o/r#7)
-  expect_denied "$agent run is denied all 24 tools" "$(dry_denied "$out")"
+  expect_denied "$agent run is denied all 30 tools" "$(dry_denied "$out")"
   expect_eq "$agent run passes the flag once" "1" "$(printf '%s\n' "$out" | grep -o -- '--disallowedTools' | wc -l | tr -d ' ')"
 done
 out=$(run "$FULL" lestrade mike-bronner/phpcs-rules)
-expect_denied "sweep run is denied all 24 tools" "$(dry_denied "$out")"
+expect_denied "sweep run is denied all 30 tools" "$(dry_denied "$out")"
 # Settings silent on model, effort and budget leave no such option after the lists, and the
 # prompt must still come last.
 out=$(run "$EMPTY" lestrade o/r#7)
@@ -404,7 +407,7 @@ expect_has "the lock holds the spawned PID" "pid=$(cat "$CALLER/logs/watson-o+r+
 # What the spawned claude actually received, one argument per line: each list is
 # one argument, an option follows it, and the prompt is still the last argument.
 spawned_denied=$(awk 'p{print; exit} $0=="--disallowedTools"{p=1}' "$WORK/stub-9.args" 2>/dev/null)
-expect_denied "the spawned run is denied all 24 tools" "$spawned_denied"
+expect_denied "the spawned run is denied all 30 tools" "$spawned_denied"
 expect_has "...and an option follows the list" "--" \
   "$(awk 'p==2{print; exit} p{p++} $0=="--disallowedTools"{p=1}' "$WORK/stub-9.args" 2>/dev/null | cut -c1-2)"
 expect_eq "the spawned run allows the two MCP servers" 'mcp__plugin_workbench-dev-team_workbench-board__*,mcp__plugin_workbench-core_memory__*' \
@@ -579,7 +582,7 @@ log=$(printf '%s\n' "$out" | sed -n 's/^log=//p')
 expect_eq "...with the result file beside its log" "${log%.log}.result.json" "$result"
 expected_external=$(printf '%s\nmcp__plugin_workbench-dev-team_workbench-board\nmcp__the-index\n' "$expected_denied" | sort)
 got=$(dry_denied "$out" | tr ',' '\n' | sed '/^$/d' | sort)
-expect_eq "...denied the 24 tools, the board and The Index" "$expected_external" "$got"
+expect_eq "...denied the 30 tools, the board and The Index" "$expected_external" "$got"
 expect_eq "...and allowed only the memory server" 'mcp__plugin_workbench-core_memory__*' "$(dry_allowed "$out")"
 out=$(runx "$FULL" external review acme/shop#5)
 expect_has "a review starts the Holmes external mode agent" "--agent workbench-dev-team:holmes-external " "$out"
