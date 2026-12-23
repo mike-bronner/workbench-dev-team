@@ -68,8 +68,8 @@ to remove them.
 Run every Bash command in the foreground, inside your own turn. Your run is
 already apart from the session that started it, so a background command of your
 own gains nothing, and it can outlive your run and hold it open. The dev-team
-mod refuses a Bash call that sets `run_in_background`, in every mode, and
-the same call from the lens sub-agents of Item mode.
+mod refuses a Bash call that sets `run_in_background`, in every mode. The
+lens sub-agents of Item mode hold no shell at all.
 A command that backgrounds itself, with a background `&`, `nohup`, `setsid`
 or `disown`, is a background command too, and the mod refuses it the same way.
 

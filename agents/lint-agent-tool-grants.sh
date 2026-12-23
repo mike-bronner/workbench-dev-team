@@ -229,6 +229,40 @@ for file in "$DIR"/holmes*.md; do
   fi
 done
 
+read_only_verdict() {
+  local fm keys value extra
+  fm="$(printf '%s\n' "$1" | tr -d '\r' | awk 'NR==1 && $0=="---"{f=1;next} f && $0=="---"{exit} f{print}')"
+  keys="$(printf '%s\n' "$fm" | grep -oE '^[^[:space:]#][^:]*:' | tr -d ':' | grep -vxE 'name|description|tools|model' | paste -sd' ' -)"
+  [ -z "$keys" ] || { echo "has the frontmatter key $keys"; return 0; }
+  [ "$(printf '%s\n' "$fm" | grep -c '^tools:')" = 1 ] || { echo "has no single tools: line"; return 0; }
+  if printf '%s\n' "$fm" | grep -A1 '^tools:' | sed -n 2p | grep -qE '^([[:space:]]|-)'; then echo "has a tools: value that spans lines"; return 0; fi
+  value="$(printf '%s\n' "$fm" | sed -n 's/^tools://p' | sed -E 's/[[:space:]]+#.*$//' | tr ',' '\n' \
+    | sed "s/^[][[:space:]\"']*//; s/[][[:space:]\"']*\$//" | grep . || true)"
+  [ -n "$value" ] || { echo "has an empty tools: line, so it inherits every tool"; return 0; }
+  extra="$(printf '%s\n' "$value" | grep -vxE 'Read|Grep|Glob' | paste -sd' ' -)"
+  echo "${extra:+holds $extra}"
+}
+for probe in "tools: Read, Grep, Glob|" "tools: [Read, \"Grep\"]|" "tools: Read, Grep, Glob\nmodel: sonnet|" \
+  "tools: Read, Bash|holds Bash" "tools: Read, Agent|holds Agent" "tools: Read, Write, Edit|holds Write Edit" \
+  "tools: Read, mcp__plugin_workbench-core_memory__read|holds mcp__plugin_workbench-core_memory__read" \
+  "tools: Read, ${NEW_BOARD}get_item|holds ${NEW_BOARD}get_item" "tools: *|holds *" "tools: Read, WebFetch|holds WebFetch" \
+  "tools: Read # , Bash|" "tools:|has an empty tools: line, so it inherits every tool" "name: x|has no single tools: line" \
+  "tools: Read\ntools: Bash|has no single tools: line" "tools:\n  - Read\n  - Bash|has a tools: value that spans lines" \
+  "tools: Read\nmcpServers: x|has the frontmatter key mcpServers" "tools: Read\nskills: x|has the frontmatter key skills" \
+  "tools: Read\npermissionMode: bypassPermissions|has the frontmatter key permissionMode"; do
+  frontmatter="${probe%|*}" want="${probe##*|}"
+  got="$(read_only_verdict "$(printf '%b' "---\n$frontmatter\n---\nbody")")"
+  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ read-only grant probe: $(printf '%b' "$frontmatter" | paste -sd' ' -) gives '${want:-nothing}'"
+  else FAIL=$((FAIL + 1)); echo "  ❌ read-only grant probe: $(printf '%b' "$frontmatter" | paste -sd' ' -) gives '$got', want '${want:-nothing}'"; fi
+done
+if [ -f "$DIR/lestrade-lens.md" ]; then
+  verdict="$(read_only_verdict "$(cat "$DIR/lestrade-lens.md")")"
+  if [ -z "$verdict" ]; then PASS=$((PASS + 1)); echo "  ✅ lestrade-lens — can only read and search files"
+  else FAIL=$((FAIL + 1)); echo "  ❌ lestrade-lens — $verdict, but Lestrade's helpers may hold only Read, Grep and Glob"; fi
+else
+  FAIL=$((FAIL + 1)); echo "  ❌ lestrade-lens — agents/lestrade-lens.md is missing"
+fi
+
 # section <file> <heading prefix> — the body under the heading line that starts
 # with the prefix, through the line before the next heading at the same or a
 # higher level. The heading line itself is left out: Holmes's §4a.5 heading says

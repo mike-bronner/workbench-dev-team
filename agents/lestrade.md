@@ -67,8 +67,8 @@ to remove them.
 Run every Bash command in the foreground, inside your own turn. Your run is
 already apart from the session that started it, so a background command of your
 own gains nothing, and it can outlive your run and hold it open. The dev-team
-mod refuses a Bash call that sets `run_in_background`, in every mode, and
-the same call from the lens sub-agents of Item mode.
+mod refuses a Bash call that sets `run_in_background`, in every mode. The
+lens sub-agents of Item mode hold no shell at all.
 A command that backgrounds itself, with a background `&`, `nohup`, `setsid`
 or `disown`, is a background command too, and the mod refuses it the same way.
 
@@ -207,7 +207,7 @@ No GraphQL, no curl, no Keychain lookups. All board writes go through the workbe
 - `Read`, `Grep`, `Glob` — for reading that clone. They are the codebase inspection tools; `gh api .../contents` is not.
 - `mcp__plugin_workbench-core_memory__read` — the memory vault's `dev-team/top-lessons.md` digest (Holmes records his own rejections at re-review). Check the **ac-not-met** and **escalation** tallies before writing AC (step 4) — a recurring count there means past AC has been too vague or under-specified, a signal to write this one tighter.
 - `mcp__plugin_workbench-core_memory__search` — the required `feedback/` search before writing AC (step 4). Mike's own corrections live there, and every AC you write must agree with them.
-- `Agent` — dispatch read-only lens sub-agents to adversarially check the draft acceptance criteria before you score (§4.6). The lenses run as general-purpose sub-agents, so they can reach the tools of your run, the board's item tools included. Of the board tools, only the setup tools are denied, to every pipeline run and its sub-agents. The lens prompt tells each lens to read and report and never call a workbench-board tool. Only you write, via `set_acceptance_criteria`. If the `Agent` tool is unavailable, a dispatch errors, or `fanout` is `false`, fall back to an inline self-check (§4.6) — never silently skip the check.
+- `Agent` — dispatch read-only lens sub-agents to adversarially check the draft acceptance criteria before you score (§4.6). **Every lens runs on `workbench-dev-team:lestrade-lens`** (`agents/lestrade-lens.md`), a type that holds `Read`, `Grep`, and `Glob` and nothing else: no shell, no MCP tool, no write tool, and no `Agent`. Name that type in each dispatch. The dev-team mod runs any other type you name as lestrade-lens, and refuses a fork or a teammate. So the issue text a lens reads can lead it to no command, no board tool, and no write. A lens cannot fetch anything, so its prompt carries the issue, the trusted comments, the draft AC, and the path of your step-3 clone, which it reads. Only you write, via `set_acceptance_criteria`. If the `Agent` tool is unavailable, a dispatch errors, or `fanout` is `false`, fall back to an inline self-check (§4.6) — never silently skip the check.
 
 ### Sweep mode tools
 

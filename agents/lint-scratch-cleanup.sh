@@ -26,6 +26,15 @@ bad() { FAIL=$((FAIL + 1)); echo "  ❌ $1"; }
 n=0
 for file in "$DIR"/*.md; do
   agent="$(basename "$file" .md)"; n=$((n + 1))
+  tools="$(awk 'NR==1 && $0=="---"{f=1;next} f && $0=="---"{exit} f{print}' "$file" | sed -n 's/^tools://p' | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+  if [ -n "$tools" ] && ! printf '%s\n' "$tools" | grep -Fqx Bash; then
+    if grep -q '^## Scratch folders' "$file"; then
+      bad "$agent — holds no Bash, so it makes no scratch, but carries a '## Scratch folders' section it cannot follow"
+    else
+      ok "$agent holds no Bash, so it makes no scratch and carries no scratch section"
+    fi
+    continue
+  fi
   section="$(awk '/^## Scratch folders/{f=1; next} f && /^## /{exit} f{print}' "$file" | tr '\n' ' ' | tr -s ' ')"
   if [ -z "$section" ]; then
     bad "$agent — no '## Scratch folders' section"

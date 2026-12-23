@@ -158,6 +158,16 @@ describe('scratch — each dev-team agent gets its folder at its start', () => {
     expect(w.runs.filter(argv => argv[0] === 'mktemp').length).toBe(1)
   })
 
+  test('lestrade-lens, which holds no shell, gets no folder and no scratch context, but the plugin root', async ($, on) => {
+    const w = world(on, { roots: ROOTS })
+    beneath(on)
+    const result = (await $.classic.SubagentStart(subagentStart(T('lestrade-lens')))) as { additionalContext?: string[] }
+    expect((result.additionalContext ?? []).some(line => line.includes('scratch folder for this run'))).toBe(false)
+    expect((result.additionalContext ?? []).some(line => line.includes('CLAUDE_PLUGIN_ROOT'))).toBe(true)
+    expect(w.made.size).toBe(0)
+    expect(w.runs).toEqual([])
+  })
+
   test('a generic sub-agent gets no folder and no scratch context', async ($, on) => {
     const w = world(on, { roots: ROOTS })
     beneath(on)

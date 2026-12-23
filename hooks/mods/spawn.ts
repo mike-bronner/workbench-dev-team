@@ -144,30 +144,40 @@ export const withConfigLine = (prompt: string, line: string): string =>
 // ── Holmes's helpers run on holmes-lens ──────────────────────────────────────
 
 export const LENS_TYPE = `${PLUGIN}:holmes-lens`
+export const LESTRADE_LENS_TYPE = `${PLUGIN}:lestrade-lens`
 
 const HOLMES_MODE = /(^|[:/])holmes(-local|-board|-external)?$/iu
+const LESTRADE_MODE = /(^|[:/])lestrade(-item|-sweep|-external)?$/iu
 export const isHolmesMode = (type: string | undefined): boolean => type !== undefined && HOLMES_MODE.test(type.trim())
+export const isLestradeMode = (type: string | undefined): boolean => type !== undefined && LESTRADE_MODE.test(type.trim())
 
-// The type a Holmes spawn runs as: holmes-lens, whatever the call named, or a
-// refusal for a fork or a teammate, which cannot be retyped.
-export function lensSpawnOf(e: { subagentType: string; fork: boolean; isTeammate?: true }): { subagentType: string } | { deny: string } {
-  if (e.subagentType === LENS_TYPE) return { subagentType: LENS_TYPE }
-  if (e.fork || e.isTeammate) return { deny: lensDeny(e.fork ? 'a fork' : 'a teammate') }
-  return { subagentType: LENS_TYPE }
+export type HelperRule = { spawner: string; lens: string; kind: string }
+export const HOLMES_HELPERS: HelperRule = { spawner: 'Holmes', lens: LENS_TYPE, kind: 'the read-only helper' }
+export const LESTRADE_HELPERS: HelperRule = { spawner: 'Lestrade', lens: LESTRADE_LENS_TYPE, kind: 'the helper that can only read and search files' }
+
+export function helperRuleOf(spawnerType: string | undefined): HelperRule | undefined {
+  if (isHolmesMode(spawnerType)) return HOLMES_HELPERS
+  return isLestradeMode(spawnerType) ? LESTRADE_HELPERS : undefined
 }
 
-export function lensDeny(what: string): string {
+export function lensSpawnOf(e: { subagentType: string; fork: boolean; isTeammate?: true }, rule: HelperRule = HOLMES_HELPERS): { subagentType: string } | { deny: string } {
+  if (e.subagentType === rule.lens) return { subagentType: rule.lens }
+  if (e.fork || e.isTeammate) return { deny: lensDeny(e.fork ? 'a fork' : 'a teammate', rule) }
+  return { subagentType: rule.lens }
+}
+
+export function lensDeny(what: string, rule: HelperRule = HOLMES_HELPERS): string {
   return [
-    `🛑 Blocked: Holmes spawned ${what}.`,
+    `🛑 Blocked: ${rule.spawner} spawned ${what}.`,
     '',
-    `Helper rule (${PLUGIN}). Every helper Holmes spawns runs on ${LENS_TYPE}, the read-only helper, and ${what} cannot be retyped to it. ` +
-      `Dispatch the helper with subagent_type "${LENS_TYPE}".`,
+    `Helper rule (${PLUGIN}). Every helper ${rule.spawner} spawns runs on ${rule.lens}, ${rule.kind}, and ${what} cannot be retyped to it. ` +
+      `Dispatch the helper with subagent_type "${rule.lens}".`,
   ].join('\n')
 }
 
-// Whether a type is one of the dev-team's agents, the helper included: the
-// types the mod gives a scratch folder and a context budget.
-export const isDevTeamType = (type: string | undefined): boolean => type !== undefined && (familyOf(type) !== undefined || type === LENS_TYPE)
+export const isShellLess = (type: string | undefined): boolean => type === LESTRADE_LENS_TYPE
+
+export const isDevTeamType = (type: string | undefined): boolean => type !== undefined && (familyOf(type) !== undefined || type === LENS_TYPE || type === LESTRADE_LENS_TYPE)
 
 // ── The default-branch check ─────────────────────────────────────────────────
 

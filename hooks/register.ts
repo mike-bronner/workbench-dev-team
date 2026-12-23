@@ -52,9 +52,10 @@ import {
   configLineOf,
   configTextOf,
   familyOf,
+  helperRuleOf,
   isDevTeamType,
   isGated,
-  isHolmesMode,
+  isShellLess,
   knobsOf,
   lensSpawnOf,
   missingSlotsOf,
@@ -245,7 +246,7 @@ async function bashRefusalOf($: EngineInterface, call: { agentId?: string; comma
 }
 
 async function scratchContextFor($: EngineInterface, run: Run | undefined): Promise<string | undefined> {
-  const folder = run === undefined ? undefined : await scratchFolderOf($, run)
+  const folder = run === undefined || isShellLess(run.type) ? undefined : await scratchFolderOf($, run)
   return folder === undefined ? undefined : scratchContextOf(folder)
 }
 
@@ -782,8 +783,9 @@ export const register: Register = (on, options) => {
     // The helper rule. A spawner the mod cannot name is let through: the
     // review guard still holds every write by anything Holmes spawned.
     let input = e
-    if (isModel && isHolmesMode(await spawnerTypeOf($, e.parentAgentId))) {
-      const lens = lensSpawnOf(e)
+    const rule = isModel ? helperRuleOf(await spawnerTypeOf($, e.parentAgentId)) : undefined
+    if (rule !== undefined) {
+      const lens = lensSpawnOf(e, rule)
       if ('deny' in lens) return lens
       input = { ...e, subagentType: lens.subagentType }
     }

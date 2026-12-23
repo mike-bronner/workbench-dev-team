@@ -1,13 +1,23 @@
 import { describe, expect, test } from 'claude-code/testing'
 import type { Plugin } from 'claude-code/testing'
 
-import { configLineOf, configTextOf, isGated, isHolmesMode, knobsOf, lensSpawnOf, mutationDeny, mutationFindingsOf, spawnFailedDeny, unitDeny, unitRefusalOf, withConfigLine, workdirOf } from '../hooks/mods/spawn'
+import { configLineOf, configTextOf, HOLMES_HELPERS, helperRuleOf, isGated, isHolmesMode, isLestradeMode, knobsOf, LESTRADE_HELPERS, lensDeny, lensSpawnOf, mutationDeny, mutationFindingsOf, spawnFailedDeny, unitDeny, unitRefusalOf, withConfigLine, workdirOf } from '../hooks/mods/spawn'
 import type { RunAnswer } from './world'
 import { BRIEF, spawnInput, world } from './world'
 
 const T = (name: string) => `workbench-dev-team:${name}`
 
 type Spawned = { deny?: string; agentId?: string }
+
+const SPAWNER: Plugin = {
+  name: 'spawner',
+  register: on => {
+    on('prompt.submit', async ($, e, next) => {
+      await $.agent.spawn({ subagentType: 'general-purpose', prompt: 'own helper' })
+      return next(e)
+    })
+  },
+}
 
 describe('holmes-lens — every helper Holmes spawns runs on it', () => {
   for (const type of ['general-purpose', 'Explore', 'Plan', T('watson'), T('holmes-lens')]) {
@@ -70,21 +80,70 @@ describe('holmes-lens — every helper Holmes spawns runs on it', () => {
     expect(w.ran).toEqual([])
   })
 
-  const SPAWNER: Plugin = {
-    name: 'spawner',
-    register: on => {
-      on('prompt.submit', async ($, e, next) => {
-        await $.agent.spawn({ subagentType: 'general-purpose', prompt: 'own helper' })
-        return next(e)
-      })
-    },
-  }
   test("a plugin's own spawn under a Holmes run is not retyped", { plugins: [SPAWNER] }, async ($, on) => {
     const w = world(on, { env: { CLAUDE_CODE_AGENT: T('holmes-board') } })
     on('prompt.submit', async () => ({ text: '' }) as never)
     await $.prompt.submit({ text: 'go', wait: false, origin: { kind: 'composer' } } as never)
     expect(w.spawned.map(s => s.prompt)).toEqual(['own helper'])
     expect(w.spawned.map(s => s.subagentType)).not.toContain(T('holmes-lens'))
+  })
+})
+
+describe('lestrade-lens — every helper Lestrade spawns runs on it', () => {
+  for (const type of ['general-purpose', 'Explore', 'Plan', T('watson'), T('holmes-lens'), T('lestrade-lens')]) {
+    test(`a ${type} spawn by Lestrade Item runs as lestrade-lens`, async ($, on) => {
+      const w = world(on)
+      await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5')) // agent-1, lestrade-item
+      const result = (await $.agent.spawn(spawnInput(type, 'lens prompt', { parentAgentId: 'agent-1', model: 'sonnet' }))) as Spawned
+      expect(result.deny).toBeUndefined()
+      expect(w.spawned[0]?.subagentType).toBe(T('lestrade-item'))
+      expect(w.spawned.slice(1)).toEqual([{ subagentType: T('lestrade-lens'), model: 'sonnet', prompt: 'lens prompt' }])
+    })
+  }
+
+  for (const agent of ['lestrade', 'lestrade-item', 'lestrade-sweep', 'lestrade-external']) {
+    test(`a top-level ${agent} run is held too, by its --agent type`, async ($, on) => {
+      const w = world(on, { lane: () => 'top-level-agent', env: { CLAUDE_CODE_AGENT: T(agent) } })
+      await $.agent.spawn(spawnInput('general-purpose', 'lens prompt'))
+      expect(w.spawned.map(s => s.subagentType)).toEqual([T('lestrade-lens')])
+    })
+  }
+
+  test('a Lestrade the mod did not start is found through $.agent.list()', async ($, on) => {
+    const w = world(on, { agents: [{ id: 'agent-l', type: T('lestrade-external') }] })
+    await $.agent.spawn(spawnInput('general-purpose', 'lens prompt', { parentAgentId: 'agent-l' }))
+    expect(w.spawned.map(s => s.subagentType)).toEqual([T('lestrade-lens')])
+  })
+
+  for (const [label, extra] of [
+    ['a fork', { fork: true, subagentType: 'fork' }],
+    ['a teammate', { isTeammate: true }],
+  ] as const) {
+    test(`${label} of Lestrade is refused, and nothing starts`, async ($, on) => {
+      const w = world(on)
+      await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5'))
+      const result = (await $.agent.spawn({ ...(spawnInput('general-purpose', 'x', { parentAgentId: 'agent-1' }) as object), ...extra } as never)) as Spawned
+      expect(result.deny).toContain(`Lestrade spawned ${label}`)
+      expect(result.deny).toContain(`subagent_type "${T('lestrade-lens')}"`)
+      expect(w.spawned.length).toBe(1)
+    })
+  }
+
+  test("Holmes's helpers stay on holmes-lens beside a Lestrade run", async ($, on) => {
+    const w = world(on)
+    await $.agent.spawn(spawnInput(T('lestrade'), 'Item ID: o/r#5')) // agent-1
+    await $.agent.spawn(spawnInput(T('holmes'), BRIEF)) // agent-2
+    await $.agent.spawn(spawnInput('general-purpose', 'lens', { parentAgentId: 'agent-2' }))
+    await $.agent.spawn(spawnInput('general-purpose', 'lens', { parentAgentId: 'agent-1' }))
+    expect(w.spawned.map(s => s.subagentType)).toEqual([T('lestrade-item'), T('holmes-local'), T('holmes-lens'), T('lestrade-lens')])
+  })
+
+  test("a plugin's own spawn under a Lestrade run is not retyped", { plugins: [SPAWNER] }, async ($, on) => {
+    const w = world(on, { env: { CLAUDE_CODE_AGENT: T('lestrade-item') } })
+    on('prompt.submit', async () => ({ text: '' }) as never)
+    await $.prompt.submit({ text: 'go', wait: false, origin: { kind: 'composer' } } as never)
+    expect(w.spawned.map(s => s.prompt)).toEqual(['own helper'])
+    expect(w.spawned.map(s => s.subagentType)).not.toContain(T('lestrade-lens'))
   })
 })
 
@@ -314,6 +373,24 @@ describe('spawn rules — the pure parts', () => {
   test('lensSpawnOf retypes a plain spawn and refuses a fork', () => {
     expect(lensSpawnOf({ subagentType: 'Explore', fork: false })).toEqual({ subagentType: T('holmes-lens') })
     expect(lensSpawnOf({ subagentType: 'fork', fork: true })).toHaveProperty('deny')
+  })
+
+  test('isLestradeMode names Lestrade and his modes, never his helper', () => {
+    expect([T('lestrade'), T('lestrade-item'), T('lestrade-sweep'), T('lestrade-external'), 'lestrade-item'].map(isLestradeMode)).toEqual([true, true, true, true, true])
+    expect([T('lestrade-lens'), T('holmes'), T('watson'), 'lestrade-items', undefined].map(isLestradeMode)).toEqual([false, false, false, false, false])
+  })
+
+  test('helperRuleOf picks the lens type by the spawner, and none for anyone else', () => {
+    expect(helperRuleOf(T('holmes-board'))).toBe(HOLMES_HELPERS)
+    expect(helperRuleOf(T('lestrade-item'))).toBe(LESTRADE_HELPERS)
+    expect([T('watson'), T('holmes-lens'), T('lestrade-lens'), 'general-purpose', undefined].map(helperRuleOf)).toEqual([undefined, undefined, undefined, undefined, undefined])
+  })
+
+  test("lensSpawnOf with Lestrade's rule retypes to lestrade-lens and refuses a fork", () => {
+    expect(lensSpawnOf({ subagentType: T('holmes-lens'), fork: false }, LESTRADE_HELPERS)).toEqual({ subagentType: T('lestrade-lens') })
+    expect(lensSpawnOf({ subagentType: T('lestrade-lens'), fork: false, isTeammate: true }, LESTRADE_HELPERS)).toEqual({ subagentType: T('lestrade-lens') })
+    expect(lensSpawnOf({ subagentType: 'fork', fork: true }, LESTRADE_HELPERS)).toEqual({ deny: lensDeny('a fork', LESTRADE_HELPERS) })
+    expect(lensDeny('a fork', LESTRADE_HELPERS)).toContain('the helper that can only read and search files')
   })
 
   test('configTextOf keys each row under its agent, as the old file did, and leaves an unset row out', () => {
