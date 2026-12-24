@@ -1034,16 +1034,14 @@ CHORES_SECRETS missing 1 required" "$out"
     case "$out" in *"$account"*|*"$service"*) bad "entry [$service / $account]: the entry is never shown" ;; *) ok "entry [$service / $account]: the entry is never shown" ;; esac
   done
 
-  for pair in "P_MAC|two identities, two entries" ; do
-    : > "$WORK/secrets.list"; fresh
-    out=$(PRESENT="workbench-board acme/build-app
+  : > "$WORK/secrets.list"; fresh
+  out=$(PRESENT="workbench-board acme/build-app
 workbench-board build-app" SET=BUILD_APP_KEY secrets_run "$sh" "$P" acme "$C_ORG" "$P_MAC"); rc=$?
-    expect_eq "${pair#*|} for one secret name, asked to set: exit 1" 1 "$rc"
-    not_set "${pair#*|} for one secret name: no upload"
-    fresh
-    out=$(secrets_run "$sh" "$P" acme "$C_ORG" "$P_MAC"); rc=$?
-    expect_has "${pair#*|} for one secret name: reported as a conflict" "CHORES_SECRET missing required app-conflict BUILD_APP_KEY" "$out"
-  done
+  expect_eq "two identities, two entries for one secret name, asked to set: exit 1" 1 "$rc"
+  not_set "two identities, two entries for one secret name: no upload"
+  fresh
+  out=$(secrets_run "$sh" "$P" acme "$C_ORG" "$P_MAC"); rc=$?
+  expect_has "two identities, two entries for one secret name: reported as a conflict" "CHORES_SECRET missing required app-conflict BUILD_APP_KEY" "$out"
   p=$(proposal_with appandtoken "$(keyed workbench-board acme/build-app)" acme '.proposal.identities["build-token"].env = "BUILD_APP_KEY"')
   : > "$WORK/secrets.list"; fresh
   out=$(PRESENT="workbench-board acme/build-app" SET=BUILD_APP_KEY secrets_run "$sh" "$P" acme "$C_ORG" "$p"); rc=$?
