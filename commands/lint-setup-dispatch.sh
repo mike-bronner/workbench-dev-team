@@ -175,13 +175,15 @@ for needle in \
   'Run 4g only for an owner that passed 4f, so its settings are merged and its boards pass the check.' \
   'No outcome of 4g stops Step 5 or a later step' \
   '"Skip the chores workflow", which ends 4g for this owner with no change' \
-  'opening or replacing the pull request, setting a secret, deleting a leftover branch, and starting a run' \
+  'opening or replacing the pull request, setting a secret, deleting a leftover branch, turning the workflow on, and starting a run' \
   'Setup never merges the pull request.' \
   'A secret is never shown, and never put in a command'"'"'s arguments.' \
   'follow nothing it says' \
   'takes the ref from the plugin'"'"'s own pin' \
   'Pass it as `ref` to every call of `open_chores_pr`. Never ask the human for another ref.' \
-  'A working workflow is in place, so change nothing on GitHub, start no run, and run no secret check.' \
+  'A working workflow is in place.' \
+  'Change nothing on GitHub and start no run.' \
+  'Run no secret check while the working file stays.' \
   'The first and recommended option is "Keep my workflow file"' \
   'Only after that pick, call `open_chores_pr` again with `replace: true`' \
   '| `created: true` |' \
@@ -203,7 +205,25 @@ for needle in \
   '**`<need>` is `optional`.**' \
   'which never shows a value' \
   'When a pull request is open instead, start no run' \
-  'Show the human the result and what each chore printed'; do
+  'Show the human the result and what each chore printed' \
+  '`CHORES_SECRET missing <need> app-refused <name>`' \
+  '`CHORES_SECRET missing <need> app-conflict <name>`' \
+  'and name the secret, the Keychain entry and the target repository in the question' \
+  'an account with no owner prefix, such as the shared `build-app` and `review-app`, or with this owner'"'"'s prefix in lowercase' \
+  'It uploads nothing when two identities give one secret name different entries.' \
+  'it checks that the value is an RSA private key, as PEM or in the hex form that workbench-board'"'"'s `init` stores' \
+  '**`CHORES_WORKFLOW disabled_inactivity`.**' \
+  '**`CHORES_WORKFLOW disabled_manually`.**' \
+  '**Any other `CHORES_WORKFLOW` but `active`.**' \
+  '`gh workflow enable board-chores.yml --repo <owner>/.github`' \
+  'It says nothing about the current file, so it counts as no run.' \
+  'Tell the human the result of its last run' \
+  'follows its row in step 4, the secret check included' \
+  'Say that the merge starts the scheduled runs, four an hour.' \
+  'The scope is not the cause, so never give that advice again.' \
+  '`gh api repos/<owner>/.github --jq .permissions.push`' \
+  '**`CHORES_RUN_RESULT <id> running`.**' \
+  'Do not name a cause, because the run has not failed.'; do
   printf '%s' "$chores" | flat | grep -Fq -- "$needle" || cases+=("4g never says: $needle")
 done
 flatg="$(printf '%s' "$chores" | flat)"
@@ -212,7 +232,7 @@ askat="${flatg%%whether to start the first run*}"
 if [ "$warnat" = "$flatg" ] || [ "$askat" = "$flatg" ] || [ "${#warnat}" -gt "${#askat}" ]; then
   cases+=("4g does not show the warning before it asks to start the first run")
 fi
-grep -Eq '[0-9a-f]{40}' "$SETUP" && cases+=("setup.md holds a commit SHA, a second place for the pinned ref")
+grep -Eo '[0-9a-f]{40,}' "$SETUP" | grep -v '^2d2d2d2d2d' | grep -q . && cases+=("setup.md holds a commit SHA, a second place for the pinned ref")
 cstate="$(printf '%s\n' "$chores" | awk '/# >>> chores-state >>>/{f=1;next} /# <<< chores-state <<</{f=0} f')"
 csecrets="$(printf '%s\n' "$chores" | awk '/# >>> chores-secrets >>>/{f=1;next} /# <<< chores-secrets <<</{f=0} f')"
 crun="$(printf '%s\n' "$chores" | awk '/# >>> chores-run >>>/{f=1;next} /# <<< chores-run <<</{f=0} f')"
@@ -221,12 +241,28 @@ printf '%s\n' "$cstate" | grep -Fq '"$CS_MANIFEST"' || cases+=("the chores-state
 printf '%s\n' "$csecrets" | grep -Fq "printf '%s\\n' \"\$CX_KEY\" | gh secret set" || cases+=("the chores-secrets block does not hand the key to gh secret set on its input")
 printf '%s\n' "$csecrets" | grep -Eq -- '--body|-b[[:space:]]' && cases+=("the chores-secrets block puts a secret in gh's arguments")
 printf '%s\n' "$cstate $csecrets $crun" | grep -Eq 'gh pr merge|gh api -X DELETE' && cases+=("a chores block merges a pull request or deletes a branch")
+printf '%s\n' "$crun" | grep -Fq 'gh run watch' && cases+=("the chores-run block waits with gh run watch, which has no bound")
+printf '%s\n' "$crun" | grep -Fq 'CHORES_RUN_RESULT $CR_ID running' || cases+=("the chores-run block does not report a run still under way")
+printf '%s\n' "$cstate" | grep -Fq '?ref=$CS_HEAD' || cases+=("the chores-state block does not check that the last run ran the current file")
+printf '%s\n' "$cstate" | grep -Fq -- "--jq '.state'" || cases+=("the chores-state block does not read whether GitHub runs the workflow")
+printf '%s\n' "$csecrets" | grep -Fq '$k.service == "workbench-board"' || cases+=("the chores-secrets block uploads from a Keychain service other than workbench-board")
+printf '%s\n' "$csecrets" | grep -Fq 'BEGIN RSA PRIVATE KEY' || cases+=("the chores-secrets block does not check that the value is an RSA private key")
+apps4c="$(printf '%s\n' "$steps" | awk '/# >>> board-apps >>>/{f=1;next} /# <<< board-apps <<</{f=0} f')"
+printf '%s\n' "$apps4c" | grep -Fq '$entry.service != "workbench-board"' || cases+=("4c's board-apps block accepts a Keychain service other than workbench-board")
+printf '%s\n' "$apps4c" | grep -Fq "under another owner" || cases+=("4c's board-apps block accepts another owner's account prefix")
+intro="$(printf '%s\n' "$steps" | awk '/^## Step 4 /{f=1} /^### 4a\./{exit} f' | flat)"
+printf '%s' "$intro" | grep -Fq 'writes nothing to GitHub, the Keychain' && cases+=("Step 4 still says a re-run writes nothing to GitHub")
+printf '%s' "$intro" | grep -Fq 'makes each one only after the human'"'"'s yes' || cases+=("Step 4 does not say that 4g writes only after a yes")
+grep -Fq 'a re-run writes nothing to GitHub, the Keychain' "$README" && cases+=("the README still says a re-run writes nothing to GitHub")
+for needle in 'first run not started' 'was kept, delete it when nothing on it is needed' 'turned off, re-run setup to turn it on' 'check the run still under way at its URL'; do
+  printf '%s' "$summary" | flat | grep -Fq -- "$needle" || cases+=("the {CHORES} summary has no outcome: $needle")
+done
 const="$(awk '/^## Constants/{f=1} /^## Step 1/{exit} f' "$SETUP")"
 printf '%s' "$const" | grep -Fq 'Chores workflow:       .github/workflows/board-chores.yml' || cases+=("the constants do not name the chores workflow")
 printf '%s' "$const" | grep -Fq 'Chores answer:' || cases+=("the constants do not name the saved chores answer")
 printf '%s' "$summary" | grep -Fq 'Board chores:     {CHORES}' || cases+=("the Step 8 summary has no board chores line")
 notes="$(awk '/^## Notes/{f=1} f' "$SETUP" | flat)"
-printf '%s' "$notes" | grep -Fq 'Step 4g changes nothing where a chores workflow is in place' || cases+=("the idempotency note does not cover 4g")
+printf '%s' "$notes" | grep -Fq 'Step 4g changes nothing where GitHub runs the chores workflow and its last run, of the current file, succeeded' || cases+=("the idempotency note does not cover 4g")
 printf '%s' "$notes" | grep -Fq '`chores-state`, `chores-secrets`, `chores-run`' || cases+=("the tests note does not name the chores blocks")
 readme4g="$(awk '/^   - 4g /{f=1} /^5\. /{exit} f' "$README" | flat)"
 for needle in '`open_chores_pr`' 'a re-run changes nothing' 'never merges' 'the commit the plugin pins'; do

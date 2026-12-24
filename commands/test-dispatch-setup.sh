@@ -360,7 +360,7 @@ A_NEW_BETA=$(new_apps newbeta beta beta)
 A_SHARED=$(shared_apps shared acme)
 A_LIVE=$(shared_apps live mike-bronner)
 A_MIXED=$(answer mixed acme build-app "$(app_id workbench-board build-app 11)" review-app "$(app_id workbench-board acme/review-app null)")
-A_OTHER=$(shared_apps other acme other-service team@acme/build other-service "team+review:1")
+A_OTHER=$(shared_apps other acme workbench-board acme/team@build workbench-board "team+review:1")
 A_TOKENROLE=$(answer tokenrole acme build-app "$(app_id workbench-board build-app 11)" review-token "$TOKEN_ID")
 A_NAMES=$(shared_apps names acme workbench-board build-app workbench-board review-app '.proposal.roles = {scout: {kind: "triage", identity: "review-app"}, builder: {kind: "build", identity: "build-app"}, reviewer: {kind: "review", identity: "review-app"}}')
 A_FIRST=$(shared_apps first acme workbench-board build-app workbench-board review-app '.proposal.roles = ({early: {kind: "review", identity: "build-app"}} + .proposal.roles)')
@@ -509,12 +509,23 @@ STUB
   done
 
   : > "$WORK/security.calls"
-  out=$(PRESENT="other-service team@acme/build" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_OTHER"); rc=$?
+  out=$(PRESENT="workbench-board acme/team@build" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$A_OTHER"); rc=$?
   expect_eq "names with an at sign, a plus and a colon are checked: exit 0" 0 "$rc"
-  expect_eq "in the service the answer names" "BOARD_APP build kept: other-service team@acme/build
-BOARD_APP review kept, not on this Mac: other-service team+review:1" "$out"
-  expect_eq "and the Keychain gets exactly those entries" "find-generic-password -s other-service -a team@acme/build
-find-generic-password -s other-service -a team+review:1" "$(sec_calls)"
+  expect_eq "in the entries the answer names" "BOARD_APP build kept: workbench-board acme/team@build
+BOARD_APP review kept, not on this Mac: workbench-board team+review:1" "$out"
+  expect_eq "and the Keychain gets exactly those entries" "find-generic-password -s workbench-board -a acme/team@build
+find-generic-password -s workbench-board -a team+review:1" "$(sec_calls)"
+
+  for entry in "gh:github.com|someone|outside the service workbench-board" "github-cli|build-app|outside the service workbench-board" "workbench-board|beta/build-app|under another owner" "workbench-board|Acme/build-app|under another owner" "workbench-board|acme/x/build-app|under another owner" "workbench-board|acme/|under another owner" "workbench-board|/build-app|under another owner"; do
+    service=${entry%%|*}; rest=${entry#*|}; account=${rest%%|*}; why=${rest#*|}
+    : > "$WORK/security.calls"
+    out=$(PRESENT="$service $account" apps_run "$sh" "$P" acme "$GOOD_MANIFEST" "$F_GEN" "$(shared_apps foreign acme "$service" "$account")"); rc=$?
+    expect_eq "kept entry [$service / $account]: exit 1" 1 "$rc"
+    expect_has "kept entry [$service / $account]: says why" "$why" "$out"
+    expect_eq "kept entry [$service / $account]: reads no Keychain entry" "" "$(sec_calls)"
+    no_npx "kept entry [$service / $account]: offers no init" "$out"
+    case "$out" in *BOARD_APP*) bad "kept entry [$service / $account]: reports no App" ;; *) ok "kept entry [$service / $account]: reports no App" ;; esac
+  done
 
   expect_refused() {
     : > "$WORK/security.calls"
@@ -735,22 +746,34 @@ else
 fi
 
 CGH="$WORK/chores-gh-bin"; mkdir -p "$CGH"
+BLOB1="1111111111111111111111111111111111111111"
+BLOB2="2222222222222222222222222222222222222222"
+HEAD1="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 cat > "$CGH/gh" <<STUB
 #!$(command -v bash)
 printf '%s\n' "\$*" >> "$WORK/gh.calls"
 case "\$1 \$2" in
   "api repos/"*)
-    case "\$2" in
-      */contents/.github/workflows/board-chores.yml)
+    case "\$2 \$3" in
+      *"/contents/.github/workflows/board-chores.yml -H")
         case "\${CGH_FILE:-found}" in
           found) printf 'name: Board chores\n' ;;
           missing) printf '{"message":"Not Found"}'; echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;
           *) printf '{"message":"Bad credentials"}'; echo 'gh: Bad credentials (HTTP 401)' >&2; exit 1 ;;
         esac ;;
-      */actions/workflows/board-chores.yml/runs*)
+      *"/contents/.github/workflows/board-chores.yml --jq")
+        [ "\${CGH_BLOB_RC:-0}" = 0 ] || exit 1
+        printf '%s\n' "\${CGH_BLOB-$BLOB1}" ;;
+      *"/contents/.github/workflows/board-chores.yml?ref="*" --jq")
+        [ "\${CGH_RAN_RC:-0}" = 0 ] || exit 1
+        printf '%s\n' "\${CGH_RAN-\${CGH_BLOB-$BLOB1}}" ;;
+      *"/actions/workflows/board-chores.yml --jq")
+        [ "\${CGH_STATE_RC:-0}" = 0 ] || exit 1
+        printf '%s\n' "\${CGH_STATE:-active}" ;;
+      *"/actions/workflows/board-chores.yml/runs?per_page=1 --jq")
         [ "\${CGH_RUNS_RC:-0}" = 0 ] || exit 1
         [ -z "\${CGH_RUNS:-}" ] || printf '%s\n' "\$CGH_RUNS" ;;
-      */actions/workflows\?per_page=100)
+      *"/actions/workflows?per_page=100 --jq")
         [ "\${CGH_PATHS_RC:-0}" = 0 ] || exit 1
         [ -z "\${CGH_PATHS:-}" ] || printf '%s\n' "\$CGH_PATHS" ;;
       *) exit 64 ;;
@@ -766,11 +789,10 @@ case "\$1 \$2" in
     n=\$(cat "$WORK/runlist.count" 2>/dev/null || echo 0); n=\$((n + 1)); echo "\$n" > "$WORK/runlist.count"
     if [ "\$n" -eq 1 ]; then [ "\${CGH_PREV_RC:-0}" = 0 ] || exit 1; printf '%s\n' "\${CGH_PREV:-}"; else printf '%s\n' "\${CGH_NEW:-}"; fi ;;
   "workflow run") exit "\${CGH_DISPATCH_RC:-0}" ;;
-  "run watch") exit 0 ;;
   "run view")
     case "\$*" in
       *--log*) printf 'chores\tboard\tadded 3 issues\nchores\tclaims\tcleared 0 claims\n' ;;
-      *) printf '%s\n' "\${CGH_END:-success}" ;;
+      *) printf '%s %s\n' "\${CGH_STATUS:-completed}" "\${CGH_END:-success}" ;;
     esac ;;
   *) exit 64 ;;
 esac
@@ -784,7 +806,7 @@ case "\$*" in *" -g"|*" -g "*) exit 99 ;; esac
 [ "\$1 \$2 \$4" = "find-generic-password -s -a" ] || exit 98
 [ "\$3 \$5" = "\${STUB_ERROR:-}" ] && exit 36
 printf '%s\n' "\${STUB_PRESENT:-}" | grep -Fqx -- "\$3 \$5" || exit 44
-if [ "\$#" -eq 6 ] && [ "\$6" = "-w" ]; then printf '%s\n' "\${STUB_KEY:-}"; exit 0; fi
+if [ "\$#" -eq 6 ] && [ "\$6" = "-w" ]; then printf '%s\n' "\${STUB_KEY-}"; exit 0; fi
 [ "\$#" -eq 5 ] || exit 98
 exit 0
 STUB
@@ -813,45 +835,84 @@ for sh in $SHELLS; do
   copy="$WORK/chores-copy-$sh.yml"
 
   fresh
-  out=$(CGH_RUNS="42 completed success" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  out=$(CGH_RUNS="42 completed success schedule $HEAD1" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
   expect_eq "a working workflow: exit 0" 0 "$rc"
-  expect_eq "and it reports the pinned ref, the file and the successful run" "CHORES_REF $REF40
+  expect_eq "it reports the pinned ref, the file, the state and the successful scheduled run" "CHORES_REF $REF40
 CHORES_FILE present $copy
-CHORES_RUN success 42" "$out"
+CHORES_WORKFLOW active
+CHORES_RUN success 42 schedule" "$out"
   expect_eq "and writes the file exactly as GitHub returns it" "name: Board chores" "$(cat "$copy")"
-  expect_eq "and only reads the file and the runs" "api repos/acme/.github/contents/.github/workflows/board-chores.yml -H Accept: application/vnd.github.raw
-api repos/acme/.github/actions/workflows/board-chores.yml/runs?per_page=1 --jq .workflow_runs[0] // empty | \"\\(.id) \\(.status) \\(.conclusion)\"" "$(gh_calls)"
+  expect_eq "and only reads: the file, its state, its version, the runs and the version that run ran" "api repos/acme/.github/contents/.github/workflows/board-chores.yml -H Accept: application/vnd.github.raw
+api repos/acme/.github/actions/workflows/board-chores.yml --jq .state
+api repos/acme/.github/contents/.github/workflows/board-chores.yml --jq .sha
+api repos/acme/.github/actions/workflows/board-chores.yml/runs?per_page=1 --jq .workflow_runs[0] // empty | \"\\(.id) \\(.status) \\(.conclusion) \\(.event) \\(.head_sha)\"
+api repos/acme/.github/contents/.github/workflows/board-chores.yml?ref=$HEAD1 --jq .sha" "$(gh_calls)"
 
-  out=$(CGH_RUNS="43 completed failure" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  out=$(CGH_RUNS="42 completed success workflow_dispatch $HEAD1" CGH_RAN="$BLOB2" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  expect_has "a success of an earlier file is an old run, not a working one" "CHORES_RUN old 42" "$out"
+  case "$out" in *"CHORES_RUN success"*) bad "and it is never reported as a success" ;; *) ok "and it is never reported as a success" ;; esac
+  out=$(CGH_RUNS="42 completed success schedule $HEAD1" CGH_RAN_RC=1 state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  expect_has "a version the run ran that cannot be read: an old run" "CHORES_RUN old 42" "$out"
+  fresh
+  out=$(CGH_RUNS="42 completed success schedule x;id" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  expect_has "a head commit that is not a SHA: an old run" "CHORES_RUN old 42" "$out"
+  case "$(gh_calls)" in *"?ref="*) bad "and that commit never reaches gh" ;; *) ok "and that commit never reaches gh" ;; esac
+  out=$(CGH_RUNS="42 completed success \$(id) $HEAD1" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  expect_has "an unknown event is never echoed" "CHORES_RUN success 42 other" "$out"
+
+  out=$(CGH_RUNS="43 completed failure schedule $HEAD1" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
   expect_eq "a failed last run: exit 0" 0 "$rc"
   expect_has "and it says the run failed, with its conclusion" "CHORES_RUN failed 43 failure" "$out"
-  out=$(CGH_RUNS="44 in_progress null" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  out=$(CGH_RUNS="44 in_progress null schedule $HEAD1" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
   expect_has "a run under way is reported as running" "CHORES_RUN running 44" "$out"
   out=$(CGH_RUNS="" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
   expect_has "a merged file with no run yet: none" "CHORES_RUN none" "$out"
-  out=$(CGH_RUNS='45 completed $(id)' state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  out=$(CGH_RUNS="45 completed \$(id) schedule $HEAD1" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
   expect_has "an unknown conclusion is never echoed" "CHORES_RUN failed 45 unknown" "$out"
-  out=$(CGH_RUNS='4;id completed success' state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  out=$(CGH_RUNS="4;id completed success schedule $HEAD1" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
   expect_eq "a run id that is not a number: exit 1" 1 "$rc"
   case "$out" in *"CHORES_RUN success"*) bad "and it is never reported as a successful run" ;; *) ok "and it is never reported as a successful run" ;; esac
+  out=$(CGH_RUNS="$(printf '%021d' 1) completed success schedule $HEAD1" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  expect_eq "a run id of 21 digits: exit 1" 1 "$rc"
+  out=$(CGH_RUNS="$(printf '%020d' 1) completed success schedule $HEAD1" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  expect_has "a run id of 20 digits is read" "CHORES_RUN success $(printf '%020d' 1) schedule" "$out"
   out=$(CGH_RUNS_RC=1 state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
   expect_eq "runs that cannot be read: exit 1" 1 "$rc"
+
+  for state in disabled_manually disabled_inactivity disabled_fork deleted; do
+    out=$(CGH_STATE="$state" CGH_RUNS="42 completed success schedule $HEAD1" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+    expect_eq "workflow state $state: exit 0" 0 "$rc"
+    expect_has "workflow state $state: reported" "CHORES_WORKFLOW $state" "$out"
+  done
+  out=$(CGH_STATE='$(id)' state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  expect_has "an unknown workflow state is never echoed" "CHORES_WORKFLOW unknown" "$out"
+  out=$(CGH_STATE_RC=1 state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  expect_eq "a workflow state that cannot be read: exit 1" 1 "$rc"
+  case "$out" in *"CHORES_RUN"*) bad "and no run is reported" ;; *) ok "and no run is reported" ;; esac
+  for blob in "" "x;id" "${BLOB1}0"; do
+    out=$(CGH_BLOB="$blob" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+    expect_eq "a file version [$blob]: exit 1" 1 "$rc"
+  done
 
   fresh
   out=$(CGH_FILE=missing CGH_PATHS=".github/workflows/ci.yml
 .github/workflows/x;id.yml
 .github/workflows/sub/deep.yml
+.github/workflows/$(printf '%098d' 0).yml
+.github/workflows/$(printf '%099d' 0).yml
 ../evil.yml" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
   expect_eq "no chores file: exit 0" 0 "$rc"
-  expect_eq "and it names the other workflow files, and no path it cannot check" "CHORES_REF $REF40
+  expect_eq "it names the other workflow files up to 120 characters, and no path it cannot check" "CHORES_REF $REF40
 CHORES_FILE none
 CHORES_RUN none
 CHORES_OTHER_WORKFLOW .github/workflows/ci.yml
 CHORES_OTHER_WORKFLOW (a path that setup does not show)
 CHORES_OTHER_WORKFLOW (a path that setup does not show)
+CHORES_OTHER_WORKFLOW .github/workflows/$(printf '%098d' 0).yml
+CHORES_OTHER_WORKFLOW (a path that setup does not show)
 CHORES_OTHER_WORKFLOW (a path that setup does not show)" "$out"
   expect_eq "and leaves an empty copy, never the 404 body" "" "$(cat "$copy")"
-  case "$(gh_calls)" in *"/runs"*) bad "and reads no runs of a file that is not there" ;; *) ok "and reads no runs of a file that is not there" ;; esac
+  case "$(gh_calls)" in *"/runs"*|*".state"*) bad "and reads no runs or state of a file that is not there" ;; *) ok "and reads no runs or state of a file that is not there" ;; esac
   out=$(CGH_FILE=missing CGH_PATHS_RC=1 state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
   expect_eq "workflows that cannot be listed: exit 0" 0 "$rc"
   expect_has "and it says so" "CHORES_OTHER_WORKFLOW (the workflows could not be listed)" "$out"
@@ -879,14 +940,20 @@ CHORES_OTHER_WORKFLOW (a path that setup does not show)" "$out"
     expect_eq "ref from [$pkg]: exit 1" 1 "$rc"
     expect_eq "ref from [$pkg]: gh is never called" "" "$(gh_calls)"
   done
-  out=$(PKG="github:mike-bronner/workbench-board#fedcba9876543210fedcba9876543210fedcba98" CGH_RUNS="1 completed success" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  out=$(PKG="github:mike-bronner/workbench-board#fedcba9876543210fedcba9876543210fedcba98" CGH_RUNS="1 completed success schedule $HEAD1" state_run "$sh" "$P" acme "$GOOD_MANIFEST" "$copy"); rc=$?
   expect_has "an override at a full commit gives that commit, as the server runs it" "CHORES_REF fedcba9876543210fedcba9876543210fedcba98" "$out"
   out=$(state_run "$sh" "$(chores_tools "state-nogh-$sh")" acme "$GOOD_MANIFEST" "$copy"); rc=$?
   expect_eq "no gh on PATH: exit 1" 1 "$rc"
+  expect_has "and it says so" "jq or gh is missing" "$out"
+  NOJQ=$(chores_tools "state-nojq-$sh"); rm -f "$NOJQ/jq"
+  fresh
+  out=$(state_run "$sh" "$CGH:$NOJQ" acme "$GOOD_MANIFEST" "$copy"); rc=$?
+  expect_eq "no jq on PATH: exit 1" 1 "$rc"
+  expect_eq "no jq on PATH: gh is never called" "" "$(gh_calls)"
 done
 
 echo "Testing chores-state with the shipped manifest:"
-out=$(CGH_RUNS="1 completed success" state_run bash "$CGH:$(chores_tools shipped)" acme "$REPO/.claude-plugin/plugin.json" "$WORK/chores-shipped.yml"); rc=$?
+out=$(CGH_RUNS="1 completed success schedule $HEAD1" state_run bash "$CGH:$(chores_tools shipped)" acme "$REPO/.claude-plugin/plugin.json" "$WORK/chores-shipped.yml"); rc=$?
 expect_eq "exit 0" 0 "$rc"
 expect_eq "the ref is the commit the shipped manifest pins" "CHORES_REF $(jq -r '.mcpServers["workbench-board"].args[-1]' "$REPO/.claude-plugin/plugin.json" | sed -E 's/.*#([0-9a-f]{40})\}$/\1/')" "$(printf '%s\n' "$out" | head -n 1)"
 
@@ -894,16 +961,25 @@ CANS="$WORK/chores-answers"; mkdir -p "$CANS"
 chores_answer() { jq -n --argjson s "$2" '{created: false, pull_request: null, branch: null, secrets: $s, warning: "w", file: "f", message: "m", next: "n"}' > "$CANS/$1.json"; printf '%s' "$CANS/$1.json"; }
 S_ORG='[{"name":"BUILD_APP_KEY","required":true,"purpose":"p"},{"name":"BUILD_TOKEN","required":false,"purpose":"p"},{"name":"FLARE_TOKEN","required":true,"purpose":"p"}]'
 C_ORG=$(chores_answer org "$S_ORG")
-P_ORG=$(answer chorep acme build-app "$(app_id workbench-board acme/build-app 11 | jq -c '.privateKey.env = "BUILD_APP_KEY"')" build-token '{"mode":"token","env":"BUILD_TOKEN"}')
-P_BADKEY=$(answer chorepbad acme build-app "$(app_id 'svc;id' acme/build-app 11 | jq -c '.privateKey.env = "BUILD_APP_KEY"')" build-token '{"mode":"token","env":"BUILD_TOKEN"}')
-P_BETA=$(answer chorepbeta beta build-app "$(app_id workbench-board beta/build-app 11 | jq -c '.privateKey.env = "BUILD_APP_KEY"')" build-token '{"mode":"token","env":"BUILD_TOKEN"}')
-FAKE_KEY="FAKE-PRIVATE-KEY-7f3a"
+keyed() { app_id "$1" "$2" 11 | jq -c '.privateKey.env = "BUILD_APP_KEY"'; }
+proposal_with() { answer "$1" "${3:-acme}" build-app "$2" build-token '{"mode":"token","env":"BUILD_TOKEN"}' "${4:-.}"; }
+P_ORG=$(proposal_with chorep "$(keyed workbench-board acme/build-app)")
+P_SHARED=$(proposal_with choreshared "$(keyed workbench-board build-app)")
+P_BETA=$(proposal_with chorepbeta "$(keyed workbench-board beta/build-app)" beta)
+P_MAC=$(proposal_with chorepmac "$(keyed workbench-board acme/build-app)" acme '.proposal.identities["mac-app"] = {mode: "app", appId: 12, privateKey: {keychain: {service: "workbench-board", account: "build-app"}, env: "build_app_key"}}')
+P_SAMEKEY=$(proposal_with choresame "$(keyed workbench-board acme/build-app)" acme '.proposal.identities["twin-app"] = {mode: "app", appId: 12, privateKey: {keychain: {service: "workbench-board", account: "acme/build-app"}, env: "BUILD_APP_KEY"}}')
+FAKE_BODY="FAKEBODY7f3a"
+PEM_KEY="-----BEGIN RSA PRIVATE KEY-----
+$FAKE_BODY
+-----END RSA PRIVATE KEY-----"
+HEX_KEY=$(printf '%s' "$PEM_KEY" | od -An -tx1 | tr -d ' \n')
 secrets_run() {
   local shbin; shbin=$(command -v "$1")
-  ( export STUB_PRESENT="${PRESENT:-}" STUB_ERROR="${ERR:-}" STUB_KEY="$FAKE_KEY" CHORES_SECRET_SET="${SET:-}"
+  ( export STUB_PRESENT="${PRESENT:-}" STUB_ERROR="${ERR:-}" STUB_KEY="${KEY-$PEM_KEY}" CHORES_SECRET_SET="${SET:-}"
     PATH="$2" BOARD_OWNER="$3" CHORES_ANSWER_FILE="$4" BOARD_PROPOSAL_FILE="$5" run_sh "$1" "$shbin" "$WORK/chores-secrets.sh" 2>&1 )
 }
-no_key() { case "$2" in *"$FAKE_KEY"*) bad "$1" ;; *) ok "$1" ;; esac; }
+no_key() { case "$2" in *"$FAKE_BODY"*|*2d2d2d2d2d*) bad "$1" ;; *) ok "$1" ;; esac; }
+not_set() { case "$(gh_calls)" in *"secret set"*) bad "$1" ;; *) ok "$1" ;; esac; [ ! -e "$WORK/secret.stdin" ] && ok "$1: nothing reached gh's input" || bad "$1: nothing reached gh's input"; }
 
 for sh in $SHELLS; do
   echo "Testing setup's chores-secrets, under $sh:"
@@ -918,6 +994,10 @@ CHORES_SECRET missing required flare FLARE_TOKEN
 CHORES_SECRETS missing 2 required" "$out"
   expect_eq "it checks the Keychain without reading the key" "find-generic-password -s workbench-board -a acme/build-app" "$(sec_calls)"
   expect_eq "and lists only the secret names" "secret list --repo acme/.github --json name --jq .[].name" "$(gh_calls)"
+
+  fresh
+  out=$(PRESENT="workbench-board build-app" secrets_run "$sh" "$P" acme "$C_ORG" "$P_SHARED"); rc=$?
+  expect_has "the shared account build-app, with no owner prefix, is accepted" "CHORES_SECRET missing required app BUILD_APP_KEY workbench-board build-app" "$out"
 
   printf 'build_app_key\nFLARE_TOKEN\n' > "$WORK/secrets.list"; fresh
   out=$(secrets_run "$sh" "$P" acme "$C_ORG" "$P_ORG"); rc=$?
@@ -940,10 +1020,39 @@ CHORES_SECRETS ready" "$out"
 CHORES_SECRETS missing 1 required" "$out"
   expect_eq "and the Keychain is never read for it" "" "$(sec_calls)"
 
-  fresh
-  out=$(PRESENT="svc;id acme/build-app" secrets_run "$sh" "$P" acme "$C_ORG" "$P_BADKEY"); rc=$?
-  expect_has "a Keychain service setup cannot check makes the key's source unknown" "CHORES_SECRET missing required unknown BUILD_APP_KEY" "$out"
-  expect_eq "and that name never reaches security" "" "$(sec_calls)"
+  for refused in "gh:github.com|someone" "svc;id|acme/build-app" "github-cli|oauth" "workbench-board|beta/build-app" "workbench-board|Acme/build-app" "workbench-board|acme/x/build-app" "workbench-board|acme/" "workbench-board|/build-app" "workbench-board|acme/build app" "workbench-board|\$(id)"; do
+    service=${refused%%|*}; account=${refused#*|}
+    p=$(proposal_with refused "$(keyed "$service" "$account")")
+    : > "$WORK/secrets.list"; fresh
+    out=$(PRESENT="$service $account" SET=BUILD_APP_KEY secrets_run "$sh" "$P" acme "$C_ORG" "$p"); rc=$?
+    expect_eq "entry [$service / $account], asked to set: exit 1" 1 "$rc"
+    not_set "entry [$service / $account]: no upload"
+    expect_eq "entry [$service / $account]: the Keychain is never asked" "" "$(sec_calls)"
+    fresh
+    out=$(PRESENT="$service $account" secrets_run "$sh" "$P" acme "$C_ORG" "$p"); rc=$?
+    expect_has "entry [$service / $account]: reported as refused" "CHORES_SECRET missing required app-refused BUILD_APP_KEY" "$out"
+    case "$out" in *"$account"*|*"$service"*) bad "entry [$service / $account]: the entry is never shown" ;; *) ok "entry [$service / $account]: the entry is never shown" ;; esac
+  done
+
+  for pair in "P_MAC|two identities, two entries" ; do
+    : > "$WORK/secrets.list"; fresh
+    out=$(PRESENT="workbench-board acme/build-app
+workbench-board build-app" SET=BUILD_APP_KEY secrets_run "$sh" "$P" acme "$C_ORG" "$P_MAC"); rc=$?
+    expect_eq "${pair#*|} for one secret name, asked to set: exit 1" 1 "$rc"
+    not_set "${pair#*|} for one secret name: no upload"
+    fresh
+    out=$(secrets_run "$sh" "$P" acme "$C_ORG" "$P_MAC"); rc=$?
+    expect_has "${pair#*|} for one secret name: reported as a conflict" "CHORES_SECRET missing required app-conflict BUILD_APP_KEY" "$out"
+  done
+  p=$(proposal_with appandtoken "$(keyed workbench-board acme/build-app)" acme '.proposal.identities["build-token"].env = "BUILD_APP_KEY"')
+  : > "$WORK/secrets.list"; fresh
+  out=$(PRESENT="workbench-board acme/build-app" SET=BUILD_APP_KEY secrets_run "$sh" "$P" acme "$C_ORG" "$p"); rc=$?
+  expect_eq "an App and a token on one secret name, asked to set: exit 1" 1 "$rc"
+  not_set "an App and a token on one secret name: no upload"
+  : > "$WORK/secrets.list"; fresh
+  out=$(PRESENT="workbench-board acme/build-app" SET=BUILD_APP_KEY secrets_run "$sh" "$P" acme "$C_ORG" "$P_SAMEKEY"); rc=$?
+  expect_eq "two identities that name the same entry: the key is set" 0 "$rc"
+  expect_eq "and it is that entry's key" "$PEM_KEY" "$(cat "$WORK/secret.stdin" 2>/dev/null)"
 
   for hostile in 'X;id' 'A B' '$(id)' '1ABC' 'GITHUB_TOKEN' 'github_x' "$(printf 'OK\nEVIL')" "$L129"; do
     fresh
@@ -972,13 +1081,31 @@ CHORES_SECRETS missing 1 required" "$out"
   fresh
   out=$(secrets_run "$sh" "$P" acme "$CANS/none.json" "$P_ORG"); rc=$?
   expect_eq "no saved answer: exit 1" 1 "$rc"
+  expect_eq "no saved answer: gh is never called" "" "$(gh_calls)"
+  out=$(secrets_run "$sh" "$P" acme "$C_ORG" "$CANS/none.json"); rc=$?
+  expect_eq "no saved proposal: exit 1" 1 "$rc"
+  expect_has "no saved proposal: says so" "No saved answer of propose_settings" "$out"
+  expect_eq "no saved proposal: gh is never called" "" "$(gh_calls)"
   out=$(CGH_LIST_RC=1 secrets_run "$sh" "$P" acme "$C_ORG" "$P_ORG"); rc=$?
   expect_eq "secrets that cannot be listed: exit 1" 1 "$rc"
+  fresh
+  out=$(secrets_run "$sh" "$CSEC:$(chores_tools "secrets-nogh-$sh")" acme "$C_ORG" "$P_ORG"); rc=$?
+  expect_eq "no gh on PATH: exit 1" 1 "$rc"
+  expect_has "and it says so" "jq or gh is missing" "$out"
+  NOJQ=$(chores_tools "secrets-nojq-$sh"); rm -f "$NOJQ/jq"
+  out=$(secrets_run "$sh" "$CGH:$CSEC:$NOJQ" acme "$C_ORG" "$P_ORG"); rc=$?
+  expect_eq "no jq on PATH: exit 1" 1 "$rc"
+  expect_eq "no jq on PATH: gh is never called" "" "$(gh_calls)"
+  : > "$WORK/secrets.list"; fresh
+  out=$(SET=BUILD_APP_KEY secrets_run "$sh" "$CGH:$(chores_tools "secrets-nosec-$sh")" acme "$C_ORG" "$P_ORG"); rc=$?
+  expect_eq "no security on PATH: exit 1" 1 "$rc"
+  expect_has "and it says so" "security is missing" "$out"
+  not_set "no security on PATH: no upload"
 
   : > "$WORK/secrets.list"; fresh
   out=$(SET=BUILD_APP_KEY PRESENT="workbench-board acme/build-app" secrets_run "$sh" "$P" acme "$C_ORG" "$P_ORG"); rc=$?
   expect_eq "setting a missing App key: exit 0" 0 "$rc"
-  expect_eq "the key reaches gh secret set on its input" "$FAKE_KEY" "$(cat "$WORK/secret.stdin" 2>/dev/null)"
+  expect_eq "the key reaches gh secret set on its input" "$PEM_KEY" "$(cat "$WORK/secret.stdin" 2>/dev/null)"
   expect_has "gh secret set gets only the name and the repository" "secret set BUILD_APP_KEY --repo acme/.github" "$(gh_calls)"
   no_key "the key is never in a gh argument" "$(gh_calls)"
   no_key "the key is never in a security argument" "$(sec_calls)"
@@ -989,16 +1116,46 @@ CHORES_SECRET missing optional token BUILD_TOKEN
 CHORES_SECRET missing required flare FLARE_TOKEN
 CHORES_SECRETS missing 1 required" "$out"
 
+  : > "$WORK/secrets.list"; fresh
+  out=$(KEY="$HEX_KEY" SET=BUILD_APP_KEY PRESENT="workbench-board acme/build-app" secrets_run "$sh" "$P" acme "$C_ORG" "$P_ORG"); rc=$?
+  expect_eq "a key in the hex form init stores: exit 0" 0 "$rc"
+  expect_eq "and it reaches gh as the Keychain holds it" "$HEX_KEY" "$(cat "$WORK/secret.stdin" 2>/dev/null)"
+  no_key "and it is never printed" "$out"
+  UPPER_HEX=$(printf '%s' "$HEX_KEY" | tr 'abcdef' 'ABCDEF')
+  : > "$WORK/secrets.list"; fresh
+  out=$(KEY="$UPPER_HEX" SET=BUILD_APP_KEY PRESENT="workbench-board acme/build-app" secrets_run "$sh" "$P" acme "$C_ORG" "$P_ORG"); rc=$?
+  expect_eq "hex in capitals: exit 0" 0 "$rc"
+
+  for label in "an empty value" "a GitHub token" "a key of another kind" "a PEM header with no end" "hex of something else" "hex with a stray letter"; do
+    case "$label" in
+      "an empty value") value="" ;;
+      "a GitHub token") value="gho_FAKEBODY7f3a0123456789" ;;
+      "a key of another kind") value="-----BEGIN OPENSSH PRIVATE KEY-----
+$FAKE_BODY
+-----END OPENSSH PRIVATE KEY-----" ;;
+      "a PEM header with no end") value="-----BEGIN RSA PRIVATE KEY-----
+$FAKE_BODY" ;;
+      "hex of something else") value=$(printf 'gho_FAKEBODY7f3a' | od -An -tx1 | tr -d ' \n') ;;
+      "hex with a stray letter") value="${HEX_KEY}g" ;;
+    esac
+    : > "$WORK/secrets.list"; fresh
+    out=$(KEY="$value" SET=BUILD_APP_KEY PRESENT="workbench-board acme/build-app" secrets_run "$sh" "$P" acme "$C_ORG" "$P_ORG"); rc=$?
+    expect_eq "$label in the entry: exit 1" 1 "$rc"
+    expect_has "$label in the entry: says it holds no RSA private key" "holds no RSA private key" "$out"
+    not_set "$label in the entry: no upload"
+    no_key "$label in the entry: never printed" "$out"
+  done
+
   for target in FLARE_TOKEN BUILD_TOKEN BUILD_APP_KEY build_app_key OTHER; do
     : > "$WORK/secrets.list"; [ "$target" = BUILD_APP_KEY ] && printf 'BUILD_APP_KEY\n' > "$WORK/secrets.list"; fresh
     out=$(SET="$target" PRESENT="workbench-board acme/build-app" secrets_run "$sh" "$P" acme "$C_ORG" "$P_ORG"); rc=$?
     expect_eq "set [$target], not a missing App key: exit 1" 1 "$rc"
-    case "$(gh_calls)" in *"secret set"*) bad "set [$target]: gh secret set is never called" ;; *) ok "set [$target]: gh secret set is never called" ;; esac
+    not_set "set [$target]: no upload"
   done
   : > "$WORK/secrets.list"; fresh
   out=$(SET=BUILD_APP_KEY secrets_run "$sh" "$P" acme "$C_ORG" "$P_ORG"); rc=$?
   expect_eq "set a key whose entry is not on this Mac: exit 1" 1 "$rc"
-  case "$(gh_calls)" in *"secret set"*) bad "and nothing is set" ;; *) ok "and nothing is set" ;; esac
+  not_set "set a key whose entry is not on this Mac: no upload"
   for hostile in 'X;id' '$(id)' 'A B' '1A'; do
     fresh
     out=$(SET="$hostile" secrets_run "$sh" "$P" acme "$C_ORG" "$P_ORG"); rc=$?
@@ -1028,7 +1185,10 @@ CHORES_RUN_LOG the last 200 lines the run printed:
 chores	board	added 3 issues
 chores	claims	cleared 0 claims" "$out"
   expect_has "it starts the chores workflow of the owner" "workflow run board-chores.yml --repo acme/.github" "$(gh_calls)"
-  expect_has "and waits for the new run, not the earlier one" "run watch 101 --repo acme/.github --exit-status" "$(gh_calls)"
+  expect_eq "every run lookup carries the workflow and event filters" 2 "$(gh_calls | grep -c -F 'run list --repo acme/.github --workflow board-chores.yml --event workflow_dispatch --limit 1 --json databaseId')"
+  expect_eq "no run lookup goes without them" 2 "$(gh_calls | grep -c -F 'run list')"
+  expect_has "and it reads the new run, not the earlier one" "run view 101 --repo acme/.github --json status,conclusion" "$(gh_calls)"
+  case "$(gh_calls)" in *"run watch"*) bad "and it never waits with an unbounded gh run watch" ;; *) ok "and it never waits with an unbounded gh run watch" ;; esac
 
   fresh
   out=$(CGH_NEW=7 run_run "$sh" "$P" acme); rc=$?
@@ -1045,20 +1205,36 @@ chores	claims	cleared 0 claims" "$out"
   expect_has "an unknown conclusion is never echoed" "CHORES_RUN_RESULT 101 unknown" "$out"
 
   fresh
+  out=$(CGH_PREV=100 CGH_NEW=101 CGH_STATUS=in_progress CGH_END=null run_run "$sh" "$P" acme); rc=$?
+  expect_eq "a run still under way after the bound: exit 1" 1 "$rc"
+  expect_has "it says the run is still running" "CHORES_RUN_RESULT 101 running" "$out"
+  expect_has "and gives its URL" "https://github.com/acme/.github/actions/runs/101" "$out"
+  case "$out" in *unknown*|*ecret*) bad "and it names no unknown result and no secret" ;; *) ok "and it names no unknown result and no secret" ;; esac
+  expect_eq "the wait is bounded: 36 waits of 10 seconds" 36 "$(grep -c -x 10 "$WORK/sleep.calls")"
+  case "$(gh_calls)" in *"--log"*) bad "and no log is read for an unfinished run" ;; *) ok "and no log is read for an unfinished run" ;; esac
+
+  fresh
   out=$(CGH_DISPATCH_RC=1 CGH_PREV=100 CGH_NEW=101 run_run "$sh" "$P" acme); rc=$?
   expect_eq "a refused start: exit 1" 1 "$rc"
-  case "$(gh_calls)" in *"run watch"*) bad "and nothing is watched" ;; *) ok "and nothing is watched" ;; esac
+  case "$(gh_calls)" in *"run view"*) bad "and nothing is read" ;; *) ok "and nothing is read" ;; esac
 
   fresh
   out=$(CGH_PREV=100 CGH_NEW=100 run_run "$sh" "$P" acme); rc=$?
   expect_eq "a run that never shows up: exit 1" 1 "$rc"
-  expect_eq "after a bounded wait" 24 "$(grep -c . "$WORK/sleep.calls")"
-  case "$(gh_calls)" in *"run watch"*) bad "and the earlier run is never watched" ;; *) ok "and the earlier run is never watched" ;; esac
+  expect_eq "after a bounded wait: 18 waits of 5 seconds" 18 "$(grep -c -x 5 "$WORK/sleep.calls")"
+  case "$(gh_calls)" in *"run view"*) bad "and the earlier run is never read" ;; *) ok "and the earlier run is never read" ;; esac
 
   fresh
   out=$(CGH_PREV=100 CGH_NEW='101;id' run_run "$sh" "$P" acme); rc=$?
   expect_eq "a new run id that is not a number: exit 1" 1 "$rc"
-  case "$(gh_calls)" in *"run watch"*) bad "and it is never watched" ;; *) ok "and it is never watched" ;; esac
+  case "$(gh_calls)" in *"run view"*) bad "and it is never read" ;; *) ok "and it is never read" ;; esac
+  fresh
+  out=$(CGH_PREV=100 CGH_NEW="$(printf '%021d' 1)" run_run "$sh" "$P" acme); rc=$?
+  expect_eq "a new run id of 21 digits: exit 1" 1 "$rc"
+  case "$(gh_calls)" in *"run view"*) bad "and it is never read" ;; *) ok "and it is never read" ;; esac
+  fresh
+  out=$(CGH_PREV=100 CGH_NEW="$(printf '%020d' 1)" run_run "$sh" "$P" acme); rc=$?
+  expect_has "a new run id of 20 digits is read" "CHORES_RUN_RESULT $(printf '%020d' 1) success" "$out"
   fresh
   out=$(CGH_PREV='1 2' run_run "$sh" "$P" acme); rc=$?
   expect_eq "an earlier run id that is not a number: exit 1" 1 "$rc"
@@ -1067,6 +1243,9 @@ chores	claims	cleared 0 claims" "$out"
   out=$(CGH_PREV_RC=1 run_run "$sh" "$P" acme); rc=$?
   expect_eq "runs that cannot be read: exit 1" 1 "$rc"
   case "$(gh_calls)" in *"workflow run"*) bad "and no run is started" ;; *) ok "and no run is started" ;; esac
+  out=$(run_run "$sh" "$SLEEPB:$(chores_tools "run-nogh-$sh")" acme); rc=$?
+  expect_eq "no gh on PATH: exit 1" 1 "$rc"
+  expect_has "and it says so" "gh is missing" "$out"
 
   for owner in "" "acme;x" "a\$(id)" "$L40"; do
     fresh
