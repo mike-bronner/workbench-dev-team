@@ -223,7 +223,10 @@ for needle in \
   'The scope is not the cause, so never give that advice again.' \
   '`gh api repos/<owner>/.github --jq .permissions.push`' \
   '**`CHORES_RUN_RESULT <id> running`.**' \
-  'Do not name a cause, because the run has not failed.'; do
+  'Do not name a cause, because the run has not failed.' \
+  'When GitHub refuses the command, the state stays the same, so never ask again.' \
+  'Stop 4g for this owner. 3. **Save' \
+  'with nothing but newlines after its END line'; do
   printf '%s' "$chores" | flat | grep -Fq -- "$needle" || cases+=("4g never says: $needle")
 done
 flatg="$(printf '%s' "$chores" | flat)"
@@ -246,6 +249,8 @@ printf '%s\n' "$crun" | grep -Fq 'CHORES_RUN_RESULT $CR_ID running' || cases+=("
 printf '%s\n' "$cstate" | grep -Fq '?ref=$CS_HEAD' || cases+=("the chores-state block does not check that the last run ran the current file")
 printf '%s\n' "$cstate" | grep -Fq -- "--jq '.state'" || cases+=("the chores-state block does not read whether GitHub runs the workflow")
 printf '%s\n' "$csecrets" | grep -Fq '$k.service == "workbench-board"' || cases+=("the chores-secrets block uploads from a Keychain service other than workbench-board")
+printf '%s\n' "$csecrets" | grep -Fq '"-----END RSA PRIVATE KEY-----") CX_PEM=yes' || cases+=("the chores-secrets block accepts text after the END line of a PEM key")
+printf '%s\n' "$csecrets" | grep -Fq '2d2d2d2d2d454e44205253412050524956415445204b45592d2d2d2d2d) CX_PEM=yes' || cases+=("the chores-secrets block accepts text after the END line of a hex key")
 printf '%s\n' "$csecrets" | grep -Fq 'BEGIN RSA PRIVATE KEY' || cases+=("the chores-secrets block does not check that the value is an RSA private key")
 apps4c="$(printf '%s\n' "$steps" | awk '/# >>> board-apps >>>/{f=1;next} /# <<< board-apps <<</{f=0} f')"
 printf '%s\n' "$apps4c" | grep -Fq '$entry.service != "workbench-board"' || cases+=("4c's board-apps block accepts a Keychain service other than workbench-board")
@@ -254,7 +259,7 @@ intro="$(printf '%s\n' "$steps" | awk '/^## Step 4 /{f=1} /^### 4a\./{exit} f' |
 printf '%s' "$intro" | grep -Fq 'writes nothing to GitHub, the Keychain' && cases+=("Step 4 still says a re-run writes nothing to GitHub")
 printf '%s' "$intro" | grep -Fq 'makes each one only after the human'"'"'s yes' || cases+=("Step 4 does not say that 4g writes only after a yes")
 grep -Fq 'a re-run writes nothing to GitHub, the Keychain' "$README" && cases+=("the README still says a re-run writes nothing to GitHub")
-for needle in 'first run not started' 'was kept, delete it when nothing on it is needed' 'turned off, re-run setup to turn it on' 'check the run still under way at its URL'; do
+for needle in 'GitHub refused to turn the chores workflow on' 'first run not started' 'was kept, delete it when nothing on it is needed' 'turned off, re-run setup to turn it on' 'check the run still under way at its URL'; do
   printf '%s' "$summary" | flat | grep -Fq -- "$needle" || cases+=("the {CHORES} summary has no outcome: $needle")
 done
 const="$(awk '/^## Constants/{f=1} /^## Step 1/{exit} f' "$SETUP")"

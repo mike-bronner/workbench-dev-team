@@ -1121,12 +1121,19 @@ CHORES_SECRETS missing 1 required" "$out"
   expect_eq "a key in the hex form init stores: exit 0" 0 "$rc"
   expect_eq "and it reaches gh as the Keychain holds it" "$HEX_KEY" "$(cat "$WORK/secret.stdin" 2>/dev/null)"
   no_key "and it is never printed" "$out"
+  for tail in 1 2; do
+    : > "$WORK/secrets.list"; fresh
+    if [ "$tail" = 1 ]; then value="${HEX_KEY}0a"; else value="${HEX_KEY}0a0a"; fi
+    out=$(KEY="$value" SET=BUILD_APP_KEY PRESENT="workbench-board acme/build-app" secrets_run "$sh" "$P" acme "$C_ORG" "$P_ORG"); rc=$?
+    expect_eq "a hex key with $tail trailing newlines: exit 0" 0 "$rc"
+    expect_eq "a hex key with $tail trailing newlines: uploaded as stored" "$value" "$(cat "$WORK/secret.stdin" 2>/dev/null)"
+  done
   UPPER_HEX=$(printf '%s' "$HEX_KEY" | tr 'abcdef' 'ABCDEF')
   : > "$WORK/secrets.list"; fresh
   out=$(KEY="$UPPER_HEX" SET=BUILD_APP_KEY PRESENT="workbench-board acme/build-app" secrets_run "$sh" "$P" acme "$C_ORG" "$P_ORG"); rc=$?
   expect_eq "hex in capitals: exit 0" 0 "$rc"
 
-  for label in "an empty value" "a GitHub token" "a key of another kind" "a PEM header with no end" "hex of something else" "hex with a stray letter"; do
+  for label in "an empty value" "a GitHub token" "a key of another kind" "a PEM header with no end" "hex of something else" "hex with a stray letter" "a PEM key with a line after its END line" "a hex key with a line after its END line"; do
     case "$label" in
       "an empty value") value="" ;;
       "a GitHub token") value="gho_FAKEBODY7f3a0123456789" ;;
@@ -1137,6 +1144,9 @@ $FAKE_BODY
 $FAKE_BODY" ;;
       "hex of something else") value=$(printf 'gho_FAKEBODY7f3a' | od -An -tx1 | tr -d ' \n') ;;
       "hex with a stray letter") value="${HEX_KEY}g" ;;
+      "a PEM key with a line after its END line") value="$PEM_KEY
+gho_FAKEBODY7f3a" ;;
+      "a hex key with a line after its END line") value=$(printf '%s\ngho_FAKEBODY7f3a' "$PEM_KEY" | od -An -tx1 | tr -d ' \n') ;;
     esac
     : > "$WORK/secrets.list"; fresh
     out=$(KEY="$value" SET=BUILD_APP_KEY PRESENT="workbench-board acme/build-app" secrets_run "$sh" "$P" acme "$C_ORG" "$P_ORG"); rc=$?

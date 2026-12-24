@@ -1038,6 +1038,13 @@ fi
    After "Turn the workflow on", run
    `gh workflow enable board-chores.yml --repo <owner>/.github`, with the
    owner that the chores-state block accepted. Then run 4g again from step 1.
+   When GitHub refuses the command, the state stays the same, so never ask
+   again. Show its message. Run
+   `gh api repos/<owner>/.github --jq .permissions.push`, with the same owner.
+   When it prints `false`, tell the human that their gh login needs write
+   access to `<owner>/.github`. Otherwise tell them that GitHub refused to turn
+   the workflow on, and that they turn it on in the Actions tab of
+   `<owner>/.github`. Stop 4g for this owner.
 3. **Save the answer.** Save each answer of `open_chores_pr` with the `Write`
    tool, whole and unchanged, as the JSON the tool returned, to
    `<session scratchpad>/chores-answer-<owner>.json`. A later answer replaces
@@ -1109,7 +1116,7 @@ fi
    `<owner>/build-app`. It uploads nothing when two identities give one secret
    name different entries. Before the upload, it checks that the value is an
    RSA private key, as PEM or in the hex form that workbench-board's `init`
-   stores:
+   stores, with nothing but newlines after its END line:
 
 ```bash
 # >>> chores-secrets >>>
@@ -1244,13 +1251,16 @@ if test -n "$CX_SET"; then
   CX_KEY=$(security find-generic-password -s "$CX_SET_SERVICE" -a "$CX_SET_ACCOUNT" -w 2>/dev/null) || CX_KEY=""
   CX_PEM=no
   case "$CX_KEY" in
-    "-----BEGIN RSA PRIVATE KEY-----"*"-----END RSA PRIVATE KEY-----"*) CX_PEM=yes ;;
+    "-----BEGIN RSA PRIVATE KEY-----"*"-----END RSA PRIVATE KEY-----") CX_PEM=yes ;;
   esac
   if test "$CX_PEM" != yes; then
     CX_HEX=$(printf '%s' "$CX_KEY" | tr 'ABCDEF' 'abcdef')
+    while test "${CX_HEX%0a}" != "$CX_HEX"; do
+      CX_HEX="${CX_HEX%0a}"
+    done
     case "$CX_HEX" in
       ''|*[!0-9a-f]*) ;;
-      2d2d2d2d2d424547494e205253412050524956415445204b45592d2d2d2d2d*2d2d2d2d2d454e44205253412050524956415445204b45592d2d2d2d2d*) CX_PEM=yes ;;
+      2d2d2d2d2d424547494e205253412050524956415445204b45592d2d2d2d2d*2d2d2d2d2d454e44205253412050524956415445204b45592d2d2d2d2d) CX_PEM=yes ;;
     esac
     CX_HEX=""
   fi
@@ -2358,7 +2368,10 @@ Fill each slot from the step that produced it:
   leftover branch, write `⚠ <owner>: the branch workbench-board/chores was
   kept, delete it when nothing on it is needed, then re-run setup`. For a
   workflow the human leaves off, write `⚠ <owner>: the chores workflow is
-  turned off, re-run setup to turn it on`. For a secret setup refused to
+  turned off, re-run setup to turn it on`. When GitHub refused to turn it on,
+  write `⚠ <owner>: GitHub refused to turn the chores workflow on`, then what
+  is missing: write access to `<owner>/.github`, or a turn-on in its Actions
+  tab. For a secret setup refused to
   upload, name the secret and why.
 - `{BOARD_OWNERS}`: the row's value after Step 5.
 - `{OWNERS_PROBLEM}`: Step 5's last line, when it exited non-zero.
