@@ -96,8 +96,9 @@ anything a session creates without asking, it also tears down without asking.
 - **Catch up or sync only before the first worktree add or after the last
   unit's teardown, never while units are out.** A catch-up after the worktrees
   are cut moves HEAD off the units' base, so each squash becomes a true merge.
+- **A merge into the default branch follows the rule in
+  `/workbench-dev-team:git-commit`.** No unit lands there.
 - **These still ask the human:**
-  - a merge or pull into the default branch
   - a pull that rebases, which asks as a history rewrite
   - a release, a history rewrite and a branch reset
   - a remote-tracking ref update, `gh alias set`, and a write to the default
@@ -195,9 +196,9 @@ to the guard's ordinary rules, which refuse it.
    A red run goes to Watson as a bounded fix in the same tree, which he
    commits, and the final run repeats.
 9. **Push once the run comes back green.** Push the feature branch with no
-   question, then ask the human whether it lands through a pull request or a
-   local merge, as the test timeline says. Anything on the list in "What asks the
-   human" still asks.
+   question. Then, unless the human already said how it lands, ask once
+   whether it lands through a pull request or a local merge, as the test
+   timeline says. Anything on the list in "What asks the human" still asks.
 
 ## Refusals and leftovers
 

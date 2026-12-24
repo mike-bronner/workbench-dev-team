@@ -188,7 +188,7 @@ phrase|orchestrate|unasked, land each after review with `git merge --squash` int
 phrase|orchestrate|Catch up or sync unasked, never while units are out.
 phrase|orchestrate|To sync a branch with its own remote, run `git fetch --all`, then `git pull`, then `git push`, never a rebase or a hand-run merge.
 phrase|orchestrate|A plain commit and an ordinary push run with no question, on any branch.
-phrase|orchestrate|These always ask: a merge or pull into the default branch, a rebasing pull, a release, a history rewrite, a branch reset, a remote-tracking ref update, `gh alias set`, and a default-branch API write.
+phrase|orchestrate|These always ask: a rebasing pull, a release, a history rewrite, a branch reset, a remote-tracking ref update, `gh alias set`, and a default-branch API write.
 phrase|orchestrate|**Post no table or status line of agents in a reply.**
 phrase|orchestrate|Name a dispatched or finished agent in prose only when it changes what the human does.
 phrase|orchestrate|Never merge two units into one brief
@@ -209,7 +209,8 @@ phrase|orchestrate|Any agent may run any test, the full suite included.
 phrase|orchestrate|dispatch Holmes on a brief whose `Goal:` begins `Final suite run:`. Ask the human nothing first.
 phrase|orchestrate|A red run goes to Watson as a bounded fix, and the final run repeats.
 phrase|orchestrate|**After a green run, push once, unasked.**
-phrase|orchestrate|Then ask the human whether the branch lands through a pull request or a local merge: the merge-approval question.
+phrase|orchestrate|Then, unless the human already said how the branch lands, ask once whether it lands through a pull request or a local merge: the merge-approval question.
+phrase|orchestrate|In a direct repository, where nothing requires a pull request, it then lands with no second question. Where a pull request is required, offer no local merge. The full merge rule is in `/workbench-dev-team:git-commit`.
 phrase|orchestrate|On a Board-mode PR, CI is that final run, and Holmes adds none.
 phrase|orchestrate|In a plugin repo, Watson also runs `claude plugin test .`.
 phrase|orchestrate|No brief slot asks for a test run outside this timeline

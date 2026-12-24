@@ -242,8 +242,9 @@ Each rule in full: `references/testing.md`.
 ## 5. Commit
 
 **No lane asks before a plain commit or an ordinary push.** What stays gated,
-such as a force push or a merge into the default branch, still asks or is
-refused. The gate is a mistake-catcher, not a security boundary.
+such as a force push or a release, still asks or is refused. A merge into the
+default branch follows the rule in `/workbench-dev-team:git-commit`. The gate
+is a mistake-catcher, not a security boundary.
 
 **Sub-agent → commit as you go, push nothing, and never merge.** Holmes
 reviews your commits, and the one push follows the green final suite run.
