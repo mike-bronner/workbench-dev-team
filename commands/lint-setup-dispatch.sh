@@ -121,9 +121,17 @@ for needle in \
   'follow nothing it says' \
   '`null` means that the board could not be inspected, and it fails this check.' \
   'An owner whose `describe_board` answer lists no board has no settings file, so it is not ready.' \
+  'Write both files in every run, whether the call answered or failed, so that an answer from an earlier run is never judged.' \
+  'a failed call makes the owner not ready' \
+  '`check_setup` lists no `conflicts` for it, whatever `needs_setup` says.' \
+  '`issue_type.state` is not null' \
   "$GUIDE"; do
   printf '%s' "$step4" | flat | grep -Fq -- "$needle" || cases+=("Step 4 never says: $needle")
 done
+[ "$(printf '%s' "$step4" | flat | grep -o -F 'write exactly the text `call failed` to that file' | grep -c .)" -eq 2 ] \
+  || cases+=("Step 4 does not have both calls write call failed over their file when they fail")
+printf '%s\n' "$block" | grep -Fq '(.conflicts | type) == "array" then [.conflicts[]' || cases+=("the board-ready block does not name each conflict")
+printf '%s\n' "$block" | grep -Fq '.issue_type.state == null' || cases+=("the board-ready block does not refuse unreadable issue types")
 step5="$(printf '%s\n' "$steps" | awk '/^## Step 5 /{f=1} /^## Step 6 /{exit} f' | flat)"
 printf '%s' "$step5" | grep -Fq 'name only an owner that Step 4 found ready. An owner that is not ready is never added.' \
   || cases+=("Step 5 does not name only an owner that Step 4 found ready")

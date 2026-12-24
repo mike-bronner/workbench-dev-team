@@ -206,20 +206,23 @@ The owners are the GitHub logins it names, separated by commas or spaces.
 
 ### 4b. Check each owner
 
-Run 4b once per owner, in order.
+Run 4b once per owner, in order. Write both files in every run, whether the
+call answered or failed, so that an answer from an earlier run is never judged.
 
 1. Call `mcp__plugin_workbench-dev-team_workbench-board__describe_board` with
    `owner`. Save its answer with the `Write` tool, whole and unchanged, to
    `<session scratchpad>/board-describe-<owner>.json`. When the call fails,
-   save nothing there, and keep its message for the human.
+   write exactly the text `call failed` to that file, which replaces any
+   earlier answer, and keep the call's message for the human.
 2. Call `mcp__plugin_workbench-dev-team_workbench-board__check_setup` with
    `owner`. Save its answer the same way, to
-   `<session scratchpad>/board-check-<owner>.json`. When the call fails, save
-   nothing there, and keep its message.
+   `<session scratchpad>/board-check-<owner>.json`. When the call fails, write
+   exactly the text `call failed` to that file, and keep the call's message.
 3. Run this block with `BOARD_OWNER` set to the owner, `BOARD_DESCRIBE_FILE` set
    to the first file, and `BOARD_CHECK_FILE` set to the second. It reads the two
    saved answers as data, with `jq`, and calls nothing. A file that is missing,
-   empty or not one JSON object counts as an answer that could not be read.
+   empty or not one JSON object counts as an answer that could not be read, so
+   a failed call makes the owner not ready.
 
 ```bash
 # >>> board-ready >>>
@@ -250,7 +253,7 @@ br_answer() {
     printf '%s' /dev/null
   fi
 }
-# shellcheck disable=SC2016  # jq reads this program, not the shell
+# shellcheck disable=SC2016
 BR_PROGRAM='
 def plain: tostring | gsub("[[:cntrl:]]"; " ");
 def objects_of($key): if (.[$key] | type) == "array" then [.[$key][] | select(type == "object")] else [] end;
@@ -263,33 +266,34 @@ def lacking:
     (if (.missing.fields | type) == "array" and (.missing.fields | length) > 0
      then "the fields " + ([.missing.fields[] | if type == "object" then .name else . end | plain] | join(", ")) else empty end),
     (if (.issue_type | type) == "object" and .issue_type.state == "missing"
-     then "the issue type " + ((.issue_type.name // "PBI") | plain) else empty end),
-    (if (.conflicts | type) == "array" and (.conflicts | length) > 0
-     then "a fix for " + ([.conflicts[] | plain] | join("; ")) else empty end) ]
+     then "the issue type " + ((.issue_type.name // "PBI") | plain) else empty end) ]
   | if length > 0 then ": it lacks " + join(", and ") else "" end;
 def described($label; $lower; $states; $roles):
-  (if same_owner($lower) then [] else ["\($label) belongs to another owner"] end)
+  (if same_owner($lower) then [] else ["other-owner \($label) belongs to another owner"] end)
   + ((if (.states | type) == "object" then .states else {} end) as $map
      | [$states[] | select(($map[.] | type) != "string" or $map[.] == "")]
-     | if length > 0 then ["\($label) maps no Status column to the states \(join(", "))"] else [] end)
+     | if length > 0 then ["states \($label) maps no Status column to the states \(join(", "))"] else [] end)
   + (. as $board
      | [$roles[] as $name | ($board | role($name)) as $entry
-        | if $entry == null then "\($label) names no role \($name)"
+        | if $entry == null then "no-role \($label) names no role \($name)"
           elif ($entry.login | type) != "string" or $entry.login == ""
-          then "on \($label), the role \($name) has no login: \(($entry.error // "its identity is not available") | plain)"
+          then "no-login on \($label), the role \($name) has no login: \(($entry.error // "its identity is not available") | plain)"
           else empty end]);
 def checked($label; $roles):
-  if . == null then ["check_setup did not inspect \($label)"]
+  if . == null then ["not-inspected check_setup did not inspect \($label)"]
   else
     (if .needs_setup == false then []
-     elif .needs_setup == null then ["\($label) could not be inspected: \((.error // "check_setup gave no reason") | plain)"]
-     elif .needs_setup == true then ["\($label) needs setup\(lacking)"]
-     else ["check_setup gave no clear answer about the setup of \($label)"] end)
+     elif .needs_setup == null then ["not-inspected \($label) could not be inspected: \((.error // "check_setup gave no reason") | plain)"]
+     elif .needs_setup == true then ["needs-setup \($label) needs setup\(lacking)"]
+     else ["unclear check_setup gave no clear answer about the setup of \($label)"] end)
+    + (if (.conflicts | type) == "array" then [.conflicts[] | "conflict \($label) has a conflict: \(plain)"] else [] end)
+    + (if (.issue_type | type) == "object" and .issue_type.state == null
+       then ["issue-type on \($label), the issue types could not be read: \((.issue_type.error // "check_setup gave no reason") | plain)"] else [] end)
     + (. as $board
        | [$roles[] as $name | ($board | role($name)) as $entry
-          | if $entry == null then "check_setup did not check the role \($name) on \($label)"
-            elif $entry.resolves != true then "on \($label), the identity of the role \($name) does not resolve"
-            elif $entry.reads_board != true then "on \($label), the role \($name) cannot read the board"
+          | if $entry == null then "role-unchecked check_setup did not check the role \($name) on \($label)"
+            elif $entry.resolves != true then "no-resolve on \($label), the identity of the role \($name) does not resolve"
+            elif $entry.reads_board != true then "no-read on \($label), the role \($name) cannot read the board"
             else empty end])
   end;
 ($owner | ascii_downcase) as $lower
@@ -297,16 +301,16 @@ def checked($label; $roles):
 | ["lestrade", "watson", "holmes"] as $roles
 | ($d | if length == 1 then .[0] else null end) as $desc
 | ($c | if length == 1 then .[0] else null end) as $check
-| (if $desc == null then {boards: [], reasons: ["describe_board gave no answer that setup could read, so the boards could not be inspected"]}
-   elif ($desc.boards | type) != "array" then {boards: [], reasons: ["describe_board named no list of boards, so the boards could not be inspected"]}
-   elif ($desc.boards | length) == 0 then {boards: [], reasons: ["\($owner) has no workbench-board settings file, so the team has no board there"]}
+| (if $desc == null then {boards: [], reasons: ["unread-describe describe_board gave no answer that setup could read, so the boards could not be inspected"]}
+   elif ($desc.boards | type) != "array" then {boards: [], reasons: ["no-boards-list describe_board named no list of boards, so the boards could not be inspected"]}
+   elif ($desc.boards | length) == 0 then {boards: [], reasons: ["no-settings \($owner) has no workbench-board settings file, so the team has no board there"]}
    else
      ($desc | objects_of("boards")) as $boards
      | (if $check == null then null else ($check | objects_of("boards")) end) as $inspected
      | {boards: $boards,
         reasons: (
-          (if ($boards | length) != ($desc.boards | length) then ["describe_board named a board that is not an object"] else [] end)
-          + (if $inspected == null then ["check_setup gave no answer that setup could read, so the boards could not be inspected"] else [] end)
+          (if ($boards | length) != ($desc.boards | length) then ["bad-board describe_board named a board that is not an object"] else [] end)
+          + (if $inspected == null then ["unread-check check_setup gave no answer that setup could read, so the boards could not be inspected"] else [] end)
           + [$boards[] | . as $board | ("board #" + (.number | plain)) as $label
              | ($board | described($label; $lower; $states; $roles))[],
                (if $inspected == null then empty
@@ -336,8 +340,10 @@ Then act on what the block printed:
 - **`BOARD_READY <owner>`, and exit 0.** The owner is ready for the dev team.
   Each `BOARD` line names one board and the login of each role. Keep those
   lines for the Step 8 summary. The owner goes on to Step 5.
-- **`BOARD_NOT_READY <owner>`, and exit 1.** Show the human each `REASON`
-  line, and the message of a call that failed in step 1 or 2. Then give the
+- **`BOARD_NOT_READY <owner>`, and exit 1.** Each `REASON` line holds a short
+  code, such as `states` or `conflict`, and then the reason in plain words.
+  Show the human each reason, and the message of a call that failed in step 1
+  or 2. Then give the
   address on the `ONBOARD` line, and say: onboard the owner with
   workbench-board's own steps there, then re-run this setup. Do not add the
   owner to `boardOwners`. Go on with the next owner, and then with Step 5.
@@ -358,6 +364,10 @@ each of these checks:
 - `check_setup` inspected it and reports `needs_setup` exactly false. `null`
   means that the board could not be inspected, and it fails this check. Each of
   the three roles has `resolves` and `reads_board` true.
+- `check_setup` lists no `conflicts` for it, whatever `needs_setup` says. A
+  conflict is a field of the wrong type, or a name that differs only in case.
+- `check_setup` could read its issue types: `issue_type.state` is not null. A
+  user-owned board has no issue types, so its state `skipped` passes.
 
 An owner whose `describe_board` answer lists no board has no settings file, so
 it is not ready.

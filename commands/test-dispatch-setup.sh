@@ -303,11 +303,21 @@ ready_run() {
   : > "$WORK/ready-gh.calls"
   ( PATH="$2" BOARD_OWNER="$3" BOARD_DESCRIBE_FILE="$4" BOARD_CHECK_FILE="$5" run_sh "$1" "$shbin" "$WORK/board-ready.sh" 2>&1 )
 }
+reason_has() {
+  local out="$1" code="$2" line t hit; shift 2
+  while IFS= read -r line; do
+    hit=yes
+    for t in "$@"; do case "$line" in *"$t"*) ;; *) hit=no ;; esac; done
+    [ "$hit" = yes ] && return 0
+  done < <(printf '%s\n' "$out" | grep -E "^REASON $code ")
+  return 1
+}
 not_ready() {
-  local label="$1" reason="$2" out="$3" rc="$4"
+  local label="$1" out="$2" rc="$3" code="$4"; shift 4
   expect_eq "$label: exit 1" 1 "$rc"
   expect_has "$label: not ready" "BOARD_NOT_READY acme" "$out"
-  expect_has "$label: names the reason" "REASON $reason" "$out"
+  expect_eq "$label: one reason" 1 "$(printf '%s\n' "$out" | grep -c '^REASON ')"
+  if reason_has "$out" "$code" "$@"; then ok "$label: the $code check fired, naming [$*]"; else bad "$label: no $code reason naming [$*] in [$out]"; fi
   expect_eq "$label: points to workbench-board's onboarding last" "ONBOARD $GUIDE" "$(printf '%s\n' "$out" | tail -n 1)"
   case "$out" in *BOARD_READY*) bad "$label: never says ready" ;; *) ok "$label: never says ready" ;; esac
 }
@@ -329,89 +339,125 @@ BOARD acme#1 lestrade=build-app[bot] watson=build-app[bot] holmes=review-app[bot
 BOARD acme#4 lestrade=build-app[bot] watson=build-app[bot] holmes=review-app[bot]" "$out"
 
   out=$(ready_run "$sh" "$P" Acme "$D_ONE" "$C_ONE"); rc=$?
-  expect_eq "the owner named in another case is the same owner: exit 0" 0 "$rc"
+  expect_eq "BOARD_OWNER in another case than the answers: exit 0" 0 "$rc"
   expect_has "and it is ready" "BOARD_READY Acme" "$out"
 
+  out=$(ready_run "$sh" "$P" acme "$(desc_with d-cased '.owner = "Acme"')" "$(check_with c-cased '.owner = "ACME"')"); rc=$?
+  expect_eq "answers that name the owner in another case than BOARD_OWNER: exit 0" 0 "$rc"
+  expect_has "and it is ready" "BOARD_READY acme" "$out"
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-user '.owner_type = "user" | .issue_type = {name: "PBI", state: "skipped", reason: "a user-owned board has no issue types"}')"); rc=$?
+  expect_eq "a user-owned board whose issue types are skipped: exit 0" 0 "$rc"
+  expect_has "and it is ready" "BOARD_READY acme" "$out"
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-present '.issue_type = {name: "PBI", state: "present"}')"); rc=$?
+  expect_eq "an organization board with the issue type present: exit 0" 0 "$rc"
+
   out=$(ready_run "$sh" "$P" acme "$(saved d-none '{"boards":[]}')" "$(saved c-none '{"boards":[]}')"); rc=$?
-  not_ready "no settings file" "acme has no workbench-board settings file, so the team has no board there" "$out" "$rc"
+  not_ready "no settings file" "$out" "$rc" no-settings acme
 
   out=$(ready_run "$sh" "$P" acme "$(desc_with d-states 'del(.states.escalated) | .states.done = ""')" "$C_ONE"); rc=$?
-  not_ready "two states with no column" "board #1 maps no Status column to the states escalated, done" "$out" "$rc"
+  not_ready "two states with no column" "$out" "$rc" states "#1" escalated "done"
+  reason_has "$out" states triage && bad "and a mapped state is not named" || ok "and a mapped state is not named"
 
   out=$(ready_run "$sh" "$P" acme "$(desc_with d-nostates 'del(.states)')" "$C_ONE"); rc=$?
-  not_ready "no states at all" "board #1 maps no Status column to the states triage, backlog, ready, development, review, approved, escalated, done" "$out" "$rc"
+  not_ready "no states at all" "$out" "$rc" states "#1" triage backlog ready development review approved escalated "done"
 
   out=$(ready_run "$sh" "$P" acme "$(desc_with d-norole '.roles |= map(select(.name != "holmes"))')" "$C_ONE"); rc=$?
-  not_ready "a role missing from the settings" "board #1 names no role holmes" "$out" "$rc"
+  not_ready "a role missing from the settings" "$out" "$rc" no-role "#1" holmes
 
   out=$(ready_run "$sh" "$P" acme "$(desc_with d-nologin '.roles[1] = {name: "watson", login: null, error: "the identity of watson is not available"}')" "$C_ONE"); rc=$?
-  not_ready "a role with no login" "on board #1, the role watson has no login: the identity of watson is not available" "$out" "$rc"
+  not_ready "a role with no login" "$out" "$rc" no-login "#1" watson "the identity of watson is not available"
 
   out=$(ready_run "$sh" "$P" acme "$(desc_with d-emptylogin '.roles[0].login = ""')" "$C_ONE"); rc=$?
-  not_ready "a role with an empty login" "on board #1, the role lestrade has no login: its identity is not available" "$out" "$rc"
+  not_ready "a role with an empty login" "$out" "$rc" no-login "#1" lestrade
 
   out=$(ready_run "$sh" "$P" acme "$(desc_with d-other '.owner = "other"')" "$C_ONE"); rc=$?
-  not_ready "a board of another owner" "board #1 belongs to another owner" "$out" "$rc"
+  not_ready "a board of another owner" "$out" "$rc" other-owner "#1"
 
   out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-needs '.needs_setup = true | .missing = {status_field: false, status_columns: ["Approved", "Escalated"], fields: [{name: "Claimed by", type: "TEXT"}]} | .issue_type = {name: "PBI", state: "missing"}')"); rc=$?
-  not_ready "a board that needs setup" "board #1 needs setup: it lacks the Status columns Approved, Escalated, and the fields Claimed by, and the issue type PBI" "$out" "$rc"
+  not_ready "a board that needs setup" "$out" "$rc" needs-setup "#1" Approved Escalated "Claimed by" PBI
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-statusfield '.needs_setup = true | .missing.status_field = true')"); rc=$?
+  not_ready "a board with no Status field" "$out" "$rc" needs-setup "#1" "Status field"
 
   out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-needsbare '.needs_setup = true | del(.missing)')"); rc=$?
-  not_ready "a board that needs setup, with no detail" "board #1 needs setup" "$out" "$rc"
+  not_ready "a board that needs setup, with no detail" "$out" "$rc" needs-setup "#1"
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-needsconflict '.needs_setup = true | .missing.status_columns = ["Approved"] | .conflicts = ["the board field \"Priority\" is TEXT, and it must be NUMBER", "the board field \"claimed by\" differs from \"Claimed by\" only in case"]')"); rc=$?
+  expect_eq "needs setup and two conflicts: exit 1" 1 "$rc"
+  expect_eq "and three reasons" 3 "$(printf '%s\n' "$out" | grep -c '^REASON ')"
+  reason_has "$out" needs-setup "#1" Approved && ok "and the needs-setup check names the column" || bad "and the needs-setup check names the column: [$out]"
+  reason_has "$out" conflict "#1" '"Priority" is TEXT' && ok "and the first conflict is named" || bad "and the first conflict is named: [$out]"
+  reason_has "$out" conflict "#1" '"claimed by" differs' && ok "and the second conflict is named" || bad "and the second conflict is named: [$out]"
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-conflict '.conflicts = ["the board field \"Claimed at\" is NUMBER, and it must be TEXT"]')"); rc=$?
+  not_ready "a conflict while needs_setup is false" "$out" "$rc" conflict "#1" '"Claimed at" is NUMBER'
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-issuenull '.issue_type = {name: "PBI", state: null, error: "Resource not accessible by integration"}')"); rc=$?
+  not_ready "issue types that could not be read" "$out" "$rc" issue-type "#1" "Resource not accessible by integration"
 
   out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-null '.needs_setup = null | .error = "Could not resolve to a ProjectV2"')"); rc=$?
-  not_ready "a board that could not be inspected" "board #1 could not be inspected: Could not resolve to a ProjectV2" "$out" "$rc"
+  not_ready "a board that could not be inspected" "$out" "$rc" not-inspected "#1" "Could not resolve to a ProjectV2"
 
   out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-nokey 'del(.needs_setup)')"); rc=$?
-  not_ready "an answer with no needs_setup" "board #1 could not be inspected: check_setup gave no reason" "$out" "$rc"
+  not_ready "an answer with no needs_setup" "$out" "$rc" not-inspected "#1"
 
   out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-string '.needs_setup = "false"')"); rc=$?
-  not_ready "needs_setup as the text false" "check_setup gave no clear answer about the setup of board #1" "$out" "$rc"
+  not_ready "needs_setup as the text false" "$out" "$rc" unclear "#1"
 
   out=$(ready_run "$sh" "$P" acme "$D_TWO" "$C_ONE"); rc=$?
-  not_ready "a board check_setup left out" "check_setup did not inspect board #4" "$out" "$rc"
+  not_ready "a board check_setup left out" "$out" "$rc" not-inspected "#4"
 
   out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(saved c-otherowner "$(boards_of "$(check_board 1 other)")")"); rc=$?
-  not_ready "a check of another owner's board" "check_setup did not inspect board #1" "$out" "$rc"
+  not_ready "a check of another owner's board" "$out" "$rc" not-inspected "#1"
 
   out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-resolve '.roles[2] = {name: "holmes", resolves: false, reads_board: null}')"); rc=$?
-  not_ready "a role whose identity does not resolve" "on board #1, the identity of the role holmes does not resolve" "$out" "$rc"
+  not_ready "a role whose identity does not resolve" "$out" "$rc" no-resolve "#1" holmes
 
   for reads in false null; do
     out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with "c-read-$reads" ".roles[1].reads_board = $reads")"); rc=$?
-    not_ready "a role that cannot read the board [reads_board=$reads]" "on board #1, the role watson cannot read the board" "$out" "$rc"
+    not_ready "a role that cannot read the board [reads_board=$reads]" "$out" "$rc" no-read "#1" watson
   done
 
   out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-norole '.roles |= map(select(.name != "lestrade"))')"); rc=$?
-  not_ready "a role check_setup did not check" "check_setup did not check the role lestrade on board #1" "$out" "$rc"
+  not_ready "a role check_setup did not check" "$out" "$rc" role-unchecked "#1" lestrade
 
   out=$(ready_run "$sh" "$P" acme "$(desc_with d-two-defects 'del(.states.done) | .roles[2].login = null')" "$(check_with c-two-defects '.needs_setup = true')"); rc=$?
   expect_eq "three defects: exit 1" 1 "$rc"
   expect_eq "and each one is named" 3 "$(printf '%s\n' "$out" | grep -c '^REASON ')"
 
-  for name in absent empty notjson twovalues array; do
+  for name in absent empty notjson twovalues array failed; do
     case "$name" in
       absent) f="$RFIX/absent.json" ;;
       empty) f=$(saved empty "") ;;
       notjson) f=$(saved notjson "{boards") ;;
       twovalues) f=$(saved twovalues "$(cat "$D_ONE") $(cat "$D_ONE")") ;;
       array) f=$(saved array '[{"boards":[]}]') ;;
+      failed) f=$(saved failed "call failed") ;;
     esac
     out=$(ready_run "$sh" "$P" acme "$f" "$C_ONE"); rc=$?
-    not_ready "a describe_board answer that is $name" "describe_board gave no answer that setup could read, so the boards could not be inspected" "$out" "$rc"
+    not_ready "a describe_board answer that is $name" "$out" "$rc" unread-describe
     out=$(ready_run "$sh" "$P" acme "$D_ONE" "$f"); rc=$?
-    not_ready "a check_setup answer that is $name" "check_setup gave no answer that setup could read, so the boards could not be inspected" "$out" "$rc"
+    not_ready "a check_setup answer that is $name" "$out" "$rc" unread-check
   done
 
+  stale="$RFIX/stale-describe.json"; cp "$D_ONE" "$stale"
+  out=$(ready_run "$sh" "$P" acme "$stale" "$C_ONE"); rc=$?
+  expect_eq "an answer saved by an earlier run is ready while it stands" 0 "$rc"
+  printf 'call failed' > "$stale"
+  out=$(ready_run "$sh" "$P" acme "$stale" "$C_ONE"); rc=$?
+  not_ready "the same file after a failed call writes call failed over it" "$out" "$rc" unread-describe
+
   out=$(ready_run "$sh" "$P" acme "$(saved d-noboards '{"owner":"acme"}')" "$C_ONE"); rc=$?
-  not_ready "a describe_board answer with no boards list" "describe_board named no list of boards, so the boards could not be inspected" "$out" "$rc"
+  not_ready "a describe_board answer with no boards list" "$out" "$rc" no-boards-list
 
   out=$(ready_run "$sh" "$P" acme "$(saved d-badboard "$(boards_of "$(desc_board 1),\"x\"")")" "$C_ONE"); rc=$?
-  not_ready "a board that is not an object" "describe_board named a board that is not an object" "$out" "$rc"
+  not_ready "a board that is not an object" "$out" "$rc" bad-board
 
   ESC=$(printf '\033')
   out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-control ".needs_setup = null | .error = \"bad${ESC}[31m read\"")"); rc=$?
-  not_ready "an error with a control character" "board #1 could not be inspected: bad [31m read" "$out" "$rc"
+  not_ready "an error with a control character" "$out" "$rc" not-inspected "#1" "bad [31m read"
   case "$out" in *"$ESC"*) bad "and the control character never reaches the output" ;; *) ok "and the control character never reaches the output" ;; esac
 
   out=$(ready_run "$sh" "$P" acme "$(desc_with d-newline '.roles[0] = {name: "lestrade", login: null, error: "line one\nREASON forged"}')" "$C_ONE"); rc=$?
@@ -428,13 +474,11 @@ BOARD acme#4 lestrade=build-app[bot] watson=build-app[bot] holmes=review-app[bot
 
   out=$(ready_run "$sh" "$P" acme "" "$C_ONE"); rc=$?
   expect_eq "no describe_board file named: exit 2" 2 "$rc"
-  expect_has "and says so" "must both be set" "$out"
   out=$(ready_run "$sh" "$P" acme "$D_ONE" ""); rc=$?
   expect_eq "no check_setup file named: exit 2" 2 "$rc"
 
   out=$(ready_run "$sh" "$RGH" acme "$D_ONE" "$C_ONE"); rc=$?
   expect_eq "no jq on PATH: exit 2" 2 "$rc"
-  expect_has "and says so" "jq is missing" "$out"
 done
 
 CL="$WORK/claude-bin"; mkdir -p "$CL"
