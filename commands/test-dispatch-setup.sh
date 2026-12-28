@@ -279,6 +279,8 @@ L39=$(printf '%039d' 0 | tr 0 a)
 L40=$(printf '%040d' 0 | tr 0 a)
 
 GUIDE="https://github.com/mike-bronner/workbench-board#onboard-a-new-owner"
+COMMAND="/mcp__plugin_workbench-dev-team_workbench-board__setup"
+HANDOVER="/mcp__workbench-board__setup"
 RGH="$WORK/ready-gh-bin"; mkdir -p "$RGH"
 cat > "$RGH/gh" <<STUB
 #!$(command -v bash)
@@ -289,7 +291,7 @@ chmod +x "$RGH/gh"
 RFIX="$WORK/ready"; mkdir -p "$RFIX"
 STATES='{"triage":"Triage","backlog":"Backlog","ready":"Ready","development":"In progress","review":"In review","approved":"Approved","escalated":"Escalated","done":"Done"}'
 desc_board() { jq -nc --arg o "${2:-acme}" --argjson n "$1" --argjson s "$STATES" '{owner: $o, owner_type: "organization", number: $n, states: $s, roles: [{name: "lestrade", login: "build-app[bot]"}, {name: "watson", login: "build-app[bot]"}, {name: "holmes", login: "review-app[bot]"}]}'; }
-check_board() { jq -nc --arg o "${2:-acme}" --argjson n "$1" '{owner: $o, number: $n, needs_setup: false, missing: {status_field: false, status_columns: [], fields: []}, conflicts: [], roles: [{name: "lestrade", resolves: true, reads_board: true}, {name: "watson", resolves: true, reads_board: true}, {name: "holmes", resolves: true, reads_board: true}]}'; }
+check_board() { jq -nc --arg o "${2:-acme}" --argjson n "$1" '{owner: $o, number: $n, needs_setup: false, missing: {status_field: false, status_columns: [], fields: []}, conflicts: [], roles: [{name: "lestrade", resolves: true, reads_board: true}, {name: "watson", resolves: true, reads_board: true}, {name: "holmes", resolves: true, reads_board: true}], team: {matches: true, differences: []}}'; }
 saved() { printf '%s' "$2" > "$RFIX/$1.json"; printf '%s' "$RFIX/$1.json"; }
 boards_of() { jq -nc --argjson b "[$1]" '{boards: $b}'; }
 D_ONE=$(saved d-one "$(boards_of "$(desc_board 1)")")
@@ -298,10 +300,12 @@ D_TWO=$(saved d-two "$(boards_of "$(desc_board 1),$(desc_board 4)")")
 C_TWO=$(saved c-two "$(boards_of "$(check_board 4),$(check_board 1)")")
 desc_with() { saved "$1" "$(boards_of "$(desc_board 1 | jq -c "$2")")"; }
 check_with() { saved "$1" "$(boards_of "$(check_board 1 | jq -c "$2")")"; }
+K_READY=$(saved k-ready '{"owner":"acme","repository":"acme/.github","workflow_file":true,"state":"active","file_problems":[],"ready":true,"next":"there is nothing to do"}')
+chores_with() { saved "$1" "$(jq -c "$2" "$K_READY")"; }
 ready_run() {
   local shbin; shbin=$(command -v "$1")
   : > "$WORK/ready-gh.calls"
-  ( PATH="$2" BOARD_OWNER="$3" BOARD_DESCRIBE_FILE="$4" BOARD_CHECK_FILE="$5" run_sh "$1" "$shbin" "$WORK/board-ready.sh" 2>&1 )
+  ( PATH="$2" BOARD_OWNER="$3" BOARD_DESCRIBE_FILE="$4" BOARD_CHECK_FILE="$5" BOARD_CHORES_FILE="${6-$K_READY}" run_sh "$1" "$shbin" "$WORK/board-ready.sh" 2>&1 )
 }
 reason_has() {
   local out="$1" code="$2" line t hit; shift 2
@@ -318,7 +322,9 @@ not_ready() {
   expect_has "$label: not ready" "BOARD_NOT_READY acme" "$out"
   expect_eq "$label: one reason" 1 "$(printf '%s\n' "$out" | grep -c '^REASON ')"
   if reason_has "$out" "$code" "$@"; then ok "$label: the $code check fired, naming [$*]"; else bad "$label: no $code reason naming [$*] in [$out]"; fi
-  expect_eq "$label: points to workbench-board's onboarding last" "ONBOARD $GUIDE" "$(printf '%s\n' "$out" | tail -n 1)"
+  expect_eq "$label: ends with the onboarding command, its hand-over and the guide" "ONBOARD $COMMAND acme
+HANDOVER $HANDOVER
+GUIDE $GUIDE" "$(printf '%s\n' "$out" | tail -n 3)"
   case "$out" in *BOARD_READY*) bad "$label: never says ready" ;; *) ok "$label: never says ready" ;; esac
 }
 
@@ -328,15 +334,17 @@ for sh in $SHELLS; do
 
   out=$(ready_run "$sh" "$P" acme "$D_ONE" "$C_ONE"); rc=$?
   expect_eq "one board that passes every check: exit 0" 0 "$rc"
-  expect_eq "and the owner is ready, with each role's login" "BOARD_READY acme
-BOARD acme#1 lestrade=build-app[bot] watson=build-app[bot] holmes=review-app[bot]" "$out"
+  expect_eq "and the owner is ready, with each role's login and the chores" "BOARD_READY acme
+BOARD acme#1 lestrade=build-app[bot] watson=build-app[bot] holmes=review-app[bot]
+CHORES_READY acme" "$out"
   expect_eq "and the block calls no gh" "" "$(cat "$WORK/ready-gh.calls")"
 
   out=$(ready_run "$sh" "$P" acme "$D_TWO" "$C_TWO"); rc=$?
   expect_eq "two boards, checked in another order: exit 0" 0 "$rc"
   expect_eq "and one line per board" "BOARD_READY acme
 BOARD acme#1 lestrade=build-app[bot] watson=build-app[bot] holmes=review-app[bot]
-BOARD acme#4 lestrade=build-app[bot] watson=build-app[bot] holmes=review-app[bot]" "$out"
+BOARD acme#4 lestrade=build-app[bot] watson=build-app[bot] holmes=review-app[bot]
+CHORES_READY acme" "$out"
 
   out=$(ready_run "$sh" "$P" Acme "$D_ONE" "$C_ONE"); rc=$?
   expect_eq "BOARD_OWNER in another case than the answers: exit 0" 0 "$rc"
@@ -356,15 +364,38 @@ BOARD acme#4 lestrade=build-app[bot] watson=build-app[bot] holmes=review-app[bot
   out=$(ready_run "$sh" "$P" acme "$(saved d-none '{"boards":[]}')" "$(saved c-none '{"boards":[]}')"); rc=$?
   not_ready "no settings file" "$out" "$rc" no-settings acme
 
-  out=$(ready_run "$sh" "$P" acme "$(desc_with d-states 'del(.states.escalated) | .states.done = ""')" "$C_ONE"); rc=$?
-  not_ready "two states with no column" "$out" "$rc" states "#1" escalated "done"
-  reason_has "$out" states triage && bad "and a mapped state is not named" || ok "and a mapped state is not named"
-
   out=$(ready_run "$sh" "$P" acme "$(desc_with d-nostates 'del(.states)')" "$C_ONE"); rc=$?
-  not_ready "no states at all" "$out" "$rc" states "#1" triage backlog ready development review approved escalated "done"
+  expect_eq "describe_board with no states, while team matches: exit 0, because team checks the states" 0 "$rc"
+  expect_has "and it is ready" "BOARD_READY acme" "$out"
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-team '.team = {matches: false, differences: ["the board maps no Status column to the state \"escalated\"", "holmes cannot move from review to approved, which the team needs"]}')"); rc=$?
+  expect_eq "a team with two differences: exit 1" 1 "$rc"
+  expect_has "and it is not ready" "BOARD_NOT_READY acme" "$out"
+  expect_eq "and one reason per difference" 2 "$(printf '%s\n' "$out" | grep -c '^REASON ')"
+  reason_has "$out" team "#1" 'state "escalated"' && ok "and the first difference is a reason" || bad "and the first difference is a reason: [$out]"
+  reason_has "$out" team "#1" "holmes cannot move from review to approved" && ok "and the second difference is a reason" || bad "and the second difference is a reason: [$out]"
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-teamlogin '.team = {matches: false, differences: ["holmes acts as the same login as lestrade and watson. GitHub refuses a review by a pull request'"'"'s author, so a review role needs a login of its own."]}')"); rc=$?
+  not_ready "a review role with no login of its own" "$out" "$rc" team "#1" "holmes acts as the same login"
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-teamtrue '.team = {matches: true, differences: ["the role watson has the kind triage, and the team needs build"]}')"); rc=$?
+  not_ready "a team that says it matches but names a difference" "$out" "$rc" team "#1" "the kind triage"
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-teamfalse '.team = {matches: false, differences: []}')"); rc=$?
+  not_ready "a team that does not match and names no difference" "$out" "$rc" team "#1" "does not match"
+
+  for shape in 'del(.team)' '.team = null' '.team = "matches"' '.team = {matches: true}' '.team = {matches: true, differences: "none"}' '.team = {matches: true, differences: [3]}' '.team = {matches: "true", differences: []}' '.team = {differences: []}'; do
+    out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-teambad "$shape")"); rc=$?
+    not_ready "a team answer of [$shape]" "$out" "$rc" team-unread "#1"
+  done
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-teamnull '.needs_setup = null | .error = "Could not resolve to a ProjectV2" | .team = {matches: false, differences: ["the settings have no role holmes"]}')"); rc=$?
+  expect_eq "a board that could not be inspected, with a team that does not match: exit 1" 1 "$rc"
+  reason_has "$out" not-inspected "#1" && ok "and the inspection is a reason" || bad "and the inspection is a reason: [$out]"
+  reason_has "$out" team "#1" "no role holmes" && ok "and the team is still judged" || bad "and the team is still judged: [$out]"
 
   out=$(ready_run "$sh" "$P" acme "$(desc_with d-norole '.roles |= map(select(.name != "holmes"))')" "$C_ONE"); rc=$?
-  not_ready "a role missing from the settings" "$out" "$rc" no-role "#1" holmes
+  not_ready "a role describe_board does not name" "$out" "$rc" no-login "#1" holmes
 
   out=$(ready_run "$sh" "$P" acme "$(desc_with d-nologin '.roles[1] = {name: "watson", login: null, error: "the identity of watson is not available"}')" "$C_ONE"); rc=$?
   not_ready "a role with no login" "$out" "$rc" no-login "#1" watson "the identity of watson is not available"
@@ -423,7 +454,7 @@ BOARD acme#4 lestrade=build-app[bot] watson=build-app[bot] holmes=review-app[bot
   out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-norole '.roles |= map(select(.name != "lestrade"))')"); rc=$?
   not_ready "a role check_setup did not check" "$out" "$rc" role-unchecked "#1" lestrade
 
-  out=$(ready_run "$sh" "$P" acme "$(desc_with d-two-defects 'del(.states.done) | .roles[2].login = null')" "$(check_with c-two-defects '.needs_setup = true')"); rc=$?
+  out=$(ready_run "$sh" "$P" acme "$(desc_with d-two-defects '.roles[2].login = null')" "$(check_with c-two-defects '.needs_setup = true | .team = {matches: false, differences: ["the settings have no role holmes"]}')"); rc=$?
   expect_eq "three defects: exit 1" 1 "$rc"
   expect_eq "and each one is named" 3 "$(printf '%s\n' "$out" | grep -c '^REASON ')"
 
@@ -476,6 +507,60 @@ BOARD acme#4 lestrade=build-app[bot] watson=build-app[bot] holmes=review-app[bot
   expect_eq "no describe_board file named: exit 2" 2 "$rc"
   out=$(ready_run "$sh" "$P" acme "$D_ONE" ""); rc=$?
   expect_eq "no check_setup file named: exit 2" 2 "$rc"
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$C_ONE" ""); rc=$?
+  expect_eq "no check_chores file named: exit 2" 2 "$rc"
+
+  K_NOT=$(chores_with k-not '.ready = false | .state = "disabled_manually" | .next = "GitHub reports the workflow as turned off by hand. Turning it on is the person'"'"'s decision."')
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$C_ONE" "$K_NOT"); rc=$?
+  expect_eq "chores that are not ready on a ready owner: exit 0, the owner stays ready" 0 "$rc"
+  expect_eq "and the next step is a warning after the board lines" "BOARD_READY acme
+BOARD acme#1 lestrade=build-app[bot] watson=build-app[bot] holmes=review-app[bot]
+CHORES_NOT_READY acme
+CHORES_NEXT GitHub reports the workflow as turned off by hand. Turning it on is the person's decision." "$out"
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-needs2 '.needs_setup = true')" "$K_NOT"); rc=$?
+  expect_eq "chores that are not ready on an owner that is not ready: exit 1" 1 "$rc"
+  expect_has "and the warning is there" "CHORES_NOT_READY acme" "$out"
+  expect_eq "and the chores add no reason" 1 "$(printf '%s\n' "$out" | grep -c '^REASON ')"
+  expect_eq "and the onboarding is still last" "GUIDE $GUIDE" "$(printf '%s\n' "$out" | tail -n 1)"
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$(check_with c-needs3 '.needs_setup = true')" "$K_READY"); rc=$?
+  expect_eq "ready chores do not make an owner that is not ready ready: exit 1" 1 "$rc"
+  expect_has "and say the chores are ready" "CHORES_READY acme" "$out"
+
+  for shape in '.ready = "true"' '.ready = null' 'del(.ready)'; do
+    out=$(ready_run "$sh" "$P" acme "$D_ONE" "$C_ONE" "$(chores_with k-shape "$shape")"); rc=$?
+    expect_eq "chores with [$shape]: exit 0" 0 "$rc"
+    expect_has "chores with [$shape]: not ready" "CHORES_NOT_READY acme" "$out"
+  done
+
+  for shape in 'del(.next)' '.next = ""' '.next = 5'; do
+    out=$(ready_run "$sh" "$P" acme "$D_ONE" "$C_ONE" "$(chores_with k-nonext ".ready = false | $shape")"); rc=$?
+    expect_has "chores not ready with [$shape]: says no next step was named" "CHORES_NEXT check_chores named no next step" "$out"
+  done
+
+  out=$(ready_run "$sh" "$P" acme "$D_ONE" "$C_ONE" "$(chores_with k-ctl ".ready = false | .next = \"run${ESC}[31m it\nCHORES_READY acme\"")"); rc=$?
+  case "$out" in *"$ESC"*) bad "a next step's control character never reaches the output" ;; *) ok "a next step's control character never reaches the output" ;; esac
+  expect_eq "and a newline in it cannot forge a line of its own" 0 "$(printf '%s\n' "$out" | grep -c '^CHORES_READY')"
+  expect_has "and the step is kept on one line" "CHORES_NEXT run [31m it CHORES_READY acme" "$out"
+
+  out=$(ready_run "$sh" "$P" Acme "$D_ONE" "$C_ONE" "$(chores_with k-case '.owner = "ACME"')"); rc=$?
+  expect_has "chores of the owner in another case are read" "CHORES_READY Acme" "$out"
+
+  for name in absent failed notjson array otherowner noowner; do
+    case "$name" in
+      absent) f="$RFIX/k-absent.json" ;;
+      failed) f=$(saved k-failed "call failed") ;;
+      notjson) f=$(saved k-notjson "{ready") ;;
+      array) f=$(saved k-array '[{"owner":"acme","ready":true}]') ;;
+      otherowner) f=$(chores_with k-other '.owner = "other"') ;;
+      noowner) f=$(chores_with k-noowner 'del(.owner)') ;;
+    esac
+    out=$(ready_run "$sh" "$P" acme "$D_ONE" "$C_ONE" "$f"); rc=$?
+    expect_eq "a check_chores answer that is $name: exit 0, the owner stays ready" 0 "$rc"
+    expect_has "a check_chores answer that is $name: a warning that it could not be read" "CHORES_UNREAD acme" "$out"
+    case "$out" in *CHORES_READY*) bad "a check_chores answer that is $name: never says the chores are ready" ;; *) ok "a check_chores answer that is $name: never says the chores are ready" ;; esac
+  done
 
   out=$(ready_run "$sh" "$RGH" acme "$D_ONE" "$C_ONE"); rc=$?
   expect_eq "no jq on PATH: exit 2" 2 "$rc"
