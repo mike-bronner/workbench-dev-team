@@ -202,7 +202,7 @@ ToolSearch  query: select:mcp__plugin_workbench-dev-team_workbench-board__descri
 
 If the tools do not load, the board server did not start, so its setup prompt
 is not there either. Tell the human to check Step 2, restart Claude Code, and
-re-run setup. To onboard an owner before that, they follow
+re-run setup. To onboard an owner before that, they follow the steps at
 https://github.com/mike-bronner/workbench-board#onboard-a-new-owner. Skip
 Steps 4 and 5, and say so in the Step 8 summary.
 
@@ -1345,6 +1345,7 @@ Print a clean summary block:
 ═══════════════════════════════════════════
 
   Boards:           {BOARDS}
+  Board chores:     {CHORES}
   Board owners:     boardOwners = {BOARD_OWNERS}
                     (or: ⚠ {OWNERS_PROBLEM})
   Log directory:    ~/.claude-workbench/dev-team-logs
@@ -1373,20 +1374,27 @@ Fill each slot from the step that produced it:
 
 - `{BOARDS}`: the lines Step 4 produced. For each board of a ready owner,
   write one line, `<owner>#<project>: ready`, then each role's login, such as
-  `lestrade=<login> watson=<login> holmes=<login>`. For each owner that is not
-  ready, write one line, `⚠ <owner>: not ready`, then one line per reason Step
-  4 named. End with the next step: "start
+  `lestrade=<login> watson=<login> holmes=<login>`. For each owner whose block
+  printed `BOARD_NOT_READY`, write one line, `⚠ <owner>: not ready`, then one
+  line per reason Step 4 named. End with the next step: "start
   /mcp__plugin_workbench-dev-team_workbench-board__setup <owner>. It later
-  hands over to /mcp__workbench-board__setup, which you start too. If the
-  board server does not start, follow
-  https://github.com/mike-bronner/workbench-board#onboard-a-new-owner. Then
-  re-run setup". For every owner Step 4 checked, write one more line:
-  `<owner> chores: ready`, or `⚠ <owner> chores: not ready`, then the
-  `CHORES_NEXT` step, or `⚠ <owner> chores: could not be read`. The chores line
-  never changes whether the owner is ready. When the board tools did not load,
-  write `⚠ not checked: the board server did not start`, then "to onboard an
-  owner, follow
-  https://github.com/mike-bronner/workbench-board#onboard-a-new-owner".
+  hands over to /mcp__workbench-board__setup, which you start too. If the board
+  server does not start, follow the steps at
+  https://github.com/mike-bronner/workbench-board#onboard-a-new-owner instead.
+  Then re-run setup." For each owner whose block exited 2, write one line,
+  `⚠ <owner>: not checked`, then the block's last line as the cause. End with:
+  "Fix this cause, then re-run setup." Give that owner no onboarding command,
+  because nothing shows that it needs the onboarding.
+- `{CHORES}`: one line for every owner whose block exited 0 or 1. Write
+  `<owner> chores: ready` for `CHORES_READY`. For `CHORES_NOT_READY`, write
+  `⚠ <owner> chores: not ready. workbench-board names this next step:
+  <CHORES_NEXT>`, with the step from the `CHORES_NEXT` line. For
+  `CHORES_UNREAD`, write `⚠ <owner> chores: the answer of check_chores could
+  not be read`, with the call's message when the call failed. The chores line
+  never changes whether the owner is ready.
+- When the board tools did not load, write in place of both: `⚠ not checked:
+  the board server did not start. To onboard an owner, follow the steps at
+  https://github.com/mike-bronner/workbench-board#onboard-a-new-owner.`
 - `{BOARD_OWNERS}`: the row's value after Step 5.
 - `{OWNERS_PROBLEM}`: Step 5's last line, when it exited non-zero.
 - `{MIGRATION}`: Step 6b's result. `old config moved, kept as <file>`, with one
@@ -1492,8 +1500,9 @@ failure this summary exists to surface.
   fails when this file registers an MCP server, names an OAuth token flow,
   installs from npm, or runs `npx` at anything but workbench-board's pinned
   GitHub ref. It also fails when this file names or loads a board tool other
-  than `describe_board`, `check_setup` and `check_chores`, names one of the
-  four board tools that write or propose, names the board server's setup prompt
+  than `describe_board`, `check_setup` and `check_chores`, under the plugin's
+  prefix, under the standalone `mcp__workbench-board__` prefix or as a bare
+  name, names one of the four board tools that write or propose, names the board server's setup prompt
   other than as a command the person types, or holds a command that writes to
   GitHub. It also fails when Step 4 drops one of the eight logical states, the
   board-ready block, the team or chores rules, the rule that an owner that is

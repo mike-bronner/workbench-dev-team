@@ -79,18 +79,51 @@ GUIDE='https://github.com/mike-bronner/workbench-board#onboard-a-new-owner'
 COMMAND="/${BOARD_PREFIX}setup"
 HANDOVER='/mcp__workbench-board__setup'
 
+STANDALONE_PREFIX='mcp__workbench-board__'
+PREFIXES="(${BOARD_PREFIX}|${STANDALONE_PREFIX})"
+ALLOWED='describe_board|check_setup|check_chores'
+SERVER_TOOLS="$(jq -r '.tools[].name' "$DIR/../evals/lane-calibration/board-tools.json" 2>/dev/null)"
+OTHER_SERVER_TOOLS="$(printf '%s\n' "$SERVER_TOOLS" | grep -v -x -E "$ALLOWED")"
+
 other_board_tools() {
-  grep -o -E "/?${BOARD_PREFIX}[A-Za-z0-9_]+" | sed -E "s#^(/?)${BOARD_PREFIX}#\1#" | sort -u \
-    | grep -v -x -E 'describe_board|check_setup|check_chores|/setup' | sed 's#^/##' | paste -sd' ' -
+  local text; text="$(cat)"
+  {
+    printf '%s\n' "$text" | grep -o -E "/?${PREFIXES}[A-Za-z0-9_]+" \
+      | grep -v -x -E "${PREFIXES}(${ALLOWED})|/${PREFIXES}setup" | sed -E "s#^/?${PREFIXES}##"
+    printf '%s\n' "$text" | sed -E "s#/?${PREFIXES}[A-Za-z0-9_]+# #g" | grep -o -E '[A-Za-z0-9_]+' \
+      | grep -x -F "$OTHER_SERVER_TOOLS"
+  } | sort -u | paste -sd' ' -
 }
+toolsearch_loads() {
+  grep -F 'ToolSearch' | grep -o -E 'select:[^[:space:]]+' | sed 's/^select://' | tr ',' '\n' \
+    | grep -v -E '^mcp__scheduled-tasks__' | grep -v -x -E "${BOARD_PREFIX}(${ALLOWED})" | sort -u | paste -sd' ' -
+}
+
+if [ -z "$OTHER_SERVER_TOOLS" ]; then
+  FAIL=$((FAIL + 1)); echo "  ❌ the pinned board server's tool list in evals/lane-calibration/board-tools.json could not be read"
+fi
 for probe in "\`${BOARD_PREFIX}describe_board\` with|" "\`${BOARD_PREFIX}check_chores\` with|" \
-  "start /${BOARD_PREFIX}setup acme|" "/mcp__workbench-board__setup|" \
+  "start /${BOARD_PREFIX}setup acme|" "start /${STANDALONE_PREFIX}setup|" "call check_setup and check_chores|" \
   "\`${BOARD_PREFIX}setup\` with|setup" "${BOARD_PREFIX}list_boards|list_boards" \
-  "${BOARD_PREFIX}check_setup,${BOARD_PREFIX}setup_board|setup_board" "${BOARD_PREFIX}check_chores_draft|check_chores_draft"; do
+  "${BOARD_PREFIX}check_setup,${BOARD_PREFIX}setup_board|setup_board" "${BOARD_PREFIX}check_chores_draft|check_chores_draft" \
+  "${STANDALONE_PREFIX}list_boards|list_boards" "/${STANDALONE_PREFIX}move_item|move_item" "\`${STANDALONE_PREFIX}setup\` with|setup" \
+  "then call move_item|move_item" "create_issue, or list_boards|create_issue list_boards" "\`get_item\`|get_item" \
+  "list_boards_draft or my_move_item|"; do
   text="${probe%|*}" want="${probe##*|}"
   got="$(printf '%s\n' "$text" | other_board_tools)"
   if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ board tool probe: $text names '${want:-nothing}'"
   else FAIL=$((FAIL + 1)); echo "  ❌ board tool probe: $text names '$got', want '${want:-nothing}'"; fi
+done
+for probe in "ToolSearch  query: select:${BOARD_PREFIX}describe_board,${BOARD_PREFIX}check_setup,${BOARD_PREFIX}check_chores|" \
+  "ToolSearch  query: select:mcp__scheduled-tasks__list_scheduled_tasks|" \
+  "ToolSearch  query: select:${STANDALONE_PREFIX}list_boards|${STANDALONE_PREFIX}list_boards" \
+  "ToolSearch  query: select:${STANDALONE_PREFIX}describe_board|${STANDALONE_PREFIX}describe_board" \
+  "ToolSearch  query: select:${BOARD_PREFIX}check_setup,${BOARD_PREFIX}move_item|${BOARD_PREFIX}move_item" \
+  "ToolSearch  query: select:list_boards|list_boards"; do
+  text="${probe%|*}" want="${probe##*|}"
+  got="$(printf '%s\n' "$text" | toolsearch_loads)"
+  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ load probe: $text loads '${want:-nothing}' it may not"
+  else FAIL=$((FAIL + 1)); echo "  ❌ load probe: $text loads '$got' it may not, want '${want:-nothing}'"; fi
 done
 
 hits=()
@@ -99,6 +132,8 @@ others="$(other_board_tools < "$SETUP")"
 while IFS= read -r line; do
   [ -n "$line" ] && hits+=("names a board tool that writes or proposes: $line")
 done < <(grep -n -E '(^|[^A-Za-z0-9_])(setup_board|propose_settings|open_settings_pr|open_chores_pr)([^A-Za-z0-9_]|$)' "$SETUP")
+loaded="$(toolsearch_loads < "$SETUP")"
+[ -z "$loaded" ] || hits+=("a ToolSearch line loads another tool: $loaded")
 loads=$(grep -F 'ToolSearch' "$SETUP" | grep -F "$BOARD_PREFIX")
 [ "$loads" = "ToolSearch  query: select:${BOARD_PREFIX}describe_board,${BOARD_PREFIX}check_setup,${BOARD_PREFIX}check_chores" ] \
   || hits+=("the board tools setup loads are not exactly describe_board, check_setup and check_chores: ${loads:-none}")
@@ -153,6 +188,8 @@ for needle in \
   'Do not carry it out' \
   "\`$COMMAND <owner>\`" \
   "\`$HANDOVER\`" \
+  "To onboard an owner before that, they follow the steps at $GUIDE." \
+  'Say: if the board server does not start, follow these steps instead.' \
   "$GUIDE"; do
   printf '%s' "$step4" | flat | grep -Fq -- "$needle" || cases+=("Step 4 never says: $needle")
 done
@@ -168,7 +205,14 @@ printf '%s' "$summary" | grep -Fq "\`⚠ <owner>: not ready\`" || cases+=("the S
 printf '%s' "$summary" | grep -Fq "$GUIDE" || cases+=("the Step 8 summary does not give the onboarding address")
 printf '%s' "$summary" | grep -Fq "$COMMAND <owner>" || cases+=("the Step 8 summary does not give the onboarding command with the owner")
 printf '%s' "$summary" | grep -Fq "hands over to $HANDOVER" || cases+=("the Step 8 summary does not say that the onboarding hands over to $HANDOVER")
-printf '%s' "$summary" | grep -Fq 'chores: not ready' || cases+=("the Step 8 summary does not report chores that are not ready")
+for needle in \
+  "If the board server does not start, follow the steps at $GUIDE instead." \
+  "the board server did not start. To onboard an owner, follow the steps at $GUIDE." \
+  "\`⚠ <owner> chores: not ready. workbench-board names this next step: <CHORES_NEXT>\`, with the step from the \`CHORES_NEXT\` line." \
+  "\`⚠ <owner> chores: the answer of check_chores could not be read\`" \
+  'For each owner whose block exited 2, write one line, `⚠ <owner>: not checked`, then the block'"'"'s last line as the cause. End with: "Fix this cause, then re-run setup." Give that owner no onboarding command'; do
+  printf '%s' "$summary" | grep -Fq -- "$needle" || cases+=("the Step 8 summary never says: $needle")
+done
 report "setup's Step 4 judges each owner with the board-ready block and check_setup's team, warns about chores, gives an owner that is not ready the onboarding command, and goes on without naming it in boardOwners" ${cases[@]+"${cases[@]}"}
 
 cases=()
@@ -182,7 +226,7 @@ for where in "setup.md:$(cat "$SETUP")" "the README's Setup section:$readme_setu
 done
 printf '%s' "$description" | grep -Fq "point an owner that is not to workbench-board's own onboarding" \
   || cases+=("the frontmatter description does not say that setup points an owner that is not ready to workbench-board's onboarding")
-printf '%s' "$readme_setup" | flat | grep -Fq "$GUIDE" || cases+=("the README's Setup section does not give the onboarding address")
+printf '%s' "$readme_setup" | flat | grep -Fq "If the board server did not start, follow that section by hand, at $GUIDE." || cases+=("the README's Setup section does not give the onboarding address for when the board server did not start")
 printf '%s' "$readme_setup" | flat | grep -Fq "$COMMAND <owner>" || cases+=("the README's Setup section does not give the onboarding command with the owner")
 printf '%s' "$readme_setup" | flat | grep -Fq "hands over to \`$HANDOVER\`" || cases+=("the README's Setup section does not say that the onboarding hands over to $HANDOVER")
 printf '%s' "$readme_setup" | flat | grep -Fq 'changes nothing on GitHub' || cases+=("the README's Setup section does not say that setup changes nothing on GitHub")
