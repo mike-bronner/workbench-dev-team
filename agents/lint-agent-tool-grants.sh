@@ -116,6 +116,7 @@ done
 
 OLD_BOARD='mcp__the-index__'
 NEW_BOARD='mcp__plugin_workbench-dev-team_workbench-board__'
+STANDALONE_BOARD='mcp__workbench-board__'
 SETUP_TOOLS='check_setup|check_chores|setup_board|list_boards|propose_settings|open_settings_pr|open_chores_pr'
 BOARD_TOOLS="get_item|list_items|describe_board|next_items|claim_item|release_item|move_item|add_comment|submit_review|update_fields|set_acceptance_criteria|tick_acceptance_criteria|create_issue|add_blocked_by|close_as_duplicate|$SETUP_TOOLS"
 
@@ -123,7 +124,7 @@ stale_board() {
   local tool
   printf '%s\n' "$1" | grep -E '^mcp__' | while IFS= read -r tool; do
     case "$tool" in
-      "$OLD_BOARD"*|"${OLD_BOARD%__}") echo "$tool" ;;
+      "$OLD_BOARD"*|"${OLD_BOARD%__}"|"$STANDALONE_BOARD"*|"${STANDALONE_BOARD%__}") echo "$tool" ;;
       "$NEW_BOARD"*) ;;
       *) printf '%s\n' "${tool##*__}" | grep -Eqx "$BOARD_TOOLS" && echo "$tool" ;;
     esac
@@ -132,6 +133,8 @@ stale_board() {
 }
 for probe in "${OLD_BOARD}move|${OLD_BOARD}move" "${OLD_BOARD}*|${OLD_BOARD}*" "${OLD_BOARD%__}|${OLD_BOARD%__}" "mcp__workbench-board__move_item|mcp__workbench-board__move_item" \
   "mcp__workbench-board__list_boards|mcp__workbench-board__list_boards" "mcp__workbench-board__open_chores_pr|mcp__workbench-board__open_chores_pr" \
+  "mcp__workbench-board__*|mcp__workbench-board__*" "mcp__workbench-board|mcp__workbench-board" "mcp__workbench-board__check_chores|mcp__workbench-board__check_chores" \
+  "mcp__workbench-boardx__get_item|mcp__workbench-boardx__get_item" "mcp__workbench-boards|" \
   "${NEW_BOARD}move_item|" "${NEW_BOARD}*|" "mcp__plugin_workbench-core_memory__search|"; do
   IFS='|' read -r tools want <<< "$probe"
   got="$(stale_board "$tools")"
@@ -192,7 +195,8 @@ board_report() {
 }
 for probe in "---\ntools: Read, ${NEW_BOARD}get_item\n---\nbody|" "---\ntools: Read, ${OLD_BOARD}move\n---\nbody|${OLD_BOARD}move" \
   "---\ntools: [Read, ${NEW_BOARD}get_item]\n---\nbody|unreadable" "---\ntools:Read\n---\nbody|unreadable" \
-  "---\nname: x\n---\ncalls ${NEW_BOARD}get_item|" "---\nname: x\n---\ncalls ${OLD_BOARD}move|${OLD_BOARD}move"; do
+  "---\nname: x\n---\ncalls ${NEW_BOARD}get_item|" "---\nname: x\n---\ncalls ${OLD_BOARD}move|${OLD_BOARD}move" \
+  "---\ntools: Read, mcp__workbench-board__*\n---\nbody|mcp__workbench-board__*" "---\ntools: Read, mcp__workbench-board\n---\nbody|mcp__workbench-board"; do
   text="${probe%|*}" want="${probe##*|}"
   got="$(board_verdict "$(printf '%b' "$text")")"
   shown="$(printf '%b' "$text" | paste -sd' ' -)"
