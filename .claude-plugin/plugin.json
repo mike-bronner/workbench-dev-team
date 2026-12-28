@@ -13,7 +13,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "${WORKBENCH_BOARD_PACKAGE:-github:mike-bronner/workbench-board#37b3439ae294d5776dc6b93cd74f8974e958899d}"
+        "${WORKBENCH_BOARD_PACKAGE:-github:mike-bronner/workbench-board#1658cb3ba6c35b3d69d0dc9d81fdcba7021d4d76}"
       ],
       "env": {
         "WORKBENCH_BOARD_OWNERS": "${user_config.boardOwners}"

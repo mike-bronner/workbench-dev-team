@@ -1,5 +1,5 @@
 {
- "commit": "37b3439ae294d5776dc6b93cd74f8974e958899d",
+ "commit": "1658cb3ba6c35b3d69d0dc9d81fdcba7021d4d76",
  "tools": [
   {
    "name": "get_item",
@@ -637,7 +637,7 @@
   },
   {
    "name": "check_setup",
-   "description": "Check what each configured board is missing, changing nothing. Reports missing Status columns, claim fields and the priority field, which the fields map names and is Priority by default, fields with the right name but the wrong type, and the default issue type on an organization. Reports the board's enabled built-in workflows that set Status, and warns when the board has Status columns no state maps, because GitHub does not say which column a workflow sets. For each role, reports whether its identity resolves, whether it can read the board and whether its App is installed on the owner. Acts as your gh login, so it does not run in CI.",
+   "description": "Check what each configured board is missing, changing nothing. Reports missing Status columns, claim fields and the priority field, which the fields map names and is Priority by default, fields with the right name but the wrong type, and the default issue type on an organization. Reports the board's enabled built-in workflows that set Status, and warns when the board has Status columns no state maps, because GitHub does not say which column a workflow sets. For each role, reports whether its identity resolves, whether it can read the board and whether its App is installed on the owner. In team, compares the settings with what the roles lestrade, watson and holmes need: the eight logical states, each role, its kind, lane and moves, and a login of its own for the review role. Acts as your gh login, so it does not run in CI.",
    "inputSchema": {
     "type": "object",
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -717,7 +717,7 @@
   },
   {
    "name": "propose_settings",
-   "description": "Propose a settings file for one or several boards of an owner from what each board holds: its Status columns mapped to the logical states, the columns no state maps to, the owner's repositories with items on the board, the lestrade, watson and holmes roles with each role's lane, each board's fields map with its priority field, two Apps on an organization or two token identities on a user account, the claim fields and an empty Flare map. Pass project for one board, or projects for the boards the person picked. One board serves each repository: when chosen boards share a repository, the answer names each shared repository and its boards, and offers no proposal until repo_boards places each one on a board. Unknown App ids are inputs, left null until given. Pass an edited proposal back to check it. Every proposal is checked by the settings loader with the owner's rules, and an invalid one is refused with its messages. Acts as your gh login, so it does not run in CI.",
+   "description": "Propose a settings file for one or several boards of an owner from what each board holds: its Status columns mapped to the logical states, the columns no state maps to, the owner's repositories with items on the board, the lestrade, watson and holmes roles with each role's lane, each board's fields map from its scoring fields matched by common names, or kept from the existing settings file, with notes on any field it could not decide, two Apps on an organization or two token identities on a user account, the claim fields and an empty Flare map. Pass project for one board, or projects for the boards the person picked. One board serves each repository: when chosen boards share a repository, the answer names each shared repository and its boards, and offers no proposal until repo_boards places each one on a board. Unknown App ids are inputs, left null until given. Pass an edited proposal back to check it. Every proposal is checked by the settings loader with the owner's rules, and an invalid one is refused with its messages. Acts as your gh login, so it does not run in CI.",
    "inputSchema": {
     "type": "object",
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -882,6 +882,33 @@
     "openWorldHint": true,
     "destructiveHint": false,
     "idempotentHint": true
+   }
+  },
+  {
+   "name": "check_chores",
+   "description": "Check the board chores workflow, .github/workflows/board-chores.yml, in the owner's .github repository, changing nothing. owner, repository and path name it. workflow_file says whether the default branch holds the file. pinned_ref is the workbench-board ref the file pins, and file_problems names what the file lacks against the merged settings, compared with what this version writes. state is GitHub's state of the workflow, such as active or turned off. last_run is the newest completed run that was neither cancelled nor skipped, and cancelled_runs counts the newer cancelled runs. last_success is the newest successful run, and its current_file says whether it used the current file. ready is true only when state is active, file_problems is empty, fewer than three newer runs were cancelled, and last_run succeeded with the current file. next names the next step. Acts as your gh login, so it does not run in CI.",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "owner": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$",
+      "description": "The board owner's GitHub login. Its settings go to <owner>/.github."
+     },
+     "login": {
+      "description": "The gh login to act as. By default, gh's active login.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+     }
+    },
+    "required": [
+     "owner"
+    ]
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": true
    }
   }
  ]

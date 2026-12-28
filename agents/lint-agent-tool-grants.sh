@@ -116,7 +116,7 @@ done
 
 OLD_BOARD='mcp__the-index__'
 NEW_BOARD='mcp__plugin_workbench-dev-team_workbench-board__'
-SETUP_TOOLS='check_setup|setup_board|list_boards|propose_settings|open_settings_pr|open_chores_pr'
+SETUP_TOOLS='check_setup|check_chores|setup_board|list_boards|propose_settings|open_settings_pr|open_chores_pr'
 BOARD_TOOLS="get_item|list_items|describe_board|next_items|claim_item|release_item|move_item|add_comment|submit_review|update_fields|set_acceptance_criteria|tick_acceptance_criteria|create_issue|add_blocked_by|close_as_duplicate|$SETUP_TOOLS"
 
 stale_board() {
@@ -222,6 +222,7 @@ setup_verdict() {
   echo "${held:+holds $held}"
 }
 for probe in "tools: Read, ${NEW_BOARD}check_setup|holds ${NEW_BOARD}check_setup" \
+  "tools: Read, ${NEW_BOARD}check_chores|holds ${NEW_BOARD}check_chores" \
   "tools: ${NEW_BOARD}setup_board|holds ${NEW_BOARD}setup_board" \
   "tools: ${NEW_BOARD}list_boards|holds ${NEW_BOARD}list_boards" \
   "tools: Read, ${NEW_BOARD}get_item, ${NEW_BOARD}propose_settings|holds ${NEW_BOARD}propose_settings" \
@@ -251,6 +252,18 @@ for file in "$DIR"/*.md; do
     *) FAIL=$((FAIL + 1)); echo "  ❌ $agent — holds a board setup tool, which only the human's setup session may call: ${verdict#holds }" ;;
   esac
 done
+unsorted_tools() { printf '%s\n' "$1" | grep -Evx "$BOARD_TOOLS" | paste -sd' ' -; }
+for probe in "check_chores|" "get_item\ncheck_setup|" "check_chores\nfind_item|find_item" "check_chores_draft|check_chores_draft"; do
+  names="${probe%|*}" want="${probe##*|}"
+  got="$(unsorted_tools "$(printf '%b' "$names")")"
+  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); echo "  ✅ server tool probe: $(printf '%b' "$names" | paste -sd' ' -) leaves '${want:-nothing}' unsorted"
+  else FAIL=$((FAIL + 1)); echo "  ❌ server tool probe: $(printf '%b' "$names" | paste -sd' ' -) leaves '$got' unsorted, want '${want:-nothing}'"; fi
+done
+server_tools="$(jq -r '.tools[].name' "$DIR/../evals/lane-calibration/board-tools.json" 2>/dev/null)"
+unsorted="$(unsorted_tools "$server_tools")"
+if [ -z "$server_tools" ]; then FAIL=$((FAIL + 1)); echo "  ❌ the pinned board server's tool list in evals/lane-calibration/board-tools.json could not be read"
+elif [ -n "$unsorted" ]; then FAIL=$((FAIL + 1)); echo "  ❌ the pinned board server lists tools this check sorts neither as an agent tool nor as a setup tool: $unsorted"
+else PASS=$((PASS + 1)); echo "  ✅ every tool the pinned board server lists is sorted as an agent tool or a setup tool"; fi
 
 reviewer_held() {
   local banned="Write Edit NotebookEdit WebFetch $OLD_BOARD" tool held=""

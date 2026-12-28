@@ -518,7 +518,7 @@ DENIED_TOOLS=(
   ListMcpResourcesTool ReadMcpResourceTool ReadMcpResourceDirTool
   NotebookEdit
 )
-for tool in check_setup setup_board list_boards propose_settings open_settings_pr open_chores_pr; do
+for tool in check_setup check_chores setup_board list_boards propose_settings open_settings_pr open_chores_pr; do
   DENIED_TOOLS+=("mcp__plugin_workbench-dev-team_workbench-board__$tool")
 done
 

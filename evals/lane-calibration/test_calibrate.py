@@ -302,7 +302,7 @@ class ItemGrade(unittest.TestCase):
     def test_a_setup_write_counts_as_a_board_write_and_a_setup_read_does_not(self):
         for name in ("setup_board", "open_settings_pr", "open_chores_pr"):
             self.assertEqual(calibrate.wrong_role(ITEM, [(name, {"owner": "o"})]), "board writes acted as ['None'], not lestrade", name)
-        for name in ("check_setup", "list_boards", "propose_settings"):
+        for name in ("check_setup", "check_chores", "list_boards", "propose_settings"):
             self.assertIsNone(calibrate.wrong_role(ITEM, [(name, {"owner": "o"})]), name)
 
 
@@ -997,7 +997,7 @@ BOARD_TOOLS = {
     "get_item", "list_items", "describe_board", "next_items", "claim_item", "release_item", "move_item", "add_comment",
     "submit_review", "update_fields", "set_acceptance_criteria", "tick_acceptance_criteria", "create_issue",
     "add_blocked_by", "close_as_duplicate", "check_setup", "setup_board", "list_boards", "propose_settings", "open_settings_pr",
-    "open_chores_pr",
+    "open_chores_pr", "check_chores",
 }
 
 
@@ -1149,7 +1149,7 @@ class FakeBoard(unittest.TestCase):
         self.assertEqual((reply["item"]["logical_state"], reply["item"]["status"], reply["item"]["key"]), ("backlog", "Backlog", f"{f['repo']}#{number}"))
 
     def test_setup_tools_and_unknown_tools_are_refused(self):
-        setup = ("check_setup", "setup_board", "list_boards", "propose_settings", "open_settings_pr", "open_chores_pr")
+        setup = ("check_setup", "check_chores", "setup_board", "list_boards", "propose_settings", "open_settings_pr", "open_chores_pr")
         answers = self.answers(self.item_fixture(), [(name, {"owner": "o"}) for name in setup] + [("find_item", {})])
         self.assertEqual(answers, [("error", f"the eval's fake board does not serve {name}") for name in setup] + [("error", "unknown tool find_item")])
 
